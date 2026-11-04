@@ -1,0 +1,13 @@
+{
+  "level": "super",
+  "name": "super-orchestrator",
+  "projects": [
+    { "name": "<project-a>", "path": "<absolute path to project A repo>" },
+    {
+      "name": "<project-b>",
+      "path": "<absolute path to project B repo>",
+      "worktrees": "<absolute path to project B worktrees, if any>"
+    }
+  ],
+  "reports": "reports"
+}

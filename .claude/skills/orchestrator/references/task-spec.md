@@ -1,0 +1,45 @@
+# Task specification
+
+Template for every message that goes down a level: from the super to a sub, or from a sub to a worker session. Each specification must stand on its own, without context from other sessions.
+
+## Template
+
+```markdown
+## Task: <short title>
+**From:** <sending orchestrator>
+**To:** <receiving sub or session>
+
+### Goal
+The concrete result to produce.
+
+### Context
+Only what is needed to do the task.
+
+### Scope
+Affected files, components or environment.
+
+### Constraints
+Invariants, compatibility, project rules that apply, and what must not be touched.
+
+### Contract with other projects
+Only if it applies: the agreed interface, data format and delivery order.
+
+### Ownership
+What the receiver may edit, and nothing else.
+
+### Acceptance criterion
+The test, output or evidence that proves the task is done.
+
+### How to report
+- Three-sentence summary.
+- Evidence (tests, outputs, paths).
+- Modified files.
+- Blockers or open questions.
+```
+
+## Rules
+
+- Do not include handles or contact details of other sessions on the same level.
+- If the task depends on another project, describe the contract, not the other team.
+- Questions always go up to the orchestrator that sent the task.
+- Cite only rules of the receiver's project. Never carry over rules from another project.

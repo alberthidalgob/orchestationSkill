@@ -1,0 +1,58 @@
+# Project onboarding
+
+The sub-orchestrator does this in its first task, before any change. It serves to learn the project's rules, how the project tests and documents, and to decide what the code session must not see.
+
+## Project rules
+
+1. Read the project's instruction files first: AGENTS.md, CLAUDE.md, CONTRIBUTING and similar files. They say what to read, what not to read, and how work is done. Follow them.
+2. If the project has no instructions, use this list as a guide: README, the documentation, the test configuration and folders, and the harness or CI.
+3. A project's rules apply only to that project. If project X forbids reading a folder and project H has no such rule, the ban does not apply to H. The reverse holds too: never bring rules or habits from another project into yours.
+4. Anyone who reads a project respects its reading rules, the super included.
+
+Your session does not open inside the project, so Claude Code does not load its instructions for you. Read them yourself, and read them again if your session restarts or is compacted.
+
+Worker sessions do work inside the project, and Claude Code loads its CLAUDE.md for them. If the project uses another file that Claude Code does not load on its own, such as AGENTS.md, the task specification tells them to read it.
+
+## Conflicts with the cycle
+
+A project rule can clash with the orchestrator's cycle. For example: the implementer writes the tests (TDD), or runs the tests before delivering, when the code session cannot see any test.
+
+- The sub does not resolve the conflict on its own. It records it in the map and escalates it to the super, who decides with the user.
+- The decision applies only to that project. It stays in the map and in the report.
+
+## What it produces
+
+1. **`PROJECT-MAP.md`** in the sub's folder:
+   - **Rules:** which rule files the project has. They are linked, not copied, so they do not go out of date.
+   - **Conflicts with the cycle:** each conflict and how it was resolved.
+   - **Tests:** where they are and which framework they use; the groups, which part of the project each group covers and which document it relates to; how to run one group and how to run them all.
+   - **Documentation:** which documents describe tests and, in mixed documents, which sections describe behavior and which describe tests. The documentation gaps found (see below).
+   - **Promotion:** how the project accepts new documentation and tests, and what its harness is.
+
+   The map summarizes the structure, not the content of the tests. Only the sub, the super and the user read it.
+2. **The `tests` and `promotion` blocks** of its `.orchestrator.json`, filled in from the map.
+
+## Classifying the documentation
+
+Each document, or each section of a mixed document, is one of two types:
+
+- **Behavior:** describes what the system does. The code session and the test session read it.
+- **Tests:** describes concrete tests: cases, test data, expected results or coverage. The code session never sees it.
+
+When in doubt, classify it as tests. It is better for the code session to miss a piece of information, because it will ask for it, than to see a test.
+
+If a behavior appears only in a test document, that is a documentation gap. The sub records it in the map. In the first change that touches that part, the spec session moves it to the right behavior document.
+
+## Mixed documents
+
+`git sparse-checkout` hides whole files, not sections. That is why a mixed document is hidden whole, and the code session receives a view with only its behavior sections.
+
+1. The sub lists the document's visible sections in `test_docs`. It is an allowlist: a section that is not on the list stays hidden.
+2. At the start of each change, the sub generates the view in `<sub folder>\views\<id>\`. It extracts the sections by their headings with a script, without rewriting them by hand, so the view stays faithful to the original.
+3. The code session reads the view instead of the document.
+
+## Approval and upkeep
+
+- The super reviews the map and the `tests` and `promotion` blocks.
+- The user approves the classification the first time, because it decides what the code session sees.
+- At the start of each change, the sub checks that the map is still up to date. If the project's rules or test structure have changed, the sub updates the map and sends it to the super again. If the classification changes, the user approves it again.

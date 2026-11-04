@@ -1,0 +1,7 @@
+﻿# Runtime state of the orchestrator (not part of the skill)
+reports/
+views/
+.orchestrator/
+
+# Local orchestrator config (copy from .orchestrator.example.json)
+.orchestrator.json
