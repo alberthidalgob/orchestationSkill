@@ -53,6 +53,8 @@ The sub-orchestrator does not edit the project. Worker sessions write, each one 
 - **Test session:** phase 4a. In phase 6 it promotes the tests. It can be reused for all the tasks of the change.
 - **Code session:** phase 4b. There can be several if there are independent tasks.
 
+Each session runs the agent of its role (`spec`, `test`, `code`), chosen with the rules in "Choosing the agent" (`SKILL.md`). Different agents for the test and code sessions make the blind tests more independent.
+
 ## Phases
 
 | Phase | Artifact | Content | Approved by |

@@ -1,12 +1,14 @@
 ---
 name: orchestrator
-description: Hierarchical orchestrator role for Claude sessions with two levels, a super-orchestrator and sub-orchestrators. Coordinates sessions, splits work across projects, decides the workflow together with the user, and records every decision in reports. Use whenever the working directory, or a parent directory, contains a .orchestrator.json file, and when the user asks to split a task, create an orchestrator or sub-orchestrator, coordinate projects that connect to each other, talk to other Claude sessions, enable autonomous mode, or review decisions. Do NOT use in worker sessions that edit a project's code.
+description: Hierarchical orchestrator role for AI coding sessions in the Orca development environment, with two levels, a super-orchestrator and sub-orchestrators. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...). Coordinates sessions, splits work across projects, decides the workflow together with the user, and records every decision in reports. Use whenever the working directory, or a parent directory, contains a .orchestrator.json file, and when the user asks to split a task, create an orchestrator or sub-orchestrator, coordinate projects that connect to each other, talk to other Claude sessions, enable autonomous mode, or review decisions. Do NOT use in worker sessions that edit a project's code.
 metadata:
   version: 0.1.0
   status: draft
 ---
 
 # Orchestrator
+
+This skill is designed for **Orca**, a development environment that runs several agent sessions in their own worktrees. Every session below the user is created and driven with the `orca` CLI. Without Orca, the orchestrator can still plan and record decisions, but it cannot launch or talk to sessions: it tells the user what to open and gives them the specification to paste.
 
 ## Critical: read before acting
 
@@ -72,9 +74,39 @@ Example request: "I want to do X in project G, which has to connect to project H
 ## Communication with Orca
 
 - At session start, load the versioned guide: `orca skills get orchestration`.
-- **Sessions you create:** `orca orchestration worker-start --spec "<task>" --worktree <selector> --agent claude --json`. Wait with `orca orchestration check --wait`. Answer with `orca orchestration reply`.
+- **Sessions you create:** `orca orchestration worker-start --spec "<task>" --worktree <selector> --agent <agent> [--model <id> [--effort <level>]] --json`. Choose the agent with the rules in "Choosing the agent". Wait with `orca orchestration check --wait`. Answer with `orca orchestration reply`.
 - **Sessions the user opened:** read them first with `orca terminal read`. Send with `orca terminal send` only if the session is idle.
 - Never write to terminals without an agent (user shells, tunnels, servers).
+
+## Choosing the agent
+
+Every session you create runs an agent, and optionally a model and an effort level. They are the `--agent`, `--model` and `--effort` flags of `worker-start`.
+
+- `--agent` takes an Orca agent id enabled on the worker server, such as `claude`, `codex`, `cursor`, `antigravity`, `muse`, `zcode` or `opencode`. Check the current list with `orca orchestration worker-start --help`.
+- `--model` is a provider model id. `--effort` requires `--model`. Some agents ignore both and use their own config (see the help).
+
+**Resolution order**, from highest to lowest priority:
+1. What the user asked for in this task ("use Codex for the code session").
+2. The `agents` block of the sub's `.orchestrator.json`, for its project's worker sessions.
+3. The `agents` block of the super's `.orchestrator.json`.
+4. If nothing is set: `claude`, with no `--model`.
+
+Inside an `agents` block, a role key (`sub`, `spec`, `test`, `code`) wins over `default`:
+
+```json
+"agents": {
+  "default": { "agent": "claude" },
+  "sub":     { "agent": "claude", "model": "<model id>", "effort": "high" },
+  "test":    { "agent": "codex" },
+  "code":    { "agent": "claude" }
+}
+```
+
+**Rules:**
+- **Sub-orchestrators must run an agent that loads this skill** (today, `claude`). An agent that does not load it would not know its role. If the config or the user asks for another agent for a sub, warn the user and ask before launching.
+- **Worker sessions can run any agent.** Not every agent loads the same instruction file (Claude Code loads CLAUDE.md, others load AGENTS.md or their own). The task specification always names the project's rule files the worker must read.
+- **Different agents for the test and code sessions** make the blind tests more independent, because the two readings of the documentation do not share the same model's biases. Suggest it to the user, but do not impose it.
+- Record the agent, model and effort of each session in `sessions.md`. Using an agent or model that is not in any `agents` block is a decision: ask the user and record it.
 
 ## Decisions
 

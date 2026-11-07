@@ -9,5 +9,12 @@
       "worktrees": "<absolute path to project B worktrees, if any>"
     }
   ],
-  "reports": "reports"
+  "reports": "reports",
+  "agents": {
+    "default": { "agent": "claude" },
+    "sub": { "agent": "claude" },
+    "spec": { "agent": "claude" },
+    "test": { "agent": "codex" },
+    "code": { "agent": "claude" }
+  }
 }

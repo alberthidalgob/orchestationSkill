@@ -87,10 +87,11 @@ The code session and the test session never read this file.
 `sessions.md` lists the sessions that are open now:
 
 ```markdown
-| Handle | Project | Worktree | Role | Status | Since |
+| Handle | Project | Worktree | Role | Agent | Status | Since |
 ```
 
 - Role: sub, spec, test or code.
+- Agent: the agent, and the model and effort if set (for example `codex`, or `claude · <model id> · high`).
 - Status: active, idle or blocked.
 
 It is the only report file updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.

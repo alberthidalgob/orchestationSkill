@@ -15,8 +15,9 @@ Only the super-orchestrator does this.
 3. **Record the decision** in your report.
 4. **Launch the sub's session:**
    ```
-   orca orchestration worker-start --spec "<specification>" --worktree path:<subfolder path> --agent claude --json
+   orca orchestration worker-start --spec "<specification>" --worktree path:<subfolder path> --agent <agent> [--model <id> [--effort <level>]] --json
    ```
+   The agent comes from the `sub` role in "Choosing the agent" (`SKILL.md`). It must load this skill: today, `claude`.
    To verify in the first real run: if Orca rejects the path because it is not a workspace, first register the folder as an Orca workspace (see the `orca-cli` skill).
 5. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`.
 
@@ -37,6 +38,12 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
     }
   ],
   "reports": "reports",
+  "agents": {
+    "default": { "agent": "<agent id>" },
+    "spec": { "agent": "<agent id>", "model": "<model id, optional>", "effort": "<level, optional>" },
+    "test": { "agent": "<agent id>" },
+    "code": { "agent": "<agent id>" }
+  },
   "tests": {
     "group_command": "<command that runs one group; {group} is replaced by the group's name>",
     "all_command": "<command that runs all the tests>",
@@ -59,6 +66,8 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
   }
 }
 ```
+
+The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent" in `SKILL.md`). The super fills it only if the user chose agents for this project; otherwise it leaves it out.
 
 The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 

@@ -11,7 +11,7 @@ The sub-orchestrator does this in its first task, before any change. It serves t
 
 Your session does not open inside the project, so Claude Code does not load its instructions for you. Read them yourself, and read them again if your session restarts or is compacted.
 
-Worker sessions do work inside the project, and Claude Code loads its CLAUDE.md for them. If the project uses another file that Claude Code does not load on its own, such as AGENTS.md, the task specification tells them to read it.
+Worker sessions do work inside the project, and their agent loads its own instruction file: Claude Code loads CLAUDE.md, other agents load AGENTS.md or their own file. Do not rely on it: the task specification always names the project's rule files the worker must read, whatever its agent.
 
 ## Conflicts with the cycle
 

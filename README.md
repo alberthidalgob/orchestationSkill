@@ -1,6 +1,6 @@
 # orchestationSkill
 
-Claude Code skill for **hierarchical orchestration of Claude Code sessions**, coordinated through the Orca CLI.
+Claude Code skill for **hierarchical orchestration of AI coding sessions** in the **Orca** development environment. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...).
 
 > Status: draft (v0.1.0).
 
@@ -19,6 +19,7 @@ user
 - **Orchestrators never edit code.** They decide, distribute and review; workers write.
 - **Star communication:** each session talks only to its parent and children.
 - **Decisions with the user**, with an optional autonomous mode. Every decision is logged in append-only reports.
+- **Agent per session:** the `agents` block of `.orchestrator.json` sets the agent, model and effort per role (`sub`, `spec`, `test`, `code`), and the user can override it per task. Sub-orchestrators must run an agent that loads this skill (today, `claude`); workers can run any Orca agent.
 - **SDD cycle with blind tests:** spec → design → plan → tests ‖ code → verify → promotion. The test session never sees the code and the code session never sees the tests; only the sub sees both and classifies each failure as code, test or documentation.
 
 ## Layout
@@ -39,13 +40,13 @@ CLAUDE.md                          loads the skill with the role from .orchestra
 ## Requirements
 
 - [Claude Code](https://claude.com/claude-code)
-- Orca CLI (`orca`), used to start and talk to worker sessions (`orca orchestration ...`, `orca terminal ...`)
+- Orca and its CLI (`orca`), used to start and talk to every session (`orca orchestration ...`, `orca terminal ...`). The agents you choose must be enabled in Orca.
 - `git` (worktrees and sparse-checkout isolate the blind sessions)
 
 ## Usage
 
 1. Clone this repo; it becomes the super-orchestrator's folder.
-2. Copy `.orchestrator.example.json` to `.orchestrator.json` and list the projects the super may read.
+2. Copy `.orchestrator.example.json` to `.orchestrator.json`, list the projects the super may read, and set the agents per role.
 3. Open Claude Code in this folder. `CLAUDE.md` makes it load the `orchestrator` skill as `super`.
 4. Ask for a task. The super proposes creating sub-orchestrators (one per project) and asks for your OK.
 
