@@ -139,7 +139,8 @@ Inside an `agents` block, a role key (`sub`, `spec`, `test`, `code`) wins over `
 - While it is active, you decide without asking, and you record each decision with its reason.
 - **All changes go to prime branches.** Every branch in use gets a prime (A → A'), which becomes the base branch for the mode. Inside the primes, the orchestrators may commit, push, open and merge PRs, and undo freely. The original branches are never touched.
 - **Always needs the user's OK, even in autonomous mode:** changing any branch that is not a prime, changes to databases or production data, and anything that leaves the repository (releases, deployments).
-- **When it ends**, the user reviews the decisions and decides, pair by pair, whether to integrate, keep or discard each prime. Then each pair is cleaned up.
+- **Everything enters a prime through a PR**, and each PR states its dependencies, so the PR is the unit of integration. A prime is never reused: each run creates new primes from the current originals.
+- **When it ends**, the user reviews the decisions and decides, pair by pair, whether to integrate all, integrate only some PRs, keep or discard each prime. Then each pair is cleaned up.
 
 Follow `references/autonomous-mode.md`.
 

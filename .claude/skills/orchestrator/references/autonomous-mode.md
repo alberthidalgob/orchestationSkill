@@ -16,28 +16,48 @@ In autonomous mode the orchestrators decide without asking the user. To make tha
 - **One prime per branch in use**, not per project. If one session works on branch A and another on branch B of the same project, there are two primes: A' and B'. Two sessions on the same branch share its prime.
 - **When it is created:** when the mode starts, for every branch that is already in use; later, the first time a session needs to change another branch.
 - **Name:** `<branch>-auto-<task ID>`, for example `feature/x` → `feature/x-auto-2026-11-08-short-name`. If the project has a branch naming convention, the name must still match it.
-- **Sessions already working** move to the prime without losing anything: the sub tells each one (with `orca orchestration send`) to run `git switch -c <prime>` in its worktree. That takes their uncommitted changes and leaves the original branch as it was.
+- **The sub creates the prime** from the current tip of the original and pushes it.
+- **Sessions already working** move over without losing anything: the sub tells each one (with `orca orchestration send`) to run `git switch -c <work branch>` in its worktree. That takes their uncommitted changes to a new work branch and leaves the original as it was. Their PR targets the prime.
 - **New sessions** start from the prime: `worker-start ... --base-branch <prime>`.
 - **The prime becomes the base branch.** Work branches of the sessions branch off it, and their PRs target it.
-- Primes are pushed to the remote without asking, so PRs can be opened against them.
+- Primes and work branches are pushed to the remote without asking, so PRs can be opened against the primes.
+- **A prime is never reused.** Each run of autonomous mode creates new primes from the current tip of the originals (see "A new run with old primes").
 
-Each sub keeps the table of its primes in `reports/branches.md`, updated in place:
+## Everything enters a prime through a PR
+
+- Nobody commits directly to a prime. Every change reaches it as a PR from a work branch, merged into the prime.
+- **The PR is the unit of integration.** When the user integrates only part of a prime, that part is a list of PRs.
+- Each PR states the earlier PRs it depends on, taken from the dependencies in `tasks.md` (for example `Depends on: #12`).
+- **Undo through PRs too:** to undo a merged PR, merge a revert PR. Never reset, rebase or force-push a prime: that would break the record of what it contains. Work branches can be rewritten freely before their PR is merged.
+
+## Branch record
+
+Each sub keeps its primes in `reports/branches.md`, updated in place:
 
 ```markdown
 | Original | Prime | Created | Used by | Status |
 |----------|-------|---------|---------|--------|
 | feature/x | feature/x-auto-2026-11-08-short-name | 2026-11-08 10:20 | <handles> | active |
+
+### feature/x-auto-2026-11-08-short-name
+| PR | Title | Depends on | In original |
+|----|-------|------------|-------------|
+| #12 | add endpoint X | — | yes, via #20 |
+| #13 | validate format X | #12 | yes, via #20 |
+| #15 | cache results | #12 | no |
 ```
 
-Status: `active`, `pending decision`, `integrated`, `discarded` or `kept`.
+- Status: `active`, `pending decision`, `partially integrated`, `integrated`, `discarded`, `kept` or `carried` (its pending PRs were moved to a newer prime).
+- "In original" says whether the PR is already in the original branch, and through which integration PR.
+- Track integration by PR number, not by commit SHA: cherry-picks change the SHAs. To double-check, `git cherry <original> <prime>` marks with `-` the commits whose content is already in the original.
 
 Branch and PR operations (creating a prime, opening, merging or closing a PR, deleting a branch) are not code edits: the sub may run them with `git` and `gh` in its project. It still never edits the project's files; worker sessions do that.
 
 ## What is allowed in autonomous mode
 
 **Without asking, inside the primes only:**
-- commits, pushes, PRs against a prime, merges into a prime, staggered PRs,
-- reverting, resetting or rewriting the prime and its work branches,
+- commits and pushes on work branches, PRs against a prime, merges into a prime, staggered PRs,
+- revert PRs on a prime, and rewriting work branches before their PR is merged,
 - creating and closing the cycle's sessions,
 - archiving specs inside the prime.
 
@@ -50,17 +70,53 @@ Branch and PR operations (creating a prime, opening, merging or closing a PR, de
 
 ## When autonomous mode ends
 
-1. Each sub marks its active primes as `pending decision` and reports to the super: for each pair original → prime, a summary of the diff (`git diff --stat <original>...<prime>`, plus what changed in words), the PRs merged into the prime, and its test results.
+1. Each sub marks its active primes as `pending decision` and reports to the super: for each pair original → prime, a summary of the diff (`git diff --stat <original>...<prime>`, plus what changed in words), its test results, and the list of PRs merged into the prime with their dependencies:
+
+   ```
+   B' → B   (5 PRs)
+     #12 add endpoint X        depends on: —
+     #13 validate format X     depends on: #12
+     #14 refactor logs         depends on: —
+     #15 cache results         depends on: #12
+     #16 load tests            depends on: #15
+   ```
 2. The super gives the user:
    - the list of decisions made in this mode, to review,
-   - every pair original → prime, from every sub, with its summary.
+   - every pair original → prime, from every sub, with its summary and its list of PRs.
 3. **The user decides pair by pair:**
-   - **Integrate:** a PR from the prime into the original, following the project's rules (review, merge strategy, CI).
+   - **Integrate all:** a PR from the prime into the original, following the project's rules (review, merge strategy, CI).
+   - **Integrate part:** the user picks PRs (see "Partial integration").
    - **Keep:** leave the prime as it is, to continue later or decide another day.
    - **Discard:** throw the prime away.
 
-   The user's choice for a pair authorizes the cleanup of that pair: do not ask again.
-4. At every session start, the super lists the primes still `pending decision` or `kept`, so none is forgotten.
+   The user's choice for a pair authorizes the work and the cleanup that follow from it: do not ask again. Merging the final PR into the original still needs the user's OK.
+4. At every session start, the super lists the primes still `pending decision`, `partially integrated` or `kept`, so none is forgotten.
+
+## Partial integration
+
+1. **Check the dependencies.** If the user picks a PR without one it depends on (for example #15 without #12), say so and propose either adding #12 or dropping #15. Never integrate a PR without what it needs.
+2. **A worker session builds the integration branch:** it branches off the current original, cherry-picks the picked PRs in their merge order, and resolves any conflicts with what changed in the original since. Resolving conflicts edits code, so a worker does it, never the sub.
+3. The sub runs the project's tests on the integration branch and treats failures as in verification (`sdd-cycle.md`).
+4. The PR from the integration branch into the original is opened; merging it needs the user's OK.
+5. Once it is merged, mark those PRs as integrated in `branches.md`. The prime is not touched: it becomes `partially integrated`, with the remaining PRs still pending.
+6. Clean up the integration branch and its worker's worktree. The prime is cleaned up only when none of its PRs is pending any more (all integrated, or the rest discarded or carried).
+
+## A new run with old primes
+
+The original may move on after a prime is created (the user keeps working on it in normal mode), and autonomous mode may start again later.
+
+- **Never reuse an old prime.** It may hold PRs already in the original through cherry-picks with other SHAs: joining it with the current original would duplicate changes and cause conflicts. Always create a new prime from the current tip of the original; its name carries the new task ID.
+- **If an old prime of the same original still has pending PRs**, ask the user when the mode starts, before creating the new prime:
+
+  ```
+  There is an earlier prime of B with 2 PRs not integrated (#15, #16).
+    1. Start clean from B (the old prime stays as it is)
+    2. Carry #15 and #16 into the new prime
+    3. Discard the old prime (with an archive tag)
+  ```
+
+  - **Carry:** a worker session cherry-picks the pending PRs onto a work branch off the new prime, resolves conflicts with what changed in the original, and opens one PR into the new prime per carried PR, keeping the dependencies. Then the old prime becomes `carried` and is cleaned up as discarded (with its archive tag), since its work now lives in the new prime.
+- **If the original moves on while a prime is alive**, the prime is not updated on its own. If the sub needs the new commits, it may merge the original into the prime through a PR, since that only changes the prime. Otherwise, conflicts are resolved at integration time, on the integration branch, never on the original.
 
 ## Cleanup
 
@@ -87,6 +143,10 @@ Discarding throws work away, so keep it recoverable:
 6. Update `branches.md` (status `discarded`, with the tag name), `sessions.md` and `decisions.md`.
 
 Archive tags are deleted only when the user asks.
+
+### After a partial integration, or a carry
+
+When none of the prime's PRs is pending any more, clean it up **as discarded** (archive tag, then `git branch -D`). `git branch -d` would refuse anyway: the PRs reached the original through cherry-picks, with other SHAs. Before deleting, check that every PR in its table is integrated, discarded or carried, and that `git cherry <original> <prime>` shows no `+` commit outside those. If anything is unaccounted for, stop and report it.
 
 ### Kept primes
 
