@@ -28,14 +28,14 @@ user
 
 ## Layout
 
-This repository holds the skill only. The orchestrators work in a separate **workspace** folder, created from `workspace-template/`.
+This repository holds the skill only. The orchestrators work in a separate, local **workspace** folder, which the skill creates for you (see Usage).
 
 ```
-workspace-template/                copy it to create a workspace
-├── CLAUDE.md                      loads the skill with the role from .orchestrator.json
-└── .orchestrator.example.json     template for the super's config
 .claude/skills/orchestrator/       the skill (installed for your user, see Usage)
 ├── SKILL.md                       roles, tree, decisions, Orca
+├── templates/
+│   ├── CLAUDE.md                  copied into the workspace: loads the skill with its role
+│   └── orchestrator.example.json  template for the super's .orchestrator.json
 └── references/
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
     ├── create-sub-orchestrator.md
@@ -44,7 +44,8 @@ workspace-template/                copy it to create a workspace
     ├── project-onboarding.md
     ├── sdd-cycle.md               (draft)
     ├── reports.md
-    └── task-spec.md
+    ├── task-spec.md
+    └── workspace-setup.md         where the super lives, and how it is created
 ```
 
 ## Requirements
@@ -64,12 +65,11 @@ workspace-template/                copy it to create a workspace
      ```bash
      ln -s "<this repo>/.claude/skills/orchestrator" ~/.claude/skills/orchestrator
      ```
-2. **Create the workspace** anywhere outside this repo, for example `C:\Git\orchestrator-workspace\`: copy the contents of `workspace-template/`, rename `.orchestrator.example.json` to `.orchestrator.json`, list the projects the super may read, and set the agents per role.
-3. **Register the workspace in Orca:** `orca repo add --path <workspace> --kind folder` (or `--kind git` if you make it a git repository).
-4. **Open Claude Code in the workspace** from Orca. `CLAUDE.md` makes it load the `orchestrator` skill as `super`.
-5. Ask for a task. The super proposes creating sub-orchestrators (one subfolder of the workspace per project, each registered in Orca as a folder workspace) and asks for your OK.
+2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `<home>\orchestrator-workspace`), which projects it may read and which agents to use; then it creates the folder from `templates/` and registers it in Orca as a folder workspace.
+3. **Open Claude Code in the workspace** from Orca. `CLAUDE.md` makes it load the `orchestrator` skill as `super`.
+4. Ask for a task. The super proposes creating sub-orchestrators (one subfolder of the workspace per project, each registered in Orca as a folder workspace) and asks for your OK.
 
-The workspace holds the runtime state: `reports/`, `memory/`, `views/` and the subs' folders. Whether you version it in git is up to you; if you do, keep it private, because it names your projects and their contracts.
+**Everything is local.** The workspace holds the runtime state (`reports/`, `memory/`, `views/` and the subs' folders) on this machine only: it is never pushed or synced. On another machine, set up another workspace.
 
 **Verified:** a session started in a subfolder of the workspace (a sub) loads the workspace's `CLAUDE.md`, with or without git, and the user-level skill.
 

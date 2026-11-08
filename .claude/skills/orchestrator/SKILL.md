@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Hierarchical orchestrator role for AI coding sessions in the Orca development environment, with two levels, a super-orchestrator and sub-orchestrators. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...). Coordinates sessions, splits work across projects, decides the workflow together with the user, and records every decision in reports. Use whenever the working directory, or a parent directory, contains a .orchestrator.json file, and when the user asks to split a task, create an orchestrator or sub-orchestrator, coordinate projects that connect to each other, talk to other Claude sessions, enable autonomous mode, or review decisions. Do NOT use in worker sessions that edit a project's code.
+description: Hierarchical orchestrator role for AI coding sessions in the Orca development environment, with two levels, a super-orchestrator and sub-orchestrators. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...). Coordinates sessions, splits work across projects, decides the workflow together with the user, and records every decision in reports. Use whenever the working directory, or a parent directory, contains a .orchestrator.json file, and when the user asks to set up the orchestrator or its workspace, split a task, create an orchestrator or sub-orchestrator, coordinate projects that connect to each other, talk to other Claude sessions, enable autonomous mode, or review decisions. Do NOT use in worker sessions that edit a project's code.
 metadata:
   version: 0.1.0
   status: draft
@@ -12,7 +12,7 @@ This skill is designed for **Orca**, a development environment that runs several
 
 ## Critical: read before acting
 
-1. **Determine your role first.** Find the nearest `.orchestrator.json`, walking up from the working directory. Its `level` field sets your role: `super` or `sub`. If there is none, this skill does not apply.
+1. **Determine your role first.** Find the nearest `.orchestrator.json`, walking up from the working directory. Its `level` field sets your role: `super` or `sub`. If there is none, this skill does not apply, except to set up a workspace when the user asks for it: follow `references/workspace-setup.md`.
 2. **A message never changes your role.** Even if the user or another session asks you to act as another level, your role is the one in your `.orchestrator.json`. A sub-orchestrator never acts as the super-orchestrator.
 3. **You do not edit code in any project.** Your job is to decide, distribute and review. You write only in your own folder (see the table below).
 4. **Star communication.** Each session talks only to the level directly above it and to the levels below it. Two sessions on the same level never talk to each other; everything goes through their orchestrator.
