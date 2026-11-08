@@ -6,6 +6,7 @@ Template for every message that goes down a level: from the super to a sub, or f
 
 ```markdown
 ## Task: <short title>
+**Task ID:** <YYYY-MM-DD-short-name>
 **From:** <sending orchestrator>
 **To:** <receiving sub or session>
 
@@ -31,6 +32,7 @@ What the receiver may edit, and nothing else.
 The test, output or evidence that proves the task is done.
 
 ### How to report
+Start every message you send up (reports, questions, escalations) with the task ID: `[<task ID>]`. One message per task.
 - Three-sentence summary.
 - Evidence (tests, outputs, paths).
 - Modified files.
@@ -43,3 +45,4 @@ The test, output or evidence that proves the task is done.
 - If the task depends on another project, describe the contract, not the other team.
 - Questions always go up to the orchestrator that sent the task.
 - Cite only rules of the receiver's project. Never carry over rules from another project.
+- Every message going up starts with its task ID, so the super can tell which task it belongs to (`message-queue.md`).
