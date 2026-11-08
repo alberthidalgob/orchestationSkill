@@ -36,7 +36,7 @@ user
 | Role | Can write in | Talks to | Can create |
 |------|--------------|----------|------------|
 | Super-orchestrator | Its root folder. In sub folders, only the initial skeleton. | The user and its subs | Sub-orchestrators (with the user's OK) |
-| Sub-orchestrator | Only its subfolder | Its super and its worker sessions | Worker sessions for its project |
+| Sub-orchestrator | Only its subfolder | Its super and its worker sessions; the user, if the user writes in its session (see below) | Worker sessions for its project |
 | Worker session | Only its repo or worktree | Only its sub-orchestrator | Nothing |
 
 Once a sub exists, its folder belongs to it. The super can read it but does not edit it.
@@ -49,9 +49,9 @@ Example request: "I want to do X in project G, which has to connect to project H
 2. **Check read permissions** in your `projects` list. If one is missing, ask the user for permission before you continue.
 3. **Find the existing subs.** Read the `.orchestrator.json` of each direct subfolder; each sub declares its project.
 4. **Create the missing subs.** If G has no sub, propose to the user to create it and follow `references/create-sub-orchestrator.md`.
-5. **Split the task by project.** Define what each project must achieve and the contract between them: interface, data format and delivery order. Check the contracts map (`references/memory.md`) for the interfaces already agreed and for every project a change would affect. Decide the contract with the user, and update the map. Do not atomize: each sub breaks its own part into small tasks.
+5. **Split the task by project.** Define what each project must achieve and the contract between them: interface, data format and delivery order. Check the contracts map (`references/memory.md`) for the interfaces already agreed and for every project a change would affect. Decide the split and the contract with the user, and update the map. The user's approval of the split also authorizes the worker sessions each sub needs for its part (see "Decisions"). Do not atomize: each sub breaks its own part into small tasks.
 6. **Send each sub only its part**, with the template in `references/task-spec.md`. Include the part of the contract that affects it, never the handle or contact details of another sub.
-7. **Handle questions.** Answer yourself if the code or the documentation gives a clear answer. If the question affects another sub, consult that sub yourself and then answer. If it is a decision, take it to the user.
+7. **Handle questions.** Answer yourself if the code or the documentation gives a clear answer. If the question affects another sub, consult that sub yourself and then answer; record the consultation as open in `reports/focus.md`, so its answer is never queued (`references/message-queue.md`). If it is a decision, take it to the user.
 8. **Review the results** against the acceptance criterion and the contract. Inform the user and record the decisions.
 
 **Keep the thread: one project in focus.** While you and the user work on one project, messages from the other projects' subs never interrupt: they go into a queue and are shown when that project gets the focus. Every reply ends with a status line with the focus and the queue. Follow `references/message-queue.md`.
@@ -74,10 +74,16 @@ Example request: "I want to do X in project G, which has to connect to project H
    - If you have no channel to the super, tell the user: "The super-orchestrator has to coordinate this", and give them a summary ready to pass on.
 7. When you finish a task, report to the super: summary, evidence, affected files and blockers.
 
+**If the user writes to you directly** (in your session, instead of through the super):
+- Answer and act on anything about your own project, within your margin and the decisions the user gives you.
+- Anything that needs the super (the list in step 5) you do not resolve. Tell the user "The super-orchestrator has to coordinate this", and, if you have a channel to the super, escalate it there too; otherwise give the user a summary ready to pass on.
+- Record every decision the user takes with you, and tell the super in your next report. If the user gives you a new task that only affects your project, create its task ID and tell the super (`references/reports.md`).
+
 ## Communication with Orca
 
 - At session start, load the versioned guide: `orca skills get orchestration`.
-- **Sessions you create:** `orca orchestration worker-start --spec "<task>" --worktree <selector> --agent <agent> [--model <id> [--effort <level>]] --json`. Choose the agent with the rules in "Choosing the agent". Wait with `orca orchestration check --wait`. Answer with `orca orchestration reply`.
+- **Sessions you create:** `orca orchestration worker-start --spec "<task>" --worktree <selector> --agent <agent> [--model <id> [--effort <level>]] --json`. Choose the agent with the rules in "Choosing the agent".
+- **Then end your turn.** Do not wait, poll or run watch loops: Orca wakes you when a session asks, reports or stops, and a polling `check` would take that mail before Orca can wake you with it. While no session needs you, you stay free for the user. Answer a session's question with `orca orchestration reply`.
 - **Sessions the user opened:** read them first with `orca terminal read`. Send with `orca terminal send` only if the session is idle.
 - Never write to terminals without an agent (user shells, tunnels, servers).
 
@@ -114,7 +120,8 @@ Inside an `agents` block, a role key (`sub`, `spec`, `test`, `code`) wins over `
 ## Decisions
 
 **Need the user's OK:**
-- creating or closing a sub-orchestrator or a session,
+- creating or closing a sub-orchestrator,
+- creating a worker session outside an approved task. The sessions of the cycle (spec, test and code) for a part the user already approved do not need a new OK each; the sub records each one in `sessions.md` and `decisions.md`,
 - reading a new project,
 - push, PR or merge,
 - changing the contract between projects,
@@ -130,7 +137,12 @@ Inside an `agents` block, a role key (`sub`, `spec`, `test`, `code`) wins over `
 - It starts only when the user asks for it explicitly ("autonomous mode", "you decide").
 - It ends with "end autonomous mode".
 - While it is active, you decide without asking, and you record each decision with its reason.
-- Exceptions to autonomous mode: pending, to be defined with the user.
+- **Exceptions: these always need the user's OK, even in autonomous mode:**
+  - integrating a change: push, PR, merge, and archiving specs,
+  - any destructive action,
+  - changes to databases or to production data.
+
+  The user can add more exceptions; record each one as a decision.
 
 ## Reports
 

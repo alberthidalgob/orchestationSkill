@@ -60,7 +60,7 @@ Runtime state (`reports/`, `memory/`, `views/`, `.orchestrator/`) and your local
 
 - Security rules.
 - Plugin with hooks to keep the skill always active.
-- Exceptions to autonomous mode.
+- More exceptions to autonomous mode, if needed (the minimum set is in `SKILL.md`).
 - Urgency of queued messages: the super decides whether a quick decision is needed so a waiting project can continue.
 - Confirm the pending points of the SDD cycle (still a draft).
 - Verify how the sub runs the tests of one branch against the code of another without editing anything.
