@@ -1,8 +1,6 @@
-﻿# Runtime state of the orchestrator (not part of the skill)
+# This repo holds the skill only. Guard in case it is used as a workspace by mistake.
 reports/
 memory/
 views/
 .orchestrator/
-
-# Local orchestrator config (copy from .orchestrator.example.json)
 .orchestrator.json

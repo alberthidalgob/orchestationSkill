@@ -102,7 +102,8 @@ Example request: "I want to do X in project G, which has to connect to project H
 ## Communication with Orca
 
 - At session start, load the versioned guide: `orca skills get orchestration`.
-- **Sessions you create:** `orca orchestration worker-start --spec "<task>" --worktree <selector> --agent <agent> [--model <id> [--effort <level>]] --json`. Choose the agent with the rules in "Choosing the agent".
+- **Sessions you create:** `orca orchestration worker-start --spec-file <file> --worktree <selector> --agent <agent> [--model <id> [--effort <level>]] --json`. Write the specification to a file in your `reports\tasks\<id>\` first, so it needs no shell escaping and stays on record. Choose the agent with the rules in "Choosing the agent".
+- **Orca only knows registered workspaces.** A subfolder of a workspace is not one: register it with `orca repo add --path <folder> --kind folder` before starting a session there (`references/create-sub-orchestrator.md`).
 - **Then end your turn.** Do not wait, poll or run watch loops: Orca wakes you when a session asks, reports or stops, and a polling `check` would take that mail before Orca can wake you with it. While no session needs you, you stay free for the user. Answer a session's question with `orca orchestration reply`.
 - **Sessions the user opened:** read them first with `orca terminal read`. Send with `orca terminal send` only if the session is idle.
 - Never write to terminals without an agent (user shells, tunnels, servers).

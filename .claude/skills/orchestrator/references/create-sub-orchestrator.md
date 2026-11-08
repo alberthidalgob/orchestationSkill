@@ -14,15 +14,24 @@ Only the super-orchestrator does this.
    - a `reports\` folder,
    - a `memory\` folder (`memory.md`).
 3. **Record the decision** in your report.
-4. **Launch the sub's session:**
+4. **Register the subfolder in Orca as a folder workspace.** Orca only knows the folders registered in it: a subfolder of a registered workspace is not one (`--worktree path:<subfolder>` answers `selector_not_found`).
    ```
-   orca orchestration worker-start --spec "<specification>" --worktree path:<subfolder path> --agent <agent> [--model <id> [--effort <level>]] --json
+   orca repo add --path <subfolder path> --kind folder --json
    ```
-   The agent comes from the `sub` role in "Choosing the agent" (`SKILL.md`). It must load this skill: today, `claude`.
-   To verify in the first real run: if Orca rejects the path because it is not a workspace, first register the folder as an Orca workspace (see the `orca-cli` skill).
-5. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`.
+5. **Launch the sub's session** in that folder, so it starts there and finds its own `.orchestrator.json` first:
+   ```
+   orca orchestration worker-start --spec-file <spec file> --worktree path:<subfolder path> --agent <agent> [--model <id> [--effort <level>]] --json
+   ```
+   - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
+   - The agent comes from the `sub` role in "Choosing the agent" (`SKILL.md`). It must load this skill: today, `claude`.
+   - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.
+6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`.
 
 After the skeleton is created, the folder belongs to the sub. The super no longer edits it.
+
+**Verified (2026-11-08):** a Claude Code session started in a subfolder loads the `CLAUDE.md` of the parent folders, also outside a git repository, so the sub gets the workspace's `CLAUDE.md`. The skill is found if it is installed for the user (`~/.claude/skills/orchestrator`) or in a `.claude/skills/` of the same repository.
+
+**To verify in the first real run:** that `orca repo add --kind folder` accepts a folder nested in another registered workspace, and what removing a folder workspace entry from Orca does to the folder when the sub is closed. Never remove it before checking that it only removes the entry.
 
 ## `.orchestrator.json` template (sub)
 
