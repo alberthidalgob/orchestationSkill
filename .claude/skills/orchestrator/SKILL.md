@@ -137,12 +137,11 @@ Inside an `agents` block, a role key (`sub`, `spec`, `test`, `code`) wins over `
 - It starts only when the user asks for it explicitly ("autonomous mode", "you decide").
 - It ends with "end autonomous mode".
 - While it is active, you decide without asking, and you record each decision with its reason.
-- **Exceptions: these always need the user's OK, even in autonomous mode:**
-  - integrating a change: push, PR, merge, and archiving specs,
-  - any destructive action,
-  - changes to databases or to production data.
+- **All changes go to prime branches.** Every branch in use gets a prime (A → A'), which becomes the base branch for the mode. Inside the primes, the orchestrators may commit, push, open and merge PRs, and undo freely. The original branches are never touched.
+- **Always needs the user's OK, even in autonomous mode:** changing any branch that is not a prime, changes to databases or production data, and anything that leaves the repository (releases, deployments).
+- **When it ends**, the user reviews the decisions and decides, pair by pair, whether to integrate, keep or discard each prime. Then each pair is cleaned up.
 
-  The user can add more exceptions; record each one as a decision.
+Follow `references/autonomous-mode.md`.
 
 ## Reports
 

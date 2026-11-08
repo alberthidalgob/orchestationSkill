@@ -69,7 +69,7 @@ Each session runs the agent of its role (`spec`, `test`, `code`), chosen with th
 
 - Phases 4a and 4b depend only on the documentation, so they run in parallel.
 - In autonomous mode, the orchestrator gives the user's approvals, and each one goes into the report.
-- Integrating the change (merge, push, archiving specs) always needs the user's OK, even in autonomous mode (see the exceptions in `SKILL.md`).
+- In autonomous mode, every change goes to prime branches, and integrating into the original branches always needs the user's OK (`autonomous-mode.md`).
 - OpenSpec has no phase gates on purpose. The gates of this cycle are enforced by the orchestrator, not by the tool.
 
 ## Clarify and analyze

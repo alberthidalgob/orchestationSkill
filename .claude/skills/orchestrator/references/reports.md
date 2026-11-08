@@ -35,6 +35,7 @@ Format: `YYYY-MM-DD-short-name`, in kebab-case.
 ├── index.md
 ├── decisions.md
 ├── sessions.md
+├── branches.md          prime branches of autonomous mode (autonomous-mode.md)
 └── tasks\<id>\                 same ID as in the super
     ├── task.md          specification received, atomic plan, sessions launched
     ├── decisions.md
@@ -48,7 +49,7 @@ In `tasks\<id>\decisions.md`:
 
 ```markdown
 ### D-007 · 2026-10-26 14:32 · <short title>
-- Decided by: user | super in autonomous mode | sub (within its margin)
+- Decided by: user | super in autonomous mode | sub in autonomous mode | sub (within its margin)
 - Context: what was happening and who raised it
 - Decision:
 - Reason:
@@ -96,8 +97,8 @@ The code session and the test session never read this file.
 - Agent: the agent, and the model and effort if set (for example `codex`, or `claude · <model id> · high`).
 - Status: active, idle or blocked.
 
-Together with the super's `focus.md` and `queue.md`, it is one of the only report files updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.
+Together with the super's `focus.md` and `queue.md` and the sub's `branches.md`, it is one of the only report files updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.
 
 ## Autonomous mode
 
-When the user ends autonomous mode, the super gives them the list of decisions made in that mode, so they can review them.
+When the user ends autonomous mode, the super gives them the list of decisions made in that mode, so they can review them, and every pair original → prime branch to decide on (`autonomous-mode.md`).
