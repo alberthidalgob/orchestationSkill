@@ -18,6 +18,7 @@ user
 - **Role from config:** each session reads the nearest `.orchestrator.json` (`level: super | sub`). A message never changes the role.
 - **Orchestrators never edit code.** They decide, distribute and review; workers write.
 - **Star communication:** each session talks only to its parent and children.
+- **One project in focus:** while the user works on one project with the super, messages from other projects wait in a queue (first to arrive, first out) and never interrupt. A status line shows the focus and the queue.
 - **Decisions with the user**, with an optional autonomous mode. Every decision is logged in append-only reports.
 - **Agent per session:** the `agents` block of `.orchestrator.json` sets the agent, model and effort per role (`sub`, `spec`, `test`, `code`), and the user can override it per task. Sub-orchestrators must run an agent that loads this skill (today, `claude`); workers can run any Orca agent.
 - **SDD cycle with blind tests:** spec → design → plan → tests ‖ code → verify → promotion. The test session never sees the code and the code session never sees the tests; only the sub sees both and classifies each failure as code, test or documentation.
@@ -31,6 +32,7 @@ CLAUDE.md                          loads the skill with the role from .orchestra
 ├── SKILL.md                       roles, tree, decisions, Orca
 └── references/
     ├── create-sub-orchestrator.md
+    ├── message-queue.md           focus and message queue (super)
     ├── project-onboarding.md
     ├── sdd-cycle.md               (draft)
     ├── reports.md
@@ -57,6 +59,7 @@ Runtime state (`reports/`, `views/`, `.orchestrator/`) and your local `.orchestr
 - Security rules.
 - Plugin with hooks to keep the skill always active.
 - Exceptions to autonomous mode.
+- Urgency of queued messages: the super decides whether a quick decision is needed so a waiting project can continue.
 - Confirm the pending points of the SDD cycle (still a draft).
 - Verify how the sub runs the tests of one branch against the code of another without editing anything.
 - Verify whether `orca orchestration worker-start --worktree path:<folder>` needs the folder registered as an Orca workspace first.

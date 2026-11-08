@@ -24,6 +24,8 @@ Format: `YYYY-MM-DD-short-name`, in kebab-case.
 ├── index.md           one line per task: ID, title, projects, status
 ├── decisions.md       one line per decision, linking to its task
 ├── sessions.md        sessions that are open now
+├── focus.md           project in focus (see message-queue.md)
+├── queue.md           messages waiting for their project to get the focus
 └── tasks\<id>\
     ├── task.md        literal request, split by project, contract, status and history
     ├── decisions.md   full decisions of the task
@@ -94,7 +96,7 @@ The code session and the test session never read this file.
 - Agent: the agent, and the model and effort if set (for example `codex`, or `claude · <model id> · high`).
 - Status: active, idle or blocked.
 
-It is the only report file updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.
+Together with the super's `focus.md` and `queue.md`, it is one of the only report files updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.
 
 ## Autonomous mode
 

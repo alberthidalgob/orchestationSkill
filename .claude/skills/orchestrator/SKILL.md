@@ -53,6 +53,8 @@ Example request: "I want to do X in project G, which has to connect to project H
 7. **Handle questions.** Answer yourself if the code or the documentation gives a clear answer. If the question affects another sub, consult that sub yourself and then answer. If it is a decision, take it to the user.
 8. **Review the results** against the acceptance criterion and the contract. Inform the user and record the decisions.
 
+**Keep the thread: one project in focus.** While you and the user work on one project, messages from the other projects' subs never interrupt: they go into a queue and are shown when that project gets the focus. Every reply ends with a status line with the focus and the queue. Follow `references/message-queue.md`.
+
 ## If you are a sub-orchestrator
 
 1. You manage a single project: the one in your `.orchestrator.json`. You are its specialist.
@@ -137,3 +139,4 @@ Every decision goes into the reports, whoever makes it. Follow `references/repor
 
 - Security rules.
 - Plugin with hooks to keep the skill always active.
+- Urgency of queued messages (see `references/message-queue.md`).
