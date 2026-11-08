@@ -1,0 +1,106 @@
+# Memory
+
+An orchestrator's context is lost when its session restarts or is compacted. Everything it must not forget lives in files, and it reloads them at the right moments. This file defines what each orchestrator remembers, how it tags what it knows, and when it reads and writes it.
+
+Each orchestrator keeps its memory in the `memory\` folder of its own folder. It is local state, like `reports\`, and it is not shared between orchestrators: a sub's memory applies only to its project.
+
+```
+<super folder>\memory\
+├── contracts.md     how the projects connect (super only)
+├── signals.md       append-only log of what worked, what failed, what the user corrected
+└── lessons.md       what the orchestrator has learned, rebuilt from signals.md
+
+<sub folder>\memory\
+├── signals.md
+└── lessons.md
+```
+
+The sub's `PROJECT-MAP.md` is also memory: see "Fingerprints" below and `project-onboarding.md`.
+
+## Confidence of what you know
+
+Every fact you store in memory or in `PROJECT-MAP.md` carries one tag:
+
+| Tag | Meaning | What to do with it |
+|-----|---------|--------------------|
+| `EXTRACTED` | Stated in a source: the project's code or docs, a sub's report, or a decision with the user. Cite the source. | Rely on it. |
+| `INFERRED` | Deduced by you, not stated anywhere. | Use it, but say it is an inference when you pass it on. Confirm it at the first chance. |
+| `AMBIGUOUS` | Sources disagree, or the fact is unclear. | Do not act on it. Ask: the sub asks the super, the super asks the user. |
+
+A fact moves from `INFERRED` or `AMBIGUOUS` to `EXTRACTED` only when a source confirms it. Record what confirmed it.
+
+## Contracts map (super)
+
+`contracts.md` is the super's memory of how the projects connect. Only the super writes it. Its content comes from the decisions taken with the user and from the subs' reports; the super does not read code to build it beyond the reading it is already allowed.
+
+```markdown
+| ID | Consumer | Provider | Interface | Format | Confidence | Source |
+|----|----------|----------|-----------|--------|------------|--------|
+| C-001 | A | B | POST /documents | multipart PDF → JSON <schema doc> | EXTRACTED | D-004, B's docs/api.md |
+```
+
+- One row per interface between two projects. Name projects, never sub handles.
+- Update it at the moment the contract is agreed or changed, together with its decision entry. It is updated in place; the history stays in `decisions.md`.
+- **Who is affected:** before a contract change goes to the user, find every row with that interface or that provider. Each consumer's sub must be consulted first. Include that list in what you take to the user.
+
+## Signals and lessons
+
+**`signals.md`** is an append-only log. Write a signal at the moment it happens:
+
+```markdown
+- S-012 · 2026-11-08 10:40 · <task ID> · corrected · <topic> · <what I did or assumed> → <what was right>
+```
+
+Signal types:
+- `corrected`: the user corrected you (an interpretation, a decision, a format, a preference). The most important type.
+- `dead_end`: an approach, source or command that did not work. Say why, so it is not tried again.
+- `useful`: a source or approach that answered a question well.
+
+**`lessons.md`** is rebuilt from `signals.md` whenever you add a signal. It is the file you read at session start, so keep it short. Sections, in this order:
+
+1. **Corrections from the user.** Every `corrected` signal is a confirmed lesson at once: the user is the authority. If the user later corrects it again, the newest one wins.
+2. **Confirmed.** A lesson backed by `useful` signals from at least two different tasks.
+3. **Tentative.** A lesson seen once. Use it, but do not treat it as established.
+4. **Contested.** A lesson with both positive and negative signals. The most recent signal decides, and say so when you use it.
+5. **Dead ends.** What not to try again, with the reason.
+
+Each lesson cites its signals (`S-003, S-012`). Drop a tentative lesson when 90 days pass without a new signal for it. Corrections and dead ends stay until a newer signal overrides them.
+
+**Scope:**
+- A sub's lessons are about its project only. Never copy lessons from one sub to another, and the super does not carry them between subs.
+- The super's lessons are about coordination and about the user: how they like decisions presented, what they approve without discussion, what they always want to see.
+- Lessons never reach worker sessions as they are. If one matters for a task, the sub turns it into a constraint in the task specification, within what that session may see. A test or code detail in a lesson must never leak across the blind-test boundary.
+
+## Fingerprints (sub)
+
+`PROJECT-MAP.md` ends with a **Fingerprints** section: the SHA-256 of each file the map was built from (rule files, test configuration, the documents classified as behavior or tests).
+
+```markdown
+## Fingerprints
+| File | SHA-256 | Checked |
+|------|---------|---------|
+| AGENTS.md | 3f2a… | 2026-11-08 |
+```
+
+At the start of each change, recompute them (`Get-FileHash -Algorithm SHA256 <file>` on Windows, `sha256sum <file>` elsewhere):
+- **Same hash:** the map is still valid for that file. Do not reread it.
+- **Different hash or missing file:** reread that file only, update the map and the fingerprint, and follow the upkeep rules in `project-onboarding.md` (send to the super; the user approves again if the classification changes).
+
+## When to read
+
+At session start, and again whenever you notice you have lost context (after a compaction or a restart, or when you do not remember something these files should give you):
+
+- **Super:** `reports/focus.md`, `reports/queue.md`, `memory/lessons.md`, `memory/contracts.md`, `reports/sessions.md`, `reports/index.md`.
+- **Sub:** the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `memory/lessons.md`, `reports/sessions.md`, `reports/index.md`.
+
+Read only what you need: the indexes, and then only the task in focus. Do not read every past task. Go to a past task's folder only when the index or a lesson points to it.
+
+## When to write
+
+- A signal: at the moment of the correction, the failure or the useful finding. Then rebuild `lessons.md`.
+- A contract row: at the moment the contract is agreed or changed, with its decision.
+- A fingerprint: whenever you build or update the map.
+
+## Pending
+
+- Hooks that reload memory automatically: a `SessionStart` hook for startup and compaction that tells the orchestrator to read the list in "When to read". Part of the plugin listed in `SKILL.md`.

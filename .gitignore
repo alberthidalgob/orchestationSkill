@@ -1,5 +1,6 @@
 ﻿# Runtime state of the orchestrator (not part of the skill)
 reports/
+memory/
 views/
 .orchestrator/
 

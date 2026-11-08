@@ -28,6 +28,9 @@ A project rule can clash with the orchestrator's cycle. For example: the impleme
    - **Tests:** where they are and which framework they use; the groups, which part of the project each group covers and which document it relates to; how to run one group and how to run them all.
    - **Documentation:** which documents describe tests and, in mixed documents, which sections describe behavior and which describe tests. The documentation gaps found (see below).
    - **Promotion:** how the project accepts new documentation and tests, and what its harness is.
+   - **Fingerprints:** the SHA-256 of each file the map was built from (`memory.md`).
+
+   Each fact in the map carries a confidence tag: `EXTRACTED` (cite the file), `INFERRED` or `AMBIGUOUS` (`memory.md`). An `AMBIGUOUS` fact goes to the super as a question before the map is approved.
 
    The map summarizes the structure, not the content of the tests. Only the sub, the super and the user read it.
 2. **The `tests` and `promotion` blocks** of its `.orchestrator.json`, filled in from the map.
@@ -55,4 +58,4 @@ If a behavior appears only in a test document, that is a documentation gap. The 
 
 - The super reviews the map and the `tests` and `promotion` blocks.
 - The user approves the classification the first time, because it decides what the code session sees.
-- At the start of each change, the sub checks that the map is still up to date. If the project's rules or test structure have changed, the sub updates the map and sends it to the super again. If the classification changes, the user approves it again.
+- At the start of each change, the sub checks that the map is still up to date by recomputing the fingerprints (`memory.md`), and rereads only the files whose hash changed. If the project's rules or test structure have changed, the sub updates the map and sends it to the super again. If the classification changes, the user approves it again.

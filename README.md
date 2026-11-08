@@ -19,6 +19,7 @@ user
 - **Orchestrators never edit code.** They decide, distribute and review; workers write.
 - **Star communication:** each session talks only to its parent and children.
 - **One project in focus:** while the user works on one project with the super, messages from other projects wait in a queue (first to arrive, first out) and never interrupt. A status line shows the focus and the queue.
+- **Memory in files:** each orchestrator reloads its memory at startup and after a compaction: lessons learned (above all, the user's corrections), a contracts map of how projects connect and who is affected by a change, and fingerprints that tell a sub whether its project map is still valid. Every fact is tagged `EXTRACTED`, `INFERRED` or `AMBIGUOUS`.
 - **Decisions with the user**, with an optional autonomous mode. Every decision is logged in append-only reports.
 - **Agent per session:** the `agents` block of `.orchestrator.json` sets the agent, model and effort per role (`sub`, `spec`, `test`, `code`), and the user can override it per task. Sub-orchestrators must run an agent that loads this skill (today, `claude`); workers can run any Orca agent.
 - **SDD cycle with blind tests:** spec → design → plan → tests ‖ code → verify → promotion. The test session never sees the code and the code session never sees the tests; only the sub sees both and classifies each failure as code, test or documentation.
@@ -32,6 +33,7 @@ CLAUDE.md                          loads the skill with the role from .orchestra
 ├── SKILL.md                       roles, tree, decisions, Orca
 └── references/
     ├── create-sub-orchestrator.md
+    ├── memory.md                  contracts map, signals, lessons, fingerprints
     ├── message-queue.md           focus and message queue (super)
     ├── project-onboarding.md
     ├── sdd-cycle.md               (draft)
@@ -52,7 +54,7 @@ CLAUDE.md                          loads the skill with the role from .orchestra
 3. Open Claude Code in this folder. `CLAUDE.md` makes it load the `orchestrator` skill as `super`.
 4. Ask for a task. The super proposes creating sub-orchestrators (one per project) and asks for your OK.
 
-Runtime state (`reports/`, `views/`, `.orchestrator/`) and your local `.orchestrator.json` are git-ignored.
+Runtime state (`reports/`, `memory/`, `views/`, `.orchestrator/`) and your local `.orchestrator.json` are git-ignored.
 
 ## Pending
 
@@ -64,3 +66,8 @@ Runtime state (`reports/`, `views/`, `.orchestrator/`) and your local `.orchestr
 - Verify how the sub runs the tests of one branch against the code of another without editing anything.
 - Verify whether `orca orchestration worker-start --worktree path:<folder>` needs the folder registered as an Orca workspace first.
 - Package the cycle as a custom OpenSpec schema; study OpenSpec "Stores".
+- Hooks that reload memory at startup and after compaction.
+
+## Credits
+
+The memory design (confidence tags, lessons from outcome signals, cross-project impact, hash fingerprints, reload after compaction) adapts ideas from [graphify](https://github.com/Graphify-Labs/graphify). No graphify code is included or required.

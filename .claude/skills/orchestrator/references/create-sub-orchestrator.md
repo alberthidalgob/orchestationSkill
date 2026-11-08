@@ -11,7 +11,8 @@ Only the super-orchestrator does this.
 2. **Create the subfolder** `<root>\<name>\` with:
    - `.orchestrator.json` (template below),
    - `CONTEXT.md` (template below),
-   - a `reports\` folder.
+   - a `reports\` folder,
+   - a `memory\` folder (`memory.md`).
 3. **Record the decision** in your report.
 4. **Launch the sub's session:**
    ```
