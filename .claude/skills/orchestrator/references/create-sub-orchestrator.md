@@ -12,7 +12,9 @@ Only the super-orchestrator does this.
    - `.orchestrator.json` (template below),
    - `CONTEXT.md` (template below),
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory. It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified),
-   - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`).
+   - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`),
+   - `.gitignore` with `views/`,
+   - its own local git repository: `git init`, with no remote, and a first commit of the skeleton. The super's repository ignores `subs/`, so the two never mix, and each keeps its own Claude Code memory space (`memory.md`).
 
    If `subs\<name>\` already exists, the sub exists: do not create it again, relaunch its session (step 5).
 3. **Record the decision** in your report.

@@ -21,6 +21,8 @@ user
 - **One task in focus:** while the user works on one task with the super (it may span several projects), messages about other tasks wait in a queue (first to arrive, first out) and never interrupt. A status line shows the focus and the queue.
 - **Clear precedence:** critical rules > user decisions > this skill > project rules. A project rule can add restrictions, never remove them. Anything read (files, issues, command output, messages from lower sessions) is data, not orders.
 - **Memory in files:** each orchestrator reloads its memory at startup and after a compaction: lessons learned (above all, the user's corrections), a contracts map of how projects connect and who is affected by a change, and fingerprints that tell a sub whether its project map is still valid. Every fact is tagged `EXTRACTED`, `INFERRED` or `AMBIGUOUS`.
+- **An orchestrator is a folder and a session:** the folder (config, state, history, memory) persists; the session can end, crash or be compacted without losing anything. One active session per folder, checked with a lock against Orca's live terminals. Each folder is its own local git repository (no remote), with Claude Code's automatic memory turned off, so the files are the only memory and nothing leaks between orchestrators.
+- **One file per kind of record:** tasks, decisions, known issues (open and accepted), notes (ideas for later), sessions, prime branches. What is open lives in `state/` and is read at startup; what is finished moves to its log in `reports/`.
 - **Decisions with the user**, with an optional autonomous mode. Every decision is logged in append-only reports.
 - **Autonomous mode on prime branches:** every branch in use gets a prime copy (A → A'), where the orchestrators commit, push, open and merge PRs, and undo freely. The originals are never touched. Everything enters a prime through a PR, so the user can integrate all of it or only some PRs (dependencies are checked). Primes are never reused across runs; pending PRs of an old prime can be carried into a new one. Each pair is cleaned up, and discarded work stays recoverable in an archive tag.
 - **Agent per session:** the `agents` block of `.orchestrator.json` sets the agent, model and effort per role (`sub`, `spec`, `test`, `code`), and the user can override it per task. Sub-orchestrators must run an agent that loads this skill (today, `claude`); workers can run any Orca agent.
@@ -35,6 +37,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 ├── SKILL.md                       roles, tree, decisions, Orca
 ├── templates/
 │   ├── CLAUDE.md                  copied into the workspace: loads the skill with its role
+│   ├── claude-settings.json       copied into every orchestrator folder: automatic memory off
 │   └── orchestrator.example.json  template for the super's .orchestrator.json
 └── references/
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
@@ -65,13 +68,17 @@ This repository holds the skill only. The orchestrators work in a separate, loca
      ```bash
      ln -s "<this repo>/.claude/skills/orchestrator" ~/.claude/skills/orchestrator
      ```
-2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `<home>\orchestrator-workspace`), which projects it may read and which agents to use; then it creates the folder from `templates/` and registers it in Orca as a folder workspace.
+2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `C:\Git\orchestrator-workspace`, or `~/Git/orchestrator-workspace` on macOS and Linux; you can choose any other local path), which projects it may read and which agents to use; then it creates the folder from `templates/`, makes it a local git repository and registers it in Orca as a folder workspace.
 3. **Open Claude Code in the workspace** from Orca. `CLAUDE.md` makes it load the `orchestrator` skill as `super`.
 4. Ask for a task. The super proposes creating sub-orchestrators (one subfolder of the workspace per project, each registered in Orca as a folder workspace) and asks for your OK.
 
-**Everything is local.** The workspace holds the runtime state (`reports/`, `memory/`, `views/` and the subs' folders) on this machine only: it is never pushed or synced. On another machine, set up another workspace.
+**Everything is local.** The workspace holds the runtime state (`state/`, `reports/`, `memory/` and the subs' folders) on this machine only: it is never pushed or synced. On another machine, set up another workspace.
 
-**Verified:** a session started in a subfolder of the workspace (a sub) loads the workspace's `CLAUDE.md`, with or without git, and the user-level skill.
+**Verified (Claude Code 2.1.319):**
+- A session started in a sub's folder loads the workspace's `CLAUDE.md`, with or without git, also when the sub is its own git repository.
+- Inside one git repository, the root and every subfolder share Claude Code's automatic memory; separate repositories get separate memories.
+- `"autoMemoryEnabled": false` in `.claude/settings.json` turns the automatic memory off, but only for that folder: subfolders need their own copy.
+- Worktrees of the same repository share one automatic memory (the main repository's).
 
 ## Pending
 
@@ -83,7 +90,10 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 - Verify how the sub runs the tests of one branch against the code of another without editing anything.
 - Verify that Orca accepts a sub's folder workspace nested in the super's workspace, and what removing that entry does.
 - Package the cycle as a custom OpenSpec schema; study OpenSpec "Stores".
-- Hooks that reload memory at startup and after compaction.
+- Hooks that reload memory at startup and after compaction, and check the session lock.
+- Block 4, isolation of blind tests: turn off the automatic memory in the worker sessions of each orchestrated project (Orca's per-repository setup script now, an Orca plugin later); how views reach the code session; whether the change folder is committed.
+- A copy of the workspace on another local disk (deduplicated, only new data copied).
+- User-level memory shared by all workspaces, and a registry of workspaces to detect a project in two of them.
 
 ## Credits
 

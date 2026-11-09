@@ -19,25 +19,96 @@ Format: `YYYY-MM-DD-short-name`, in kebab-case.
 - The super creates it when it receives the request. If the ID already exists, add `-2`, `-3`...
 - If the user gives a sub a task that affects only its project, the sub creates the ID and tells the super, which adds it to its index.
 
+## Open tasks and history
+
+The list of tasks would grow forever if it were read at every session start. So it is split:
+- **`state/tasks.md`** lists only the tasks that are not finished: ID, title, projects, status. Read at session start. When a task becomes `closed` or `cancelled`, and none of its prime branches is still pending a decision, remove its row.
+- **`reports/index.md`** is the append-only history: one line per event of a task (created, status changed, closed), with date and time. It is read only when looking for a past task.
+
+The task's folder in `reports/tasks/<id>/` is never moved or deleted, so every link to it keeps working.
+
+## One file per kind
+
+Each kind of record has its own file, always in the same place, and kinds are never mixed: a decision does not go in an issue, an idea does not go in a decision. The general rule: **what is open lives in `state/` and is read at session start; what is finished moves to its log in `reports/` and is read only when looked for.**
+
+| Kind | What it is | Open (`state/`) | History (`reports/`) |
+|------|-----------|-----------------|----------------------|
+| Tasks | What was asked and its status | `tasks.md` | `index.md`, `tasks/<id>/` |
+| Decisions | What was decided, by whom, why | — | `decisions.md`, `tasks/<id>/decisions.md` |
+| Known issues | Problems found and not fixed now | `issues.md` | `issues-log.md` |
+| Notes | Ideas and intentions for later | `notes.md` | `notes-log.md` |
+| Sessions | Who is working now | `sessions.md` | in `decisions.md` |
+| Prime branches | Autonomous mode (sub) | `branches.md` | in `decisions.md` |
+| Focus and queue | What is being dealt with (super) | `focus.md`, `queue.md` | — |
+| Lessons, contracts | What was learned | in `memory/` (`memory.md`) | `memory/signals.md` |
+
+## Known issues
+
+A known issue is a problem found that is not fixed now: a bug in a project, a documentation gap, a conflict between a project's rules and the cycle, a flaky test, a limitation of a tool.
+
+`state/issues.md` has two sections:
+- **Open:** found and still to be resolved.
+- **Accepted:** known problems the user decided not to fix, each with its reason and the decision that accepted it. Accepting an issue is the user's decision. An accepted issue is not reported again as new, and verification does not count it as a failure of the change being made.
+
+```markdown
+## Open
+### I-004 · <project> · <severity: low | medium | high | blocking> · <short title>
+- Found: 2026-11-09 10:20, in <task ID>, by <session or orchestrator>
+- What: <the problem, and how to reproduce or see it>
+- Related: <requirement, document, test group, decision>
+
+## Accepted
+### I-002 · <project> · low · <short title>
+- What: ...
+- Accepted: D-011 · <reason>
+```
+
+When an issue is resolved or discarded, move it to `reports/issues-log.md` with its outcome and date (resolved in <task ID>, or discarded with the reason). A sub's issues are about its project; the super keeps those between projects (for example, a contract problem). Each orchestrator numbers its own `I-NNN`.
+
+## Notes
+
+A note is an idea or an intention for later, not a decision and not a problem: "in the future I would like to take this approach, but not yet". When the user says something like that, record it at once as a note.
+
+- A note about one project goes to that project's sub, in its `state/notes.md`. If the user tells the super, the super passes it on.
+- A note about several projects, or a general one, stays in the super's `state/notes.md`.
+
+```markdown
+### N-003 · 2026-11-09 11:05 · <short title>
+- From: user | <orchestrator>
+- Idea: <in the user's words where possible>
+- About: <part of the project, documents, related tasks>
+```
+
+- When a task touches the part of the project a note is about, remind the user: "You had this idea for X; do we apply it now?"
+- A note becomes **adopted** when it turns into a task (link the task) or **dropped** when the user lets it go. Then move it to `reports/notes-log.md` with its outcome and date.
+
 ## Layout
 
 ```
 <super folder>\reports\        append-only
-├── index.md           one line per task: ID, title, projects, status
+├── index.md           one line per task event: created, status change, closed
 ├── decisions.md       one line per decision, linking to its task
+├── issues-log.md      issues resolved or discarded
+├── notes-log.md       notes adopted or dropped
 └── tasks\<id>\
     ├── task.md        literal request, split by project, contract, status and history
     ├── decisions.md   full decisions of the task
     └── closing.md     final result, summary from each sub, pending items
 
 <super folder>\state\          updated in place
+├── tasks.md           tasks not finished yet
+├── issues.md          known issues between projects: open and accepted
+├── notes.md           notes about several projects, or general
 ├── focus.md           task in focus and open consultations (message-queue.md)
 ├── queue.md           messages waiting for their task to get the focus
-└── sessions.md        sessions that are open now
+├── sessions.md        sessions that are open now
+└── lock.md            the session active in this folder (SKILL.md)
 
 <sub folder>\reports\          append-only
 ├── index.md
 ├── decisions.md
+├── issues-log.md
+├── notes-log.md
 └── tasks\<id>\                 same ID as in the super
     ├── task.md          specification received, atomic plan, sessions launched
     ├── decisions.md
@@ -45,8 +116,12 @@ Format: `YYYY-MM-DD-short-name`, in kebab-case.
     └── closing.md       what is reported to the super
 
 <sub folder>\state\            updated in place
+├── tasks.md
+├── issues.md            known issues of its project: open and accepted
+├── notes.md             ideas for later about its project
 ├── sessions.md
-└── branches.md          prime branches of autonomous mode (autonomous-mode.md)
+├── branches.md          prime branches of autonomous mode (autonomous-mode.md)
+└── lock.md
 ```
 
 ## Decision entry

@@ -105,7 +105,7 @@ Each change runs only the tests of the part of the project it touches.
 ## Phase 5: verification (our harness)
 
 1. Run only the task's test groups against the code.
-2. For each failure, decide where the problem is:
+2. Skip the failures already recorded as accepted known issues (`state/issues.md`): they are not failures of this change. For each other failure, decide where the problem is:
    - **Code:** the code does not do what the documentation asks.
    - **Test:** the test checks something the documentation does not ask for, or checks it wrongly.
    - **Documentation:** it is ambiguous, contradictory or incomplete, and that is why the code and the test read it differently.

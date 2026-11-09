@@ -66,6 +66,18 @@ Once a sub exists, its folder belongs to it. The super can read it but does not 
 - **The folder persists.** It holds everything the orchestrator knows and has decided: its config, state, reports and memory.
 - **The session is temporary.** It can end, crash, be compacted or be closed, and that loses nothing: a new session started in the same folder reloads the folder and carries on (`references/memory.md`).
 - **Closing a sub** closes its session, not its folder. The folder stays, with its project map and lessons, ready for the next session. Deleting a sub's folder throws that knowledge away: it is a destructive action and needs the user's OK.
+- **One active session per folder.** The active session is recorded in `state/lock.md`. Before acting, check it:
+  1. Find your own handle: `orca terminal show --json` without `--terminal` returns the current session's terminal (`handle`, `term_…`).
+  2. Read `state/lock.md`.
+     - **No lock:** write yours (handle and time) and carry on.
+     - **A lock with your handle:** it is yours, from before a compaction. Carry on.
+     - **A lock with another handle:** look for it in `orca terminal list --json`, which lists the live terminals.
+       - Listed: that session is alive. Do nothing in this folder; tell the user that another session is the active one, and which.
+       - Not listed: that session is gone. Replace the lock with yours, tell the user, and record the decision.
+       - Orca does not answer: you cannot check it, so ask the user whether to take over.
+
+  Remove your lock when your session closes cleanly. The super checks a sub's lock the same way before relaunching it, so it never starts two sessions of the same sub. Until the plugin with hooks exists, this check depends on the workspace's `CLAUDE.md`, which asks for it before anything else.
+- **Each orchestrator folder is its own local git repository**, with no remote. Git stores each version of a file once: a file that did not change is not stored again, the new commit only points to it. Before ending a turn in which you changed files in your folder, commit them (`git add -A` and `git commit -m "<task ID>: <what changed>"`). Never add a remote and never push: the workspace stays on this machine. If one of your files is damaged, restore it from your history and record the decision. You commit only in your own repository, never in a project's. Each repository also keeps the orchestrators' memories apart (`references/memory.md`).
 
 ## If you are the super-orchestrator
 
@@ -181,3 +193,5 @@ Every decision goes into the reports, whoever makes it. Follow `references/repor
 - Plugin with hooks to keep the skill always active.
 - Urgency of queued messages (see `references/message-queue.md`).
 - Hooks that reload memory at startup and after compaction (see `references/memory.md`).
+- Block 4, isolation of blind tests: worker sessions of the same project share Claude Code's automatic memory (worktrees of one repository share it, verified), which breaks blind tests. Decided: turn it off in every Orca worktree of an orchestrated project with Orca's per-repository setup script (written `.claude/settings.local.json`, excluded locally from git); the super checks it with `orca repo show` and no blind worker is launched without it. Later, an Orca plugin that does it with no per-project setup. Also in block 4: how views reach the code session, and whether the change folder is committed.
+- A copy of the workspace on another local disk (deduplicated, only new data copied).

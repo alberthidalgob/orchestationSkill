@@ -7,28 +7,32 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 ## Layout
 
 ```
-<workspace>\                     the super
+<workspace>\                     the super: a local git repository, no remote
+├── .git\ · .gitignore            ignores subs/ (each sub has its own repository)
 ├── CLAUDE.md                     loads this skill with the role from .orchestrator.json
 ├── .orchestrator.json            level: super, projects, agents
 ├── .claude\settings.json         Claude Code's automatic memory off (memory.md)
-├── state\                        what changes in place: focus, queue, sessions
-├── reports\                      what happened, append-only: index, decisions, tasks
+├── state\                        open now: lock, tasks, issues, notes, focus, queue, sessions
+├── reports\                      history, append-only: index, decisions, issues, notes, tasks
 ├── memory\                       what was learned: contracts, signals, lessons
 └── subs\
-    └── <project>\                one sub per project
+    └── <project>\                one sub per project: its own local git repository
+        ├── .git\ · .gitignore    ignores views/
         ├── .orchestrator.json    level: sub, its project, tests, promotion
         ├── .claude\settings.json its own copy: the workspace's does not reach it
         ├── CONTEXT.md · PROJECT-MAP.md
-        ├── state\                sessions, branches
-        ├── reports\              index, decisions, tasks
+        ├── state\                lock, tasks, issues, notes, sessions, branches
+        ├── reports\              index, decisions, issues, notes, tasks
         ├── memory\               signals, lessons
-        └── views\                views of mixed documents (project-onboarding.md)
+        └── views\                views of mixed documents, regenerated per change (project-onboarding.md)
 ```
 
-- **`state\`** holds the files updated in place. Read them first: they say what is going on now.
-- **`reports\`** is the record: entries are only added (`reports.md`).
+- **`state\`** holds what is open now, updated in place. Read it first: it says what is going on.
+- **`reports\`** is the history: entries are only added (`reports.md`).
 - **`memory\`** is what the orchestrator knows: rebuilt from signals, read at session start (`memory.md`).
+- **One file per kind** of record (tasks, decisions, issues, notes...), never mixed (`reports.md`).
 - Subs live in `subs\`, never next to the super's folders, so a project's name can never clash with `state`, `reports` or `memory`.
+- **Each orchestrator folder is its own local git repository** (`SKILL.md`): its own history, and its own Claude Code memory space. `views\` stays out of git: it is regenerated from the project and deleted when the change is cleaned up.
 
 ## Steps
 
@@ -38,11 +42,11 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
    ```
    Where do you want the super-orchestrator's folder?
-     1. <home>\orchestrator-workspace   (default)
+     1. C:\Git\orchestrator-workspace   (default)
      2. Another path (tell me)
    ```
 
-   `<home>` is the user's home folder (`$HOME` / `%USERPROFILE%`), written out in full, for example `C:\Users\<user>\orchestrator-workspace`.
+   The default is `C:\Git\orchestrator-workspace` on Windows, and `~/Git/orchestrator-workspace` (written out in full) on macOS and Linux. The user can always choose another path; any path they give goes through the checks below.
 
 3. **Check the chosen path** before creating anything. Refuse it, say why and ask again if:
    - it is inside a project repository (it would mix orchestration state with a project's code),
@@ -59,11 +63,13 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
    - `CLAUDE.md`: a copy of `templates/CLAUDE.md` from this skill,
    - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the projects and agents chosen,
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace,
-   - empty `state\`, `reports\`, `memory\` and `subs\` folders.
+   - empty `state\`, `reports\`, `memory\` and `subs\` folders,
+   - `.gitignore` with `subs/`,
+   - a local git repository: `git init`, with no remote.
 
 7. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`. If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
 
-8. **Record the setup** as the first decision in the new workspace's `reports\decisions.md` (path, projects, agents, decided by the user), and the first lines of `reports\index.md`.
+8. **Record the setup** as the first decision in the new workspace's `reports\decisions.md` (path, projects, agents, decided by the user), and the first lines of `reports\index.md`. Then make the first commit of the workspace's repository.
 
 9. **Tell the user how to start:** open a Claude Code session in the workspace from Orca; that session is the super-orchestrator. The current session is not: its role comes from where it was started.
 

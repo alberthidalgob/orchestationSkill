@@ -17,16 +17,16 @@ Worker sessions do work inside the project, and their agent loads its own instru
 
 A project rule can clash with the orchestrator's cycle. For example: the implementer writes the tests (TDD), or runs the tests before delivering, when the code session cannot see any test.
 
-- The sub does not resolve the conflict on its own. It records it in the map and escalates it to the super, who decides with the user.
+- The sub does not resolve the conflict on its own. It records it as a known issue (`reports.md`), links it from the map, and escalates it to the super, who decides with the user.
 - The decision applies only to that project. It stays in the map and in the report.
 
 ## What it produces
 
 1. **`PROJECT-MAP.md`** in the sub's folder:
    - **Rules:** which rule files the project has. They are linked, not copied, so they do not go out of date.
-   - **Conflicts with the cycle:** each conflict and how it was resolved.
+   - **Conflicts with the cycle:** each conflict, as a link to its known issue and to the decision that resolved it.
    - **Tests:** where they are and which framework they use; the groups, which part of the project each group covers and which document it relates to; how to run one group and how to run them all.
-   - **Documentation:** which documents describe tests and, in mixed documents, which sections describe behavior and which describe tests. The documentation gaps found (see below).
+   - **Documentation:** which documents describe tests and, in mixed documents, which sections describe behavior and which describe tests. Links to the known issues for the documentation gaps found (see below).
    - **Promotion:** how the project accepts new documentation and tests, and what its harness is.
    - **Fingerprints:** the SHA-256 of each file the map was built from (`memory.md`).
 
@@ -44,7 +44,7 @@ Each document, or each section of a mixed document, is one of two types:
 
 When in doubt, classify it as tests. It is better for the code session to miss a piece of information, because it will ask for it, than to see a test.
 
-If a behavior appears only in a test document, that is a documentation gap. The sub records it in the map. In the first change that touches that part, the spec session moves it to the right behavior document.
+If a behavior appears only in a test document, that is a documentation gap. The sub records it as a known issue and links it from the map. In the first change that touches that part, the spec session moves it to the right behavior document.
 
 ## Mixed documents
 
