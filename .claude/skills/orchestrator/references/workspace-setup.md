@@ -22,7 +22,8 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
    - it is inside a project repository (it would mix orchestration state with a project's code),
    - it is inside the skill's own repository,
    - it is inside another workspace (an `.orchestrator.json` exists up from it),
-   - it exists and is not empty.
+   - it exists and is not empty,
+   - it is inside a folder synced to the cloud: OneDrive (on Windows it often holds Documents and Desktop), Dropbox, iCloud Drive, Google Drive or similar. The workspace must stay local, and a sync tool copying files while an orchestrator writes them can corrupt its state.
 
 4. **Ask for the projects** the super may read: a name (kebab-case) and a local path for each. The list can be empty; projects can be added later. Check that each path exists. Adding a project is giving read permission, so it is the user's decision.
 
@@ -42,4 +43,4 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 ## Later changes
 
 - **Add or remove a project:** edit the super's `.orchestrator.json` with the user's OK, and record it as a decision. Removing a project whose sub is still open needs the sub closed first.
-- **Move the workspace:** close every sub first, move the folder, register the new path in Orca and remove the old entry once it is confirmed that removing an entry does not delete the folder (`create-sub-orchestrator.md`). Paths inside the subs' `.orchestrator.json` (`parent`) must be updated.
+- **Move the workspace:** close every sub first, move the folder, register the new paths in Orca (the workspace and each sub's folder), and remove the old entries once it is confirmed that removing an entry does not delete the folder (`create-sub-orchestrator.md`). The subs' files need no change: they find their super by walking up.

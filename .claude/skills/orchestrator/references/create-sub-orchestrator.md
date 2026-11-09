@@ -39,7 +39,6 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 {
   "level": "sub",
   "name": "<kebab-name>",
-  "parent": "<path of the super's folder>",
   "projects": [
     {
       "name": "<project>",
@@ -82,6 +81,8 @@ The `agents` block is optional. It sets the agents of this project's worker sess
 The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 
 The `projects` list of a sub always has exactly one element. It stays a list so the format matches the super's.
+
+There is no path to the super in the file: the sub's super is the nearest `.orchestrator.json` above the sub's own folder. That way the workspace can be moved without editing the subs.
 
 ## `CONTEXT.md` template
 
