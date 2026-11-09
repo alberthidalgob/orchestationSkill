@@ -2,6 +2,8 @@
 
 Every decision goes into the reports, whoever makes it. Each orchestrator keeps its own reports folder, named in the `reports` field of its `.orchestrator.json`.
 
+`reports\` is the record of what happened, and it is append-only. What changes in place (the focus, the queue, the open sessions, the prime branches) lives in `state\`, and what the orchestrator has learned lives in `memory\` (`memory.md`). The full layout of the workspace is in `workspace-setup.md`.
+
 ## Rules
 
 - Each orchestrator writes only in its own reports folder. The super can read the subs' reports, but it does not edit them.
@@ -20,27 +22,31 @@ Format: `YYYY-MM-DD-short-name`, in kebab-case.
 ## Layout
 
 ```
-<super folder>\reports\
+<super folder>\reports\        append-only
 ├── index.md           one line per task: ID, title, projects, status
 ├── decisions.md       one line per decision, linking to its task
-├── sessions.md        sessions that are open now
-├── focus.md           project in focus (see message-queue.md)
-├── queue.md           messages waiting for their project to get the focus
 └── tasks\<id>\
     ├── task.md        literal request, split by project, contract, status and history
     ├── decisions.md   full decisions of the task
     └── closing.md     final result, summary from each sub, pending items
 
-<sub folder>\reports\
+<super folder>\state\          updated in place
+├── focus.md           task in focus and open consultations (message-queue.md)
+├── queue.md           messages waiting for their task to get the focus
+└── sessions.md        sessions that are open now
+
+<sub folder>\reports\          append-only
 ├── index.md
 ├── decisions.md
-├── sessions.md
-├── branches.md          prime branches of autonomous mode (autonomous-mode.md)
 └── tasks\<id>\                 same ID as in the super
     ├── task.md          specification received, atomic plan, sessions launched
     ├── decisions.md
     ├── verification.md  one section per atomic task and round
     └── closing.md       what is reported to the super
+
+<sub folder>\state\            updated in place
+├── sessions.md
+└── branches.md          prime branches of autonomous mode (autonomous-mode.md)
 ```
 
 ## Decision entry
@@ -87,7 +93,7 @@ The code session and the test session never read this file.
 
 ## Sessions
 
-`sessions.md` lists the sessions that are open now:
+`state/sessions.md` lists the sessions that are open now:
 
 ```markdown
 | Handle | Project | Worktree | Role | Agent | Status | Since |
@@ -97,7 +103,7 @@ The code session and the test session never read this file.
 - Agent: the agent, and the model and effort if set (for example `codex`, or `claude · <model id> · high`).
 - Status: active, idle or blocked.
 
-Together with the super's `focus.md` and `queue.md` and the sub's `branches.md`, it is one of the only report files updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.
+It lives in `state/`, not in `reports/`, because it is updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.
 
 ## Autonomous mode
 

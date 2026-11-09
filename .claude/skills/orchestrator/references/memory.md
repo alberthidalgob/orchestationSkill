@@ -98,8 +98,8 @@ At the start of each change, recompute them (`Get-FileHash -Algorithm SHA256 <fi
 
 At session start, and again whenever you notice you have lost context (after a compaction or a restart, or when you do not remember something these files should give you):
 
-- **Super:** `reports/focus.md`, `reports/queue.md`, `memory/lessons.md`, `memory/contracts.md`, `reports/sessions.md`, `reports/index.md`.
-- **Sub:** the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `memory/lessons.md`, `reports/sessions.md`, `reports/index.md`.
+- **Super:** `state/focus.md`, `state/queue.md`, `memory/lessons.md`, `memory/contracts.md`, `state/sessions.md`, `reports/index.md`.
+- **Sub:** the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `memory/lessons.md`, `state/sessions.md`, `reports/index.md`.
 
 Read only what you need: the indexes, and then only the task in focus. Do not read every past task. Go to a past task's folder only when the index or a lesson points to it.
 

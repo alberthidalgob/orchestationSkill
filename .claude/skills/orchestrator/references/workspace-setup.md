@@ -4,6 +4,32 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
 **Everything is local.** The workspace lives on this machine only: it is never pushed, synced or uploaded, and it needs no remote. On another machine the user sets up another workspace; the state of one does not travel to the other.
 
+## Layout
+
+```
+<workspace>\                     the super
+├── CLAUDE.md                     loads this skill with the role from .orchestrator.json
+├── .orchestrator.json            level: super, projects, agents
+├── .claude\settings.json         Claude Code's automatic memory off (memory.md)
+├── state\                        what changes in place: focus, queue, sessions
+├── reports\                      what happened, append-only: index, decisions, tasks
+├── memory\                       what was learned: contracts, signals, lessons
+└── subs\
+    └── <project>\                one sub per project
+        ├── .orchestrator.json    level: sub, its project, tests, promotion
+        ├── .claude\settings.json its own copy: the workspace's does not reach it
+        ├── CONTEXT.md · PROJECT-MAP.md
+        ├── state\                sessions, branches
+        ├── reports\              index, decisions, tasks
+        ├── memory\               signals, lessons
+        └── views\                views of mixed documents (project-onboarding.md)
+```
+
+- **`state\`** holds the files updated in place. Read them first: they say what is going on now.
+- **`reports\`** is the record: entries are only added (`reports.md`).
+- **`memory\`** is what the orchestrator knows: rebuilt from signals, read at session start (`memory.md`).
+- Subs live in `subs\`, never next to the super's folders, so a project's name can never clash with `state`, `reports` or `memory`.
+
 ## Steps
 
 1. **Check that the skill is installed for the user**: `~/.claude/skills/orchestrator` must exist. Without it, sessions opened in the workspace would not load the skill. If it is missing, tell the user and show the install command from the skill's README (a junction or symlink to the skill's repository). Do not continue until it exists.
@@ -33,7 +59,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
    - `CLAUDE.md`: a copy of `templates/CLAUDE.md` from this skill,
    - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the projects and agents chosen,
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace,
-   - empty `reports\`, `memory\` and `subs\` folders.
+   - empty `state\`, `reports\`, `memory\` and `subs\` folders.
 
 7. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`. If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
 

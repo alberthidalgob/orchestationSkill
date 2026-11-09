@@ -12,8 +12,7 @@ Only the super-orchestrator does this.
    - `.orchestrator.json` (template below),
    - `CONTEXT.md` (template below),
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory. It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified),
-   - a `reports\` folder,
-   - a `memory\` folder (`memory.md`).
+   - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`).
 
    If `subs\<name>\` already exists, the sub exists: do not create it again, relaunch its session (step 5).
 3. **Record the decision** in your report.

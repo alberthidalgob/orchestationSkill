@@ -32,7 +32,7 @@ In autonomous mode the orchestrators decide without asking the user. To make tha
 
 ## Branch record
 
-Each sub keeps its primes in `reports/branches.md`, updated in place:
+Each sub keeps its primes in `state/branches.md`, updated in place:
 
 ```markdown
 | Original | Prime | Created | Used by | Status |
@@ -124,7 +124,7 @@ The original may move on after a prime is created (the user keeps working on it 
 
 Only once the PR from the prime into the original is **merged** (check its state with `gh pr view <number> --json state`; it must be `MERGED`):
 
-1. Check that no session is still using the prime (`reports/sessions.md`). If one is, close it first.
+1. Check that no session is still using the prime (`state/sessions.md`). If one is, close it first.
 2. Close every PR still open against the prime, with a comment pointing to the integration PR.
 3. Delete the prime and the work branches created from it, locally and on the remote: `git branch -d <branch>` (use `-d`, not `-D`: git refuses if something is not merged, and then you stop and report it) and `git push origin --delete <branch>`.
 4. Release the worktrees of this mode's sessions through Orca (see the `orca-cli` skill). Never remove a worktree by hand.
