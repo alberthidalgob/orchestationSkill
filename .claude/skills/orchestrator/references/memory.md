@@ -42,14 +42,16 @@ A fact moves from `INFERRED` or `AMBIGUOUS` to `EXTRACTED` only when a source co
 `contracts.md` is the super's memory of how the projects connect. Only the super writes it. Its content comes from the decisions taken with the user and from the subs' reports; the super does not read code to build it beyond the reading it is already allowed.
 
 ```markdown
-| ID | Consumer | Provider | Interface | Format | Confidence | Source |
-|----|----------|----------|-----------|--------|------------|--------|
-| C-001 | A | B | POST /documents | multipart PDF → JSON <schema doc> | EXTRACTED | D-004, B's docs/api.md |
+| ID | Rev | Consumer | Provider | Interface | Format | Confidence | Source |
+|----|-----|----------|----------|-----------|--------|------------|--------|
+| C-001 | r2 | A | B | POST /documents | multipart PDF → JSON <schema doc> | EXTRACTED | D-004, D-019, B's docs/api.md |
 ```
 
 - One row per interface between two projects. Name projects, never sub handles.
 - Update it at the moment the contract is agreed or changed, together with its decision entry. It is updated in place; the history stays in `decisions.md`.
 - **Who is affected:** before a contract change goes to the user, find every row with that interface or that provider. Each consumer's sub must be consulted first. Include that list in what you take to the user.
+- **Revisions:** every change to a contract raises its revision (`r1`, `r2`...). Task specifications cite the contract with its revision (`C-001 r2`), so a sub always knows which version it is working to.
+- **After a change**, send the new revision to every sub affected (consumers and provider) at once, and wait for each to confirm it has updated its work. A sub that receives a revision older than the one it has, or works to an older one than the map, raises it to the super.
 
 ## Signals and lessons
 
@@ -99,7 +101,7 @@ At the start of each change, recompute them (`Get-FileHash -Algorithm SHA256 <fi
 At session start, and again whenever you notice you have lost context (after a compaction or a restart, or when you do not remember something these files should give you):
 
 - **Super:** `state/lock.md` (first: `SKILL.md`), `state/focus.md`, `state/queue.md`, `state/tasks.md`, `state/sessions.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`, `memory/contracts.md`.
-- **Sub:** `state/lock.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
+- **Sub:** `state/lock.md`, `CONTEXT.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
 
 Read only what you need: the open tasks, and then only the task in focus. Do not read every past task. Go to `reports/index.md` or a past task's folder only when a lesson or the user points to it.
 

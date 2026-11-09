@@ -1,20 +1,23 @@
 {
   "level": "super",
   "name": "super-orchestrator",
+  "language": {
+    "conversation": "<language to talk to the user, e.g. es>",
+    "files": "en"
+  },
   "projects": [
     { "name": "<project-a>", "path": "<absolute path to project A repo>" },
-    {
-      "name": "<project-b>",
-      "path": "<absolute path to project B repo>",
-      "worktrees": "<absolute path to project B worktrees, if any>"
-    }
+    { "name": "<project-b>", "path": "<absolute path to project B repo>" }
   ],
-  "reports": "reports",
   "agents": {
     "default": { "agent": "claude" },
     "sub": { "agent": "claude" },
     "spec": { "agent": "claude" },
-    "test": { "agent": "codex" },
+    "test": { "agent": "claude" },
     "code": { "agent": "claude" }
+  },
+  "limits": {
+    "open_subs": 4,
+    "parallel_workers": 3
   }
 }

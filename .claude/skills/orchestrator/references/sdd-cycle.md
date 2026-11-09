@@ -50,7 +50,7 @@ Path: `.orchestrator/<id>/` inside the project's worktree. `<id>` is the task ID
 The sub-orchestrator does not edit the project. Worker sessions write, each one in its own worktree.
 
 - **Spec session:** phases 1 to 3, in the same session to keep the context. In phase 6 it promotes the documentation.
-- **Test session:** phase 4a. In phase 6 it promotes the tests. It can be reused for all the tasks of the change.
+- **Test session:** phase 4a. In phase 6 it promotes the tests. It can be reused for all the tasks of the change: the sub starts it with `--keep-open` and closes it when the change is done.
 - **Code session:** phase 4b. There can be several if there are independent tasks.
 
 Each session runs the agent of its role (`spec`, `test`, `code`), chosen with the rules in "Choosing the agent" (`SKILL.md`). Different agents for the test and code sessions make the blind tests more independent.

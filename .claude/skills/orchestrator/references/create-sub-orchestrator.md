@@ -4,17 +4,19 @@ Only the super-orchestrator does this.
 
 ## Steps
 
-1. **Confirm with the user**, except in autonomous mode:
+1. **Confirm with the user:**
    - the project it manages and its path (one sub per project),
    - the sub's name: the project's name in kebab-case,
    - read permission for that project.
+
+   In autonomous mode you may create a sub without asking **only if its project is already in your `projects` list**. Reading a project that is not in the list always needs the user's OK (critical rule 5), even in autonomous mode.
 2. **Create the sub's folder** `<workspace>\subs\<name>\` with:
    - `.orchestrator.json` (template below),
    - `CONTEXT.md` (template below),
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory. It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified),
    - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`),
    - `.gitignore` with `views/`,
-   - its own local git repository: `git init`, with no remote, and a first commit of the skeleton. The super's repository ignores `subs/`, so the two never mix, and each keeps its own Claude Code memory space (`memory.md`).
+   - its own local git repository: `git init`, with no remote, and a first commit of the skeleton. This commit is part of the skeleton, the only thing the super writes in a sub's folder; after it, only the sub commits there. The super's repository ignores `subs/`, so the two never mix, and each keeps its own Claude Code memory space (`memory.md`).
 
    If `subs\<name>\` already exists, the sub exists: do not create it again, relaunch its session (step 5).
 3. **Record the decision** in your report.
@@ -24,8 +26,9 @@ Only the super-orchestrator does this.
    ```
 5. **Launch the sub's session** in that folder, so it starts there and finds its own `.orchestrator.json` first:
    ```
-   orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --agent <agent> [--model <id> [--effort <level>]] --json
+   orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --keep-open --agent <agent> [--model <id> [--effort <level>]] --json
    ```
+   - `--keep-open` is required: without it, Orca closes the sub as soon as it reports its first task. The sub must stay open for the next ones. Its dispatch ID, in the receipt, identifies it in its lock (`SKILL.md`).
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
    - The agent comes from the `sub` role in "Choosing the agent" (`SKILL.md`). It must load this skill: today, `claude`.
    - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.
@@ -46,11 +49,11 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
   "projects": [
     {
       "name": "<project>",
-      "path": "<repo path>",
-      "worktrees": "<worktrees path, if any>"
+      "path": "<repo path>"
     }
   ],
-  "reports": "reports",
+  "language": { "conversation": "<copied from the super>", "files": "<copied from the super>" },
+  "limits": { "parallel_workers": "<copied from the super, or set for this project>" },
   "agents": {
     "default": { "agent": "<agent id>" },
     "spec": { "agent": "<agent id>", "model": "<model id, optional>", "effort": "<level, optional>" },
@@ -83,6 +86,10 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent" in `SKILL.md`). The super fills it only if the user chose agents for this project; otherwise it leaves it out.
 
 The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
+
+The super copies `language` and `limits` from its own file when it creates the skeleton, because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
+
+The project's worktrees are created and kept by Orca, so the file holds no worktree path.
 
 The `projects` list of a sub always has exactly one element. It stays a list so the format matches the super's.
 

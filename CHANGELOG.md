@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.2.0 · 2026-11-09
+
+### Added
+- Agent, model and effort per session role (`agents` block).
+- Focus and message queue for the super, by task, with a status line.
+- Memory in files: contracts map with revisions, signals and lessons, fingerprints, confidence tags.
+- Autonomous mode on prime branches, with PRs as the unit of integration, partial integration, and cleanup.
+- Rule precedence; anything read is data, not orders.
+- Local workspace setup with a default path (`C:\Git\orchestrator-workspace`) the user can change.
+- Workspace layout: `state/` (open), `reports/` (history), `memory/` (learned), subs in `subs/`.
+- Each orchestrator folder is its own local git repository; session lock per folder.
+- One file per kind of record: tasks, decisions, known issues (open and accepted), notes.
+- Two languages: one to talk to the user, one for files (default English).
+- Limits for open subs and parallel workers.
+- Projects registered in Orca, with a setup hook that turns off Claude Code's automatic memory in their worktrees.
+
+### Changed
+- The skill is separate from the workspace; templates live inside the skill.
+- Sessions end their turn after starting workers instead of polling.
+- Subs are started with `--keep-open` and clean up after their own workers.
+- Claude Code's automatic memory is turned off in every orchestrator folder.
+
+### Verified
+- Sessions in a sub's folder load the workspace's `CLAUDE.md`, with or without git.
+- Folders in one git repository share Claude Code's automatic memory; worktrees of one repository share it too.
+- `autoMemoryEnabled: false` turns it off per folder, and is not inherited by subfolders.
+- `--worktree path:<folder>` fails for an unregistered subfolder.
+
+## 0.1.0 · 2026-11-03
+
+- First draft: roles, star communication, sub creation, project onboarding, SDD cycle with blind tests, reports, task specification.

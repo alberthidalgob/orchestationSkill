@@ -2,7 +2,7 @@
 
 Claude Code skill for **hierarchical orchestration of AI coding sessions** in the **Orca** development environment. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...).
 
-> Status: draft (v0.1.0).
+> Status: draft (v0.2.0). See [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 
@@ -26,6 +26,7 @@ user
 - **Decisions with the user**, with an optional autonomous mode. Every decision is logged in append-only reports.
 - **Autonomous mode on prime branches:** every branch in use gets a prime copy (A → A'), where the orchestrators commit, push, open and merge PRs, and undo freely. The originals are never touched. Everything enters a prime through a PR, so the user can integrate all of it or only some PRs (dependencies are checked). Primes are never reused across runs; pending PRs of an old prime can be carried into a new one. Each pair is cleaned up, and discarded work stays recoverable in an archive tag.
 - **Agent per session:** the `agents` block of `.orchestrator.json` sets the agent, model and effort per role (`sub`, `spec`, `test`, `code`), and the user can override it per task. Sub-orchestrators must run an agent that loads this skill (today, `claude`); workers can run any Orca agent.
+- **Two languages:** the orchestrators talk to you in your language and write every file and inter-session message in the files language (default English).
 - **SDD cycle with blind tests:** spec → design → plan → tests ‖ code → verify → promotion. The test session never sees the code and the code session never sees the tests; only the sub sees both and classifies each failure as code, test or documentation.
 
 ## Layout
@@ -68,9 +69,9 @@ This repository holds the skill only. The orchestrators work in a separate, loca
      ```bash
      ln -s "<this repo>/.claude/skills/orchestrator" ~/.claude/skills/orchestrator
      ```
-2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `C:\Git\orchestrator-workspace`, or `~/Git/orchestrator-workspace` on macOS and Linux; you can choose any other local path), which projects it may read and which agents to use; then it creates the folder from `templates/`, makes it a local git repository and registers it in Orca as a folder workspace.
-3. **Open Claude Code in the workspace** from Orca. `CLAUDE.md` makes it load the `orchestrator` skill as `super`.
-4. Ask for a task. The super proposes creating sub-orchestrators (one subfolder of the workspace per project, each registered in Orca as a folder workspace) and asks for your OK.
+2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `C:\Git\orchestrator-workspace`, or `~/Git/orchestrator-workspace` on macOS and Linux; you can choose any other local path), the conversation and files languages, which projects it may read, which agents to use and the limits. Then it creates the folder from `templates/`, makes it a local git repository, registers it and the projects in Orca, and opens the super for you as a terminal.
+3. **Set each project's setup hook** in the Orca app when the skill asks: it turns off Claude Code's automatic memory in the project's worktrees, which blind tests need. The skill gives you the text and checks it.
+4. Ask the super for a task. It proposes creating sub-orchestrators (one folder in `subs\` per project, each registered in Orca as a folder workspace) and asks for your OK.
 
 **Everything is local.** The workspace holds the runtime state (`state/`, `reports/`, `memory/` and the subs' folders) on this machine only: it is never pushed or synced. On another machine, set up another workspace.
 

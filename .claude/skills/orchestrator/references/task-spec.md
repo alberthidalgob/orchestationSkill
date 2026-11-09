@@ -23,7 +23,7 @@ Affected files, components or environment.
 Invariants, compatibility, project rules that apply, and what must not be touched.
 
 ### Contract with other projects
-Only if it applies: the agreed interface, data format and delivery order.
+Only if it applies: the agreed interface, data format and delivery order, citing the contract and its revision (`C-001 r2`, `memory.md`).
 
 ### Ownership
 What the receiver may edit, and nothing else.

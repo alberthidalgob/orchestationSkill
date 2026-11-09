@@ -55,25 +55,53 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
    - it exists and is not empty,
    - it is inside a folder synced to the cloud: OneDrive (on Windows it often holds Documents and Desktop), Dropbox, iCloud Drive, Google Drive or similar. The workspace must stay local, and a sync tool copying files while an orchestrator writes them can corrupt its state.
 
-4. **Ask for the projects** the super may read: a name (kebab-case) and a local path for each. The list can be empty; projects can be added later. Check that each path exists. Adding a project is giving read permission, so it is the user's decision.
+4. **Ask for the two languages:**
+   - the **conversation** language: the one the orchestrators use to talk to the user (default: the language the user is writing in now),
+   - the **files** language: the one for every file and every message between sessions (reports, notes, issues, specifications, commits). Default: English.
 
-5. **Ask for the agents per role**, or use the defaults of the template (`claude` for every role). Mention that different agents for the test and code sessions make blind tests more independent.
+5. **Ask for the projects** the super may read: a name (kebab-case) and a local path for each. The list can be empty; projects can be added later. Check that each path exists. Adding a project is giving read permission, so it is the user's decision. Then add each one as in "Adding a project" below.
 
-6. **Create the workspace:**
+6. **Ask for the agents per role**, or use the defaults of the template (`claude` for every role). Mention that different agents for the test and code sessions make blind tests more independent. Ask for the limits too, or keep the template's (`open_subs`, `parallel_workers`).
+
+7. **Create the workspace:**
    - `CLAUDE.md`: a copy of `templates/CLAUDE.md` from this skill,
-   - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the projects and agents chosen,
+   - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the languages, projects, agents and limits chosen,
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace,
    - empty `state\`, `reports\`, `memory\` and `subs\` folders,
    - `.gitignore` with `subs/`,
    - a local git repository: `git init`, with no remote.
 
-7. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`. If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
+8. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`. If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
 
-8. **Record the setup** as the first decision in the new workspace's `reports\decisions.md` (path, projects, agents, decided by the user), and the first lines of `reports\index.md`. Then make the first commit of the workspace's repository.
+9. **Record the setup** as the first decision in the new workspace's `reports\decisions.md` (path, projects, agents, decided by the user), and the first lines of `reports\index.md`. Then make the first commit of the workspace's repository.
 
-9. **Tell the user how to start:** open a Claude Code session in the workspace from Orca; that session is the super-orchestrator. The current session is not: its role comes from where it was started.
+10. **Open the super for the user**, as a terminal, so its session has a terminal handle for its lock (`SKILL.md`):
+
+    ```
+    orca agent launch --agent claude --worktree path:<workspace> --surface terminal --focus --json
+    ```
+
+    Tell the user that this new session is the super-orchestrator, and that the current session is not: its role comes from where it was started. If Orca is not available, tell the user to open Claude Code in the workspace by hand.
+
+## Adding a project
+
+Done by the super, at setup or later, always with the user's OK (it gives read permission).
+
+1. **Add it to `projects`** in the super's `.orchestrator.json`, and record the decision.
+2. **Register it in Orca as a git repository**, so Orca can create worktrees from it:
+   ```
+   orca repo add --path <project path> --kind git --json
+   ```
+   If it is already registered (`orca repo list --json`), skip this.
+3. **Set its setup hook in Orca.** Worktrees of the same repository share Claude Code's automatic memory (verified), so a test session and a code session would share what they remember, and the blind tests would stop being blind. The hook runs every time Orca creates a worktree of the project and turns the memory off in it. The Orca CLI cannot set it, so ask the user to do it in the Orca app, in the project's settings, and give them:
+   - **Setup script:** create `.claude/settings.local.json` in the new worktree with `{ "autoMemoryEnabled": false }`, and add `.claude/settings.local.json` to the repository's local exclude file (`<git common dir>/info/exclude`), so it is never committed. It touches no tracked file of the project.
+   - **Agent startup:** wait for setup, not start immediately, so the agent never starts before the setting exists.
+
+   The exact command depends on the shell Orca runs setup scripts in; check it in the first real run.
+4. **Check it** with `orca repo show --repo path:<project> --json`: `hookSettings.scripts.setup` must contain the setting and `setupAgentStartupPolicy` must wait for setup. Until it does, record it as an open known issue of the project, and no blind worker (test or code) is launched in it.
 
 ## Later changes
 
-- **Add or remove a project:** edit the super's `.orchestrator.json` with the user's OK, and record it as a decision. Removing a project whose sub is still open needs the sub closed first.
+- **Remove a project:** edit the super's `.orchestrator.json` with the user's OK, and record it as a decision. Close its sub's session first; its folder stays unless the user decides otherwise.
+- **Change the languages or the limits:** edit the super's `.orchestrator.json` with the user's OK, and send the new values to every sub, which copies them into its own file.
 - **Move the workspace:** close every sub first, move the folder, register the new paths in Orca (the workspace and each sub's folder), and remove the old entries once it is confirmed that removing an entry does not delete the folder (`create-sub-orchestrator.md`). The subs' files need no change: they find their super by walking up.
