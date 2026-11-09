@@ -8,19 +8,22 @@ Only the super-orchestrator does this.
    - the project it manages and its path (one sub per project),
    - the sub's name: the project's name in kebab-case,
    - read permission for that project.
-2. **Create the subfolder** `<root>\<name>\` with:
+2. **Create the sub's folder** `<workspace>\subs\<name>\` with:
    - `.orchestrator.json` (template below),
    - `CONTEXT.md` (template below),
+   - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory. It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified),
    - a `reports\` folder,
    - a `memory\` folder (`memory.md`).
+
+   If `subs\<name>\` already exists, the sub exists: do not create it again, relaunch its session (step 5).
 3. **Record the decision** in your report.
-4. **Register the subfolder in Orca as a folder workspace.** Orca only knows the folders registered in it: a subfolder of a registered workspace is not one (`--worktree path:<subfolder>` answers `selector_not_found`).
+4. **Register the sub's folder in Orca as a folder workspace.** Orca only knows the folders registered in it: a folder inside a registered workspace is not one (`--worktree path:<folder>` answers `selector_not_found`).
    ```
-   orca repo add --path <subfolder path> --kind folder --json
+   orca repo add --path <sub folder path> --kind folder --json
    ```
 5. **Launch the sub's session** in that folder, so it starts there and finds its own `.orchestrator.json` first:
    ```
-   orca orchestration worker-start --spec-file <spec file> --worktree path:<subfolder path> --agent <agent> [--model <id> [--effort <level>]] --json
+   orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --agent <agent> [--model <id> [--effort <level>]] --json
    ```
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
    - The agent comes from the `sub` role in "Choosing the agent" (`SKILL.md`). It must load this skill: today, `claude`.

@@ -32,7 +32,8 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 6. **Create the workspace:**
    - `CLAUDE.md`: a copy of `templates/CLAUDE.md` from this skill,
    - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the projects and agents chosen,
-   - empty `reports\` and `memory\` folders.
+   - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace,
+   - empty `reports\`, `memory\` and `subs\` folders.
 
 7. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`. If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
 
