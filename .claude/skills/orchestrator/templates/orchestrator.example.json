@@ -11,10 +11,27 @@
   ],
   "agents": {
     "default": { "agent": "claude" },
-    "sub": { "agent": "claude" },
-    "spec": { "agent": "claude" },
-    "test": { "agent": "claude" },
+    "sub": { "agent": "claude", "tier": "strong" },
+    "spec": { "agent": "claude", "tier": "strong" },
+    "test": { "agent": "claude", "tier": "standard" },
     "code": { "agent": "claude" }
+  },
+  "tiers": {
+    "claude": {
+      "light": { "model": "claude-haiku-5-5" },
+      "standard": { "model": "claude-sonnet-5-5" },
+      "strong": { "model": "claude-opus-5-5", "effort": "high" }
+    },
+    "codex": {
+      "light": { "model": "<model id>" },
+      "standard": { "model": "<model id>" },
+      "strong": { "model": "<model id>" }
+    },
+    "antigravity": {
+      "light": { "model": "<model id>" },
+      "standard": { "model": "<model id>" },
+      "strong": { "model": "<model id>" }
+    }
   },
   "limits": {
     "open_subs": 4,

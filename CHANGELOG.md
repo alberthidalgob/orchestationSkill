@@ -22,11 +22,18 @@
 - Subs are started with `--keep-open` and clean up after their own workers.
 - Claude Code's automatic memory is turned off in every orchestrator folder.
 
+### Added (agents)
+- Model tiers (`light`, `standard`, `strong`) mapped per agent; code tasks get their tier in the plan.
+- `AGENTS.md` as the role rules in every orchestrator folder, imported by `CLAUDE.md`; `references/agent-support.md` for what differs between agents.
+
 ### Verified
 - Sessions in a sub's folder load the workspace's `CLAUDE.md`, with or without git.
 - Folders in one git repository share Claude Code's automatic memory; worktrees of one repository share it too.
 - `autoMemoryEnabled: false` turns it off per folder, and is not inherited by subfolders.
 - `--worktree path:<folder>` fails for an unregistered subfolder.
+- Orca accepts a folder workspace nested in another; its entry can only be removed in the Orca app, and the folder stays.
+- A `CLAUDE.md` import in a parent folder is not followed from a separate git repository below it.
+- Orca launches Antigravity through its `agy` CLI; the desktop app alone is not enough.
 
 ## 0.1.0 · 2026-11-03
 

@@ -19,7 +19,7 @@ The sub's `PROJECT-MAP.md` is also memory: see "Fingerprints" below and `project
 
 ## Only these files
 
-Claude Code has an automatic memory of its own, kept per folder outside the workspace. It is turned off in every orchestrator folder with `.claude\settings.json` (`"autoMemoryEnabled": false`, from `templates/claude-settings.json`), for two reasons:
+Some agents have an automatic memory of their own, kept outside the workspace (`agent-support.md`). It is turned off in every orchestrator folder for every agent that has one. For Claude Code, with `.claude\settings.json` (`"autoMemoryEnabled": false`, from `templates/claude-settings.json`), for two reasons:
 - **One source of truth.** Two memories would drift apart, and the automatic one follows none of the rules below: no confidence tags, no scope, no signals.
 - **No leaks between orchestrators.** Inside a git repository, Claude Code shares one automatic memory between the repository root and all its subfolders (verified): the super's memory would reach every sub.
 

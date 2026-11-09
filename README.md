@@ -25,7 +25,8 @@ user
 - **One file per kind of record:** tasks, decisions, known issues (open and accepted), notes (ideas for later), sessions, prime branches. What is open lives in `state/` and is read at startup; what is finished moves to its log in `reports/`.
 - **Decisions with the user**, with an optional autonomous mode. Every decision is logged in append-only reports.
 - **Autonomous mode on prime branches:** every branch in use gets a prime copy (A → A'), where the orchestrators commit, push, open and merge PRs, and undo freely. The originals are never touched. Everything enters a prime through a PR, so the user can integrate all of it or only some PRs (dependencies are checked). Primes are never reused across runs; pending PRs of an old prime can be carried into a new one. Each pair is cleaned up, and discarded work stays recoverable in an archive tag.
-- **Agent per session:** the `agents` block of `.orchestrator.json` sets the agent, model and effort per role (`sub`, `spec`, `test`, `code`), and the user can override it per task. Sub-orchestrators must run an agent that loads this skill (today, `claude`); workers can run any Orca agent.
+- **Not tied to one agent:** the skill is a standard Agent Skill, and every orchestrator folder has an `AGENTS.md` (read by Codex, Antigravity and others) with a `CLAUDE.md` that imports it. What differs between agents is in `references/agent-support.md`: Claude Code verified, Antigravity and Codex to verify.
+- **Agent and model tiers per session:** the `agents` block sets the agent per role (`sub`, `spec`, `test`, `code`); the skill speaks only of three tiers (`light`, `standard`, `strong`), and each agent's `tiers` block maps them to its own models. The sub gives each code task its tier when it plans. Changing provider or model is editing that table, never the skill.
 - **Two languages:** the orchestrators talk to you in your language and write every file and inter-session message in the files language (default English).
 - **SDD cycle with blind tests:** spec → design → plan → tests ‖ code → verify → promotion. The test session never sees the code and the code session never sees the tests; only the sub sees both and classifies each failure as code, test or documentation.
 
@@ -37,10 +38,12 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 .claude/skills/orchestrator/       the skill (installed for your user, see Usage)
 ├── SKILL.md                       roles, tree, decisions, Orca
 ├── templates/
-│   ├── CLAUDE.md                  copied into the workspace: loads the skill with its role
-│   ├── claude-settings.json       copied into every orchestrator folder: automatic memory off
+│   ├── AGENTS.md                  copied into every orchestrator folder: the role rules
+│   ├── CLAUDE.md                  copied too: imports AGENTS.md for Claude Code
+│   ├── claude-settings.json       copied too: Claude Code's automatic memory off
 │   └── orchestrator.example.json  template for the super's .orchestrator.json
 └── references/
+    ├── agent-support.md           what differs between Claude Code, Antigravity, Codex
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
     ├── create-sub-orchestrator.md
     ├── memory.md                  contracts map, signals, lessons, fingerprints
@@ -54,7 +57,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 
 ## Requirements
 
-- [Claude Code](https://claude.com/claude-code)
+- An agent that loads Agent Skills for the orchestrators: [Claude Code](https://claude.com/claude-code) (verified); Antigravity or Codex (to verify). Workers can run any agent enabled in Orca.
 - Orca and its CLI (`orca`), used to start and talk to every session (`orca orchestration ...`, `orca terminal ...`). The agents you choose must be enabled in Orca.
 - `git` (worktrees and sparse-checkout isolate the blind sessions)
 
@@ -69,8 +72,9 @@ This repository holds the skill only. The orchestrators work in a separate, loca
      ```bash
      ln -s "<this repo>/.claude/skills/orchestrator" ~/.claude/skills/orchestrator
      ```
+   - For other agents, link the same folder into their skills folder (`references/agent-support.md`), for example `~/.gemini/config/skills/orchestrator` for Antigravity. Orca also needs each agent's CLI on the PATH (`agy` for Antigravity).
 2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `C:\Git\orchestrator-workspace`, or `~/Git/orchestrator-workspace` on macOS and Linux; you can choose any other local path), the conversation and files languages, which projects it may read, which agents to use and the limits. Then it creates the folder from `templates/`, makes it a local git repository, registers it and the projects in Orca, and opens the super for you as a terminal.
-3. **Set each project's setup hook** in the Orca app when the skill asks: it turns off Claude Code's automatic memory in the project's worktrees, which blind tests need. The skill gives you the text and checks it.
+3. **Set each project's setup hook** in the Orca app when the skill asks: it turns off the agents' automatic memory in the project's worktrees, which blind tests need. The skill gives you the text and checks it.
 4. Ask the super for a task. It proposes creating sub-orchestrators (one folder in `subs\` per project, each registered in Orca as a folder workspace) and asks for your OK.
 
 **Everything is local.** The workspace holds the runtime state (`state/`, `reports/`, `memory/` and the subs' folders) on this machine only: it is never pushed or synced. On another machine, set up another workspace.
@@ -89,7 +93,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 - Urgency of queued messages: the super decides whether a quick decision is needed so a waiting project can continue.
 - Confirm the pending points of the SDD cycle (still a draft).
 - Verify how the sub runs the tests of one branch against the code of another without editing anything.
-- Verify that Orca accepts a sub's folder workspace nested in the super's workspace, and what removing that entry does.
+- Antigravity and Codex: install their CLIs and verify skill discovery, instruction files and how to turn off their memory (`references/agent-support.md`).
 - Package the cycle as a custom OpenSpec schema; study OpenSpec "Stores".
 - Hooks that reload memory at startup and after compaction, and check the session lock.
 - Block 4, isolation of blind tests: turn off the automatic memory in the worker sessions of each orchestrated project (Orca's per-repository setup script now, an Orca plugin later); how views reach the code session; whether the change folder is committed.

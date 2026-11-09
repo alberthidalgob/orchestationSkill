@@ -13,7 +13,8 @@ Only the super-orchestrator does this.
 2. **Create the sub's folder** `<workspace>\subs\<name>\` with:
    - `.orchestrator.json` (template below),
    - `CONTEXT.md` (template below),
-   - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory. It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified),
+   - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it). The sub needs its own copies: as its own git repository, some agents stop looking at its root, and Claude Code does not follow the workspace's import from it (`agent-support.md`),
+   - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory. It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified). Add the equivalent setting of every other agent that can run the sub and has a memory (`agent-support.md`),
    - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`),
    - `.gitignore` with `views/`,
    - its own local git repository: `git init`, with no remote, and a first commit of the skeleton. This commit is part of the skeleton, the only thing the super writes in a sub's folder; after it, only the sub commits there. The super's repository ignores `subs/`, so the two never mix, and each keeps its own Claude Code memory space (`memory.md`).
@@ -26,19 +27,19 @@ Only the super-orchestrator does this.
    ```
 5. **Launch the sub's session** in that folder, so it starts there and finds its own `.orchestrator.json` first:
    ```
-   orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --keep-open --agent <agent> [--model <id> [--effort <level>]] --json
+   orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --keep-open --agent <agent> --model <model of its tier> [--effort <level>] --json
    ```
    - `--keep-open` is required: without it, Orca closes the sub as soon as it reports its first task. The sub must stay open for the next ones. Its dispatch ID, in the receipt, identifies it in its lock (`SKILL.md`).
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
-   - The agent comes from the `sub` role in "Choosing the agent" (`SKILL.md`). It must load this skill: today, `claude`.
+   - The agent and its tier (`strong` by default) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
    - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.
 6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`.
 
 After the skeleton is created, the folder belongs to the sub. The super no longer edits it.
 
-**Verified (2026-11-08):** a Claude Code session started in a subfolder loads the `CLAUDE.md` of the parent folders, also outside a git repository, so the sub gets the workspace's `CLAUDE.md`. The skill is found if it is installed for the user (`~/.claude/skills/orchestrator`) or in a `.claude/skills/` of the same repository.
+**Verified:** a Claude Code session started in a sub's folder loads its own `AGENTS.md` and `CLAUDE.md` (2026-11-10). The skill is found if it is installed for the user in the agent's skills folder (`agent-support.md`).
 
-**To verify in the first real run:** that `orca repo add --kind folder` accepts a folder nested in another registered workspace, and what removing a folder workspace entry from Orca does to the folder when the sub is closed. Never remove it before checking that it only removes the entry.
+**Verified (2026-11-10):** `orca repo add --kind folder` accepts a folder nested in another registered folder workspace. Such a folder is a project root for Orca, and its entry cannot be removed from the CLI (`orca worktree rm` answers "Cannot delete the project root workspace"): the user removes it in the Orca app (remove the project), which forgets the entry and keeps the folder. Closing a sub does not need it: the entry stays for the next session.
 
 ## `.orchestrator.json` template (sub)
 
@@ -54,9 +55,10 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
   ],
   "language": { "conversation": "<copied from the super>", "files": "<copied from the super>" },
   "limits": { "parallel_workers": "<copied from the super, or set for this project>" },
+  "tiers": "<copied from the super: one block per agent>",
   "agents": {
     "default": { "agent": "<agent id>" },
-    "spec": { "agent": "<agent id>", "model": "<model id, optional>", "effort": "<level, optional>" },
+    "spec": { "agent": "<agent id>", "tier": "<light | standard | strong, optional>" },
     "test": { "agent": "<agent id>" },
     "code": { "agent": "<agent id>" }
   },
@@ -83,11 +85,11 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 }
 ```
 
-The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent" in `SKILL.md`). The super fills it only if the user chose agents for this project; otherwise it leaves it out.
+The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent and the model" in `SKILL.md`). The super fills it only if the user chose agents for this project; otherwise it leaves it out.
 
 The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 
-The super copies `language` and `limits` from its own file when it creates the skeleton, because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
+The super copies `language`, `limits` and `tiers` from its own file when it creates the skeleton, because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
 
 The project's worktrees are created and kept by Orca, so the file holds no worktree path.
 

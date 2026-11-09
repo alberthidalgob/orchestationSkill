@@ -175,7 +175,7 @@ The code session and the test session never read this file.
 ```
 
 - Role: sub, spec, test or code.
-- Agent: the agent, and the model and effort if set (for example `codex`, or `claude · <model id> · high`).
+- Agent: the agent, its tier, and the model and effort used (for example `claude · strong · claude-opus-5-5 · high`).
 - Status: active, idle or blocked.
 
 It lives in `state/`, not in `reports/`, because it is updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.

@@ -9,7 +9,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 ```
 <workspace>\                     the super: a local git repository, no remote
 ├── .git\ · .gitignore            ignores subs/ (each sub has its own repository)
-├── CLAUDE.md                     loads this skill with the role from .orchestrator.json
+├── AGENTS.md · CLAUDE.md         the role rules; CLAUDE.md only imports AGENTS.md (agent-support.md)
 ├── .orchestrator.json            level: super, projects, agents
 ├── .claude\settings.json         Claude Code's automatic memory off (memory.md)
 ├── state\                        open now: lock, tasks, issues, notes, focus, queue, sessions
@@ -18,6 +18,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 └── subs\
     └── <project>\                one sub per project: its own local git repository
         ├── .git\ · .gitignore    ignores views/
+        ├── AGENTS.md · CLAUDE.md its own copies
         ├── .orchestrator.json    level: sub, its project, tests, promotion
         ├── .claude\settings.json its own copy: the workspace's does not reach it
         ├── CONTEXT.md · PROJECT-MAP.md
@@ -36,7 +37,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
 ## Steps
 
-1. **Check that the skill is installed for the user**: `~/.claude/skills/orchestrator` must exist. Without it, sessions opened in the workspace would not load the skill. If it is missing, tell the user and show the install command from the skill's README (a junction or symlink to the skill's repository). Do not continue until it exists.
+1. **Check that the skill is installed for the user** in the skills folder of every agent that will run orchestrators: `~/.claude/skills/orchestrator` for Claude Code, and the folders in `agent-support.md` for the others. Without it, sessions opened in the workspace would not load the skill. If it is missing, tell the user and show the install command from the skill's README (a junction or symlink to the skill's repository). Do not continue until it exists.
 
 2. **Ask where to create the workspace**, with a default. Show the default as a full path for this machine:
 
@@ -64,7 +65,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 6. **Ask for the agents per role**, or use the defaults of the template (`claude` for every role). Mention that different agents for the test and code sessions make blind tests more independent. Ask for the limits too, or keep the template's (`open_subs`, `parallel_workers`).
 
 7. **Create the workspace:**
-   - `CLAUDE.md`: a copy of `templates/CLAUDE.md` from this skill,
+   - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it),
    - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the languages, projects, agents and limits chosen,
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace,
    - empty `state\`, `reports\`, `memory\` and `subs\` folders,
@@ -94,7 +95,7 @@ Done by the super, at setup or later, always with the user's OK (it gives read p
    ```
    If it is already registered (`orca repo list --json`), skip this.
 3. **Set its setup hook in Orca.** Worktrees of the same repository share Claude Code's automatic memory (verified), so a test session and a code session would share what they remember, and the blind tests would stop being blind. The hook runs every time Orca creates a worktree of the project and turns the memory off in it. The Orca CLI cannot set it, so ask the user to do it in the Orca app, in the project's settings, and give them:
-   - **Setup script:** create `.claude/settings.local.json` in the new worktree with `{ "autoMemoryEnabled": false }`, and add `.claude/settings.local.json` to the repository's local exclude file (`<git common dir>/info/exclude`), so it is never committed. It touches no tracked file of the project.
+   - **Setup script:** for every agent that can run workers in this project and has an automatic memory (`agent-support.md`), turn it off in the new worktree. For Claude Code: create `.claude/settings.local.json` in the new worktree with `{ "autoMemoryEnabled": false }`, and add `.claude/settings.local.json` to the repository's local exclude file (`<git common dir>/info/exclude`), so it is never committed. It touches no tracked file of the project.
    - **Agent startup:** wait for setup, not start immediately, so the agent never starts before the setting exists.
 
    The exact command depends on the shell Orca runs setup scripts in; check it in the first real run.

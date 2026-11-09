@@ -53,7 +53,7 @@ The sub-orchestrator does not edit the project. Worker sessions write, each one 
 - **Test session:** phase 4a. In phase 6 it promotes the tests. It can be reused for all the tasks of the change: the sub starts it with `--keep-open` and closes it when the change is done.
 - **Code session:** phase 4b. There can be several if there are independent tasks.
 
-Each session runs the agent of its role (`spec`, `test`, `code`), chosen with the rules in "Choosing the agent" (`SKILL.md`). Different agents for the test and code sessions make the blind tests more independent.
+Each session runs the agent of its role (`spec`, `test`, `code`), chosen with the rules in "Choosing the agent and the model" (`SKILL.md`). Different agents for the test and code sessions make the blind tests more independent.
 
 ## Phases
 
@@ -61,7 +61,7 @@ Each session runs the agent of its role (`spec`, `test`, `code`), chosen with th
 |-------|----------|---------|-------------|
 | 1. Spec | `proposal.md`, `specs/` and `contracts/` | Why and what. Requirements with SHALL/MUST and scenarios. The public interface goes in `contracts/`, precise enough to write tests without seeing the code. Run `clarify` before asking for approval. | The user, after the super checks the contract between projects |
 | 2. Design | `design.md` | How. Technical decisions and alternatives. | Sub. If it touches the contract, it goes up to the super and the user. |
-| 3. Plan | `tasks.md` | Atomization into very small tasks, so each verification is short. Order, dependencies and the test groups each task affects. Run `analyze` at the end. | Sub |
+| 3. Plan | `tasks.md` | Atomization into very small tasks, so each verification is short. Order, dependencies, the test groups each task affects, and the tier of each code task (`standard` or `strong`, `SKILL.md`). Run `analyze` at the end. | Sub |
 | 4a. Tests | `tests/` in the change folder | One or more tests per scenario. Each test names the requirement and the scenario it checks. It tests only the public interface. | Sub |
 | 4b. Code | The project's code | Implements the tasks. No tests. | Sub |
 | 5. Verify | Verification report | Our harness: the sub runs the task's test groups against the code, classifies each failure and reviews the result. At the end of the change, one full run. | Sub |
