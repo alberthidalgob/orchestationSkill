@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0-alpha.2 · 2026-11-16
+
+### Added
+- `reports/sessions-log.md`: every session opened and closed, kept for good, with where its transcript is.
+- Debug mode (`"debug": true`, on by default in the alpha): every Orca command and its answer in `reports/debug.log`.
+- "Prepare an alpha report": the super gathers the logs of an incident in the issue template's format.
+- Logs section in the alpha guide, with how to keep Claude Code's transcripts for the whole alpha.
+
+### Verified
+- Claude Code keeps session transcripts with the automatic memory off.
+
+
 ## 0.3.0-alpha.1 · 2026-11-16
 
 First alpha, to be tested on real projects (`docs/ALPHA.md`).

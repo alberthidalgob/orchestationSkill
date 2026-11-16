@@ -1,6 +1,6 @@
 # Alpha testing guide
 
-Version `0.3.0-alpha.1`. The skill is complete on paper but has never run end to end. This alpha is for running it on real projects, finding what breaks, and fixing it.
+Version `0.3.0-alpha.2`. The skill is complete on paper but has never run end to end. This alpha is for running it on real projects, finding what breaks, and fixing it.
 
 ## Before you start
 
@@ -53,3 +53,21 @@ Each fix goes in a new alpha (`0.3.0-alpha.2`...) with its entry in `CHANGELOG.m
 - The lock, the memory reload and the status line rely on the agent following the rules; there are no hooks yet.
 - The shell Orca runs setup hooks in is not confirmed; the skill checks the hook and refuses blind workers without it.
 - Orca entries for folders can only be removed in the Orca app.
+
+## Logs
+
+Everything that happens is kept, in these places:
+
+| What | Where |
+|------|-------|
+| Every conversation, whole (messages, tools, outputs) | Claude Code: `~/.claude/projects/<folder>/<session>.jsonl`, also with the automatic memory off |
+| Messages between sessions | `orca orchestration inbox` |
+| Full-text search over every agent session | `orca search "<text>"` |
+| Which sessions took part in each task, and where their transcripts are | `reports/sessions-log.md` of each orchestrator |
+| Every Orca command and its answer | `reports/debug.log` of each orchestrator (debug mode, on in the alpha) |
+| Decisions, tasks, issues, notes, memory | `reports/`, `state/`, `memory/` of each orchestrator |
+| Every change to those files | the local git history of each orchestrator folder |
+
+**Keep the transcripts for the whole alpha.** Claude Code deletes transcripts older than `cleanupPeriodDays` (30 days by default). Raise it in `~/.claude/settings.json`, for example `"cleanupPeriodDays": 365`, before you start.
+
+**To report an issue,** ask the super: "prepare an alpha report for <what happened>". It gathers the relevant lines of `debug.log`, `sessions-log.md`, decisions and issues, without secrets, in the format of the issue template.

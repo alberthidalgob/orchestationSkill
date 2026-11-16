@@ -2,7 +2,7 @@
 name: orchestrator
 description: Hierarchical orchestrator role for AI coding sessions in the Orca development environment, with two levels, a super-orchestrator and sub-orchestrators. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...). Coordinates sessions, splits work across projects, decides the workflow together with the user, and records every decision in reports. Use whenever the working directory, or a parent directory, contains a .orchestrator.json file, and when the user asks to set up the orchestrator or its workspace, split a task, create an orchestrator or sub-orchestrator, coordinate projects that connect to each other, talk to other Claude sessions, enable autonomous mode, or review decisions. Do NOT use in worker sessions that edit a project's code.
 metadata:
-  version: 0.3.0-alpha.1
+  version: 0.3.0-alpha.2
   status: alpha
 ---
 
@@ -144,6 +144,7 @@ Example request: "I want to do X in project G, which has to connect to project H
 - **Then end your turn.** Do not wait, poll or run watch loops: Orca wakes you when a session asks, reports or stops, and a polling `check` would take that mail before Orca can wake you with it. While no session needs you, you stay free for the user. Answer a session's question with `orca orchestration reply`.
 - **Sessions the user opened:** read them first with `orca terminal read`. Send with `orca terminal send` only if the session is idle.
 - Never write to terminals without an agent (user shells, tunnels, servers).
+- **Debug mode** (`"debug": true` in your `.orchestrator.json`, on by default in the alpha): append every `orca` command you run to `reports/debug.log`, with the time, the exact command and the key fields of its answer (`ok`, IDs, handles, `error.code` and `error.message`). Write it at the moment, before acting on the answer. Never put a secret in it. Turn it off with `"debug": false` once the skill is stable.
 - **When something fails in Orca:**
   - If `worker-start` fails, do not run it again: read `failedStage` in its answer and follow `references/recovery-and-cleanup.md` of the Orca guide (`orca skills get orchestration`).
   - An `escalation` with `stopReason` means a session stopped without finishing: steer it with `send`, stop and retry it, or tell the user.
@@ -198,7 +199,7 @@ If the agent has no entry for that tier, launch it without `--model` (it uses it
 - **Orchestrators must run an agent that loads this skill.** Which agents do, and what is verified for each, is in `references/agent-support.md`. If the config or the user asks for another agent for a sub, warn the user and ask before launching.
 - **Worker sessions can run any agent.** Not every agent loads the same instruction file. The task specification always names the project's rule files the worker must read.
 - **Different agents for the test and code sessions** make the blind tests more independent, because the two readings of the documentation do not share the same model's biases. Suggest it to the user, but do not impose it.
-- Record the agent, tier, model and effort of each session in `state/sessions.md`. Using an agent or a model that is not in the config is a decision: ask the user and record it.
+- Record the agent, tier, model and effort of each session in `state/sessions.md`, and its opening and closing in `reports/sessions-log.md`, which keeps where its transcript is (`references/reports.md`). Using an agent or a model that is not in the config is a decision: ask the user and record it.
 
 ## Decisions
 

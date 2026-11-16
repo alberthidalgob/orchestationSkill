@@ -54,6 +54,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
     }
   ],
   "language": { "conversation": "<copied from the super>", "files": "<copied from the super>" },
+  "debug": "<copied from the super>",
   "limits": { "parallel_workers": "<copied from the super, or set for this project>" },
   "tiers": "<copied from the super: one block per agent>",
   "agents": {
@@ -91,7 +92,7 @@ The `agents` block is optional. It sets the agents of this project's worker sess
 
 `blind` is `instructed` by default (`sdd-cycle.md`, "Blind mode"); the user can set it to `off` for this project. The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 
-The super copies `language`, `limits` and `tiers` from its own file when it creates the skeleton, because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
+The super copies `language`, `debug`, `limits` and `tiers` from its own file when it creates the skeleton, because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
 
 The project's worktrees are created and kept by Orca, so the file holds no worktree path.
 

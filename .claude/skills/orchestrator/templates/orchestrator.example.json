@@ -33,6 +33,7 @@
       "strong": { "model": "<model id>" }
     }
   },
+  "debug": true,
   "limits": {
     "open_subs": 4,
     "parallel_workers": 3

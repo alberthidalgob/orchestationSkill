@@ -90,6 +90,8 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 ├── decisions.md       one line per decision, linking to its task
 ├── issues-log.md      issues resolved or discarded
 ├── notes-log.md       notes adopted or dropped
+├── sessions-log.md    every session ever opened and closed, with where its transcript is
+├── debug.log          every Orca command and its answer, in debug mode (SKILL.md)
 └── tasks\<id>\
     ├── task.md        literal request, split by project, contract, status and history
     ├── decisions.md   full decisions of the task
@@ -109,6 +111,8 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 ├── decisions.md
 ├── issues-log.md
 ├── notes-log.md
+├── sessions-log.md
+├── debug.log
 └── tasks\<id>\                 same ID as in the super
     ├── task.md          specification received, atomic plan, sessions launched
     ├── decisions.md
@@ -180,6 +184,25 @@ The code session and the test session never read this file.
 
 It lives in `state/`, not in `reports/`, because it is updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.
 
+**`reports/sessions-log.md`** keeps every session for good, so you can always find the transcript of a session that is already closed. One line when a session opens and one when it closes, never edited:
+
+```markdown
+- 2026-11-16 10:20 · opened · <handle or dispatch ID> · <task ID> · <role> · <agent · tier · model> · <worktree or folder> · transcript: <where to find it>
+- 2026-11-16 11:05 · closed · <handle or dispatch ID> · <reason>
+```
+
+Where to find a transcript: for Claude Code, `~/.claude/projects/<the folder's path, with ":", "\" and "/" turned into "-">/<session>.jsonl` (for example, `C:\Git\x` gives `C--Git-x`). It is kept even with the automatic memory off (verified), but Claude Code deletes old transcripts after `cleanupPeriodDays` (30 days by default); for any worker, `orca orchestration worker-read --dispatch <id> --source transcript`; for any agent, `orca search`.
+
 ## Autonomous mode
 
 When the user ends autonomous mode, the super gives them the list of decisions made in that mode, so they can review them, and every pair original → prime branch to decide on (`autonomous-mode.md`).
+
+## Alpha report
+
+When the user asks to "prepare an alpha report" about something that happened, gather, without any secret:
+- the lines of `debug.log` around it (commands and answers),
+- the sessions involved, from `sessions-log.md`, with where their transcripts are,
+- the decisions, issues and task status involved,
+- the same from each sub involved: the super reads the subs' reports, never edits them.
+
+Write it in the files language, in the format of the repository's issue template (`.github/ISSUE_TEMPLATE/alpha-report.md` of the skill's repository), and give it to the user. Opening the issue is the user's decision.
