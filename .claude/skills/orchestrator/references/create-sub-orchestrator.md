@@ -62,9 +62,11 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
     "test": { "agent": "<agent id>" },
     "code": { "agent": "<agent id>" }
   },
+  "blind": "instructed",
   "tests": {
     "group_command": "<command that runs one group; {group} is replaced by the group's name>",
     "all_command": "<command that runs all the tests>",
+    "integration": "<optional: how to run this project together with the projects it has contracts with>",
     "groups": {
       "<GROUP>": "<document that defines the group>"
     },
@@ -87,7 +89,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 
 The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent and the model" in `SKILL.md`). The super fills it only if the user chose agents for this project; otherwise it leaves it out.
 
-The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
+`blind` is `instructed` by default (`sdd-cycle.md`, "Blind mode"); the user can set it to `off` for this project. The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 
 The super copies `language`, `limits` and `tiers` from its own file when it creates the skeleton, because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
 

@@ -1,0 +1,55 @@
+# Alpha testing guide
+
+Version `0.3.0-alpha.1`. The skill is complete on paper but has never run end to end. This alpha is for running it on real projects, finding what breaks, and fixing it.
+
+## Before you start
+
+1. **Install the skill** for Claude Code (README, "Usage", step 1).
+2. **Clean up old probes in Orca:** remove any test folders left registered in the Orca app (*Remove project*).
+3. **Pick a small project** of yours for the first runs: few files, fast tests, nothing that touches production.
+
+## What is in the alpha
+
+| Area | State |
+|------|-------|
+| Workspace setup, super and subs, star communication | Ready to test |
+| Focus, queue and decision cards | Ready to test |
+| Memory in files, lock, local git per orchestrator | Ready to test |
+| SDD cycle with blind mode `instructed` (branches, audit, verify sessions) | Ready to test |
+| Contract tests between projects | Ready to test |
+| Autonomous mode on prime branches | Ready to test, after the cycle works |
+| Agents other than Claude Code as orchestrators | Not verified |
+| Blind mode `enforced`, plugins with hooks | Not in the alpha |
+
+## Test plan
+
+Run these in order. Each one builds on the previous. After each, write what happened in an issue (see below), even if it worked.
+
+| # | Scenario | What to check |
+|---|----------|---------------|
+| 1 | "Set up the orchestrator" | Path questions and checks, languages, files created, local git, Orca registration, the super opens as a terminal |
+| 2 | Add a project | Registered in Orca as git; the skill asks for the setup hook and checks it with `orca repo show` |
+| 3 | Restart the super, and open a second super session | The lock: the first is recognized as its own, the second refuses to act |
+| 4 | A one-project task, blind mode `off` | Sub created with `--keep-open`, onboarding, `PROJECT-MAP.md`, plan with tiers, workers launched and cleaned up |
+| 5 | The same with blind mode `instructed` | Branches per side, audit of each blind session, verify session, failure reports in terms of the documentation |
+| 6 | Two tasks at once, on two projects | Focus and queue, status line, a decision card for a blocked sub |
+| 7 | A task across two projects with a contract | Contracts map with revision, contract tests on both sides, stub for the consumer |
+| 8 | Autonomous mode on the task of scenario 4 | Primes created and pushed, PRs into primes, end of mode, per-pair decision, cleanup |
+| 9 | Compact or restart sessions in the middle of 4 to 7 | Memory reload: nothing lost, the thread kept |
+
+## How to report
+
+Open an issue in this repository with the **Alpha report** template. One issue per problem. Include:
+- the scenario number and the step,
+- what you expected and what happened,
+- the orchestrator's files involved (`state/`, `reports/`, `memory/`), copied without secrets,
+- for Orca problems, the exact command and its answer.
+
+Each fix goes in a new alpha (`0.3.0-alpha.2`...) with its entry in `CHANGELOG.md`.
+
+## Known limits of the alpha
+
+- Blind mode `instructed` relies on instructions and an audit afterwards; the other side can be on disk.
+- The lock, the memory reload and the status line rely on the agent following the rules; there are no hooks yet.
+- The shell Orca runs setup hooks in is not confirmed; the skill checks the hook and refuses blind workers without it.
+- Orca entries for folders can only be removed in the Orca app.

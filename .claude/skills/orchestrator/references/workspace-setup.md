@@ -98,7 +98,7 @@ Done by the super, at setup or later, always with the user's OK (it gives read p
    - **Setup script:** for every agent that can run workers in this project and has an automatic memory (`agent-support.md`), turn it off in the new worktree. For Claude Code: create `.claude/settings.local.json` in the new worktree with `{ "autoMemoryEnabled": false }`, and add `.claude/settings.local.json` to the repository's local exclude file (`<git common dir>/info/exclude`), so it is never committed. It touches no tracked file of the project.
    - **Agent startup:** wait for setup, not start immediately, so the agent never starts before the setting exists.
 
-   The exact command depends on the shell Orca runs setup scripts in; check it in the first real run.
+   The scripts are in `templates/orca-setup-hook.ps1` (Windows, PowerShell) and `templates/orca-setup-hook.sh` (macOS, Linux). Which shell Orca runs setup scripts in is to be confirmed in the first real run; if the hook does not run, the check in step 4 catches it.
 4. **Check it** with `orca repo show --repo path:<project> --json`: `hookSettings.scripts.setup` must contain the setting and `setupAgentStartupPolicy` must wait for setup. Until it does, record it as an open known issue of the project, and no blind worker (test or code) is launched in it.
 
 ## Later changes

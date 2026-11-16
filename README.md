@@ -2,7 +2,7 @@
 
 Claude Code skill for **hierarchical orchestration of AI coding sessions** in the **Orca** development environment. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...).
 
-> Status: draft (v0.2.0). See [CHANGELOG.md](CHANGELOG.md).
+> Status: **alpha** (v0.3.0-alpha.1). To test it, follow [docs/ALPHA.md](docs/ALPHA.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 
@@ -28,7 +28,7 @@ user
 - **Not tied to one agent:** the skill is a standard Agent Skill, and every orchestrator folder has an `AGENTS.md` (read by Codex, Antigravity and others) with a `CLAUDE.md` that imports it. What differs between agents is in `references/agent-support.md`: Claude Code verified, Antigravity and Codex to verify.
 - **Agent and model tiers per session:** the `agents` block sets the agent per role (`sub`, `spec`, `test`, `code`); the skill speaks only of three tiers (`light`, `standard`, `strong`), and each agent's `tiers` block maps them to its own models. The sub gives each code task its tier when it plans. Changing provider or model is editing that table, never the skill.
 - **Two languages:** the orchestrators talk to you in your language and write every file and inter-session message in the files language (default English).
-- **SDD cycle with blind tests:** spec → design → plan → tests ‖ code → verify → promotion. The test session never sees the code and the code session never sees the tests; only the sub sees both and classifies each failure as code, test or documentation.
+- **SDD cycle with blind tests:** spec → design → plan → tests ‖ code → verify → promotion. Blind mode per project: `instructed` (default: separate branches, instructions and an audit of what each session read), `off`, or `enforced` (pending). Contract tests check both sides of every contract between projects. The test session never sees the code and the code session never sees the tests; only the sub sees both and classifies each failure as code, test or documentation.
 
 ## Layout
 
@@ -41,6 +41,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 │   ├── AGENTS.md                  copied into every orchestrator folder: the role rules
 │   ├── CLAUDE.md                  copied too: imports AGENTS.md for Claude Code
 │   ├── claude-settings.json       copied too: Claude Code's automatic memory off
+│   ├── orca-setup-hook.ps1 · .sh  setup hook for each project in Orca: agents' memory off in worktrees
 │   └── orchestrator.example.json  template for the super's .orchestrator.json
 └── references/
     ├── agent-support.md           what differs between Claude Code, Antigravity, Codex
@@ -85,20 +86,15 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 - `"autoMemoryEnabled": false` in `.claude/settings.json` turns the automatic memory off, but only for that folder: subfolders need their own copy.
 - Worktrees of the same repository share one automatic memory (the main repository's).
 
-## Pending
+## Pending (after the alpha)
 
-- Security rules beyond the precedence rules (secrets, credentials, production access).
-- Plugin with hooks to keep the skill always active.
-- More exceptions to autonomous mode, if needed (the minimum set is in `SKILL.md`).
-- Urgency of queued messages: the super decides whether a quick decision is needed so a waiting project can continue.
-- Confirm the pending points of the SDD cycle (still a draft).
-- Verify how the sub runs the tests of one branch against the code of another without editing anything.
-- Antigravity and Codex: install their CLIs and verify skill discovery, instruction files and how to turn off their memory (`references/agent-support.md`).
-- Package the cycle as a custom OpenSpec schema; study OpenSpec "Stores".
-- Hooks that reload memory at startup and after compaction, and check the session lock.
-- Block 4, isolation of blind tests: turn off the automatic memory in the worker sessions of each orchestrated project (Orca's per-repository setup script now, an Orca plugin later); how views reach the code session; whether the change folder is committed.
-- A copy of the workspace on another local disk (deduplicated, only new data copied).
-- User-level memory shared by all workspaces, and a registry of workspaces to detect a project in two of them.
+- A Claude Code plugin with hooks: reload memory after compaction, check the session lock, block out-of-scope reads and writes, status line.
+- An Orca plugin that turns off the agents' memory in project worktrees with no per-project setup hook.
+- Blind mode `enforced`: worktrees created already filtered, so the other side is not on disk.
+- Antigravity and Codex as orchestrators: install their CLIs and verify (`references/agent-support.md`).
+- User-level memory shared by all workspaces, and a registry of workspaces.
+- A copy of the workspace on another local disk.
+- The cycle as an OpenSpec schema; a `/status` command; automatic retrospectives; evals of the skill.
 
 ## Credits
 

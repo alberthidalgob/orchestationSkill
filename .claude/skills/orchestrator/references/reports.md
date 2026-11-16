@@ -174,7 +174,7 @@ The code session and the test session never read this file.
 | Handle | Project | Worktree | Role | Agent | Status | Since |
 ```
 
-- Role: sub, spec, test or code.
+- Role: sub, spec, test, code, verify or integration.
 - Agent: the agent, its tier, and the model and effort used (for example `claude · strong · claude-opus-5-5 · high`).
 - Status: active, idle or blocked.
 

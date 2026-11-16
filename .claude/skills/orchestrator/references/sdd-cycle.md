@@ -2,7 +2,7 @@
 
 The sub-orchestrator runs it on each task it receives from the super. The base format is OpenSpec. We add three ideas from SpecKit (`clarify`, `analyze` and `contracts/`) and our own mark: blind tests.
 
-Status: draft. Items marked as pending are confirmed with the user.
+Status: alpha. Blind mode `instructed` is the default; `enforced` is pending (see "Blind mode").
 
 ## Principle 1: own folder and double harness
 
@@ -19,7 +19,9 @@ A change is done only when it passes both harnesses.
 
 - **The test session** writes the tests reading only the behavior documentation: `proposal.md`, the specs, `contracts/` and the project documents that describe what the system does. It does not read `design.md` or `tasks.md`, because they describe the how: the tests would end up tied to internal decisions, and both sides would share the same design errors. It never sees the code.
 - **The code session** writes the code reading the documentation. It sees no project test, neither the change's tests nor the existing ones, and it writes no tests.
-- **The sub-orchestrator** is the only one who sees both sides. It runs the tests against the code and analyzes each failure.
+- **The sub-orchestrator** is the only one who sees both sides. It has the tests run against the code by a verify session, and analyzes each failure.
+
+How blind each session is depends on the project's blind mode (see "Blind mode" below).
 
 This way the code and the tests are two independent readings of the same documentation. When they do not match, the failure can be in the code, in the test or in the documentation.
 
@@ -84,14 +86,46 @@ Each session runs the agent of its role (`spec`, `test`, `code`), chosen with th
 2. It looks for requirements without a task, tasks without a requirement, contradictions, and terms used with different meanings.
 3. If it finds problems, the work goes back to the relevant phase before phase 4.
 
-## Isolation
+## Blind mode
 
-An instruction is not enough to make a session blind: the session must be unable to see the other side.
+Each project sets how blind its sessions are, in the `blind` field of the sub's `.orchestrator.json`:
 
-- **Test session:** a worktree with `git sparse-checkout` that contains only the documentation, the change folder without `design.md` and `tasks.md`, and the test infrastructure (configuration, fixtures, sample files). The code is not on disk.
-- **Code session:** a worktree with `git sparse-checkout` that excludes all the project's tests, `.orchestrator/<id>/tests/` and the documents that describe tests. The blind tests live on another branch that this session never receives. For mixed documents, it receives a view with only their behavior sections.
-- The sub decides what to exclude during project onboarding (`project-onboarding.md`), and records it in the `tests` block of its `.orchestrator.json`.
-- Pending verification: how the sub runs the tests of one branch against the code of another without editing anything.
+| Mode | What it means | Status |
+|------|---------------|--------|
+| `instructed` | Blind by instruction, by branch and by audit (below). The other side may be on disk, but the session is told what it may read, never receives the other side's branch, and the sub checks afterwards what it read. | **Default in the alpha** |
+| `enforced` | The other side is not on disk at all: Orca creates each blind worktree already filtered with `git sparse-checkout`. | Pending: Orca must create the filtered worktree, since the orchestrators never make checkouts themselves |
+| `off` | No blind tests: the project's own way of working (for example, TDD, where the implementer writes the tests). | For projects where the user resolved a rules conflict this way |
+
+`off` is also the standard answer to a conflict with the cycle, such as a project that requires TDD: the user can choose it for that project (`project-onboarding.md`).
+
+## How the change moves between sessions
+
+Sessions share the change through branches of the project, never through the sub's folder:
+
+- **Change branch** (`<id>`, or a prime in autonomous mode): the spec session commits the change folder there: proposal, specs, contracts, design and plan.
+- **Tests branch** (`<id>-tests`): created from the change branch by the test session. The blind tests live only here, in `.orchestrator/<id>/tests/`.
+- **Code branches** (`<id>-code-<task>`): created from the change branch by each code session. They never receive the tests branch.
+
+`.orchestrator/<id>/` is committed on these branches, because that is how the sessions share it, and it is deleted in promotion. Before any PR into an original branch, the sub checks that `.orchestrator/` is not in it.
+
+## What each blind session gets (`instructed` mode)
+
+- **Test session:** a worktree from the change branch. Its task specification lists exactly what it may read: the behavior documents of the project, `proposal.md`, the specs, `contracts/` and the test infrastructure (configuration, fixtures, sample files). It must not open `design.md`, `tasks.md` or any code file.
+- **Code session:** a worktree from the change branch, which holds no blind tests. Its specification forbids opening the project's test paths and test documents (the `tests` block of the sub's `.orchestrator.json`). **Mixed documents reach it inside its task specification:** the sub puts the view (only the behavior sections, extracted by script) in the specification file, so the session never needs the original.
+- **Audit:** when a blind session finishes, the sub reads its transcript (`orca orchestration worker-read --dispatch <id> --source transcript`) and checks which files it opened. If it opened something forbidden, record a known issue, discard that session's work for the task and redo it with a new session. The audit is what makes `instructed` trustworthy until `enforced` exists.
+
+The sub decides what each side must not see during project onboarding (`project-onboarding.md`), and records it in the `tests` block of its `.orchestrator.json`.
+
+## Running the tests against the code
+
+The sub does not edit the project, so it does not run tests itself. It launches a **verify session** (tier `light` or `standard`), which is not blind and writes nothing that is kept:
+
+1. A new worktree from the code branch of the task.
+2. It brings in the tests without merging: `git checkout <id>-tests -- .orchestrator/<id>/tests`.
+3. It runs the task's test groups and reports the raw output to the sub only. It does not commit or push.
+4. The sub releases it once it has the output, and analyzes the result (phase 5).
+
+For the full run at the end of the change, the same session merges every code branch of the change first.
 
 ## Test groups
 
@@ -133,10 +167,12 @@ Always cite the requirement and the scenario from the documentation, which both 
 
 ## Phase 6: promotion (the project's harness)
 
-1. **The spec session** moves the documentation into the project's system. The content of `contracts/` goes where the project documents its interface (for example, an OpenAPI file).
-2. **The test session** moves the tests into the project's structure, following its process for new tests.
-3. `.orchestrator/<id>/` is deleted.
-4. The sub runs the project's harness. Its failures are classified and reported the same way as in phase 5.
+1. **An integration session** (tier `standard`) creates the integration branch from the change branch and merges the code branches and the tests branch into it.
+2. **The spec session** moves the documentation into the project's system on that branch. The content of `contracts/` goes where the project documents its interface (for example, an OpenAPI file).
+3. **The test session** moves the tests into the project's structure on that branch, following its process for new tests.
+4. `.orchestrator/<id>/` is deleted from that branch.
+5. A verify session runs the project's harness on it. Its failures are classified and reported the same way as in phase 5.
+6. The integration branch is what goes to the user for the PR into the original (or into the prime, in autonomous mode).
 
 How each project accepts new documentation and tests is described in the `promotion` block of the sub's `.orchestrator.json`. The sub fills it in during project onboarding (`project-onboarding.md`).
 
@@ -147,6 +183,15 @@ Depending on the project's system:
 - **No system:** propose to the user to adopt the base format in the project. It is a change to the project and needs the user's OK.
 
 In every case, the harness is the one given in the `promotion` block.
+
+## Contracts between projects
+
+When a change touches a contract between projects (`C-001 r2`, `memory.md`), each side tests its own half, and the super checks both before promotion:
+
+- **Provider:** its test session writes **contract tests** that check the provider meets the contract: every operation, format and error in it.
+- **Consumer:** its test session writes contract tests that check the consumer uses the contract correctly, against a **stub** built from the contract (it answers as the contract says). The consumer works against that stub until the provider delivers, so the delivery order agreed in the contract never blocks it.
+- **Before promotion of either side**, the super asks both subs for the result of their contract tests on the same revision, and records it. If either fails, neither side is promoted.
+- **End to end:** if both subs declare how to run their project together (`integration` in the `tests` block), the super asks the provider's sub for the provider's integration branch and has the consumer's sub run its contract tests against it, with a verify session, instead of the stub. Without that declaration, the check stays at the two halves, and the super tells the user.
 
 ## Parallelism
 

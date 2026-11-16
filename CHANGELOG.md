@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0-alpha.1 · 2026-11-16
+
+First alpha, to be tested on real projects (`docs/ALPHA.md`).
+
+### Added
+- Blind mode per project: `instructed` (default), `off`, `enforced` (pending). Sessions share the change through branches: change, tests and code branches.
+- Audit of blind sessions from their transcript; a verify session runs the tests against the code; an integration session builds the branch for promotion.
+- Mixed documents reach the code session inside its task specification.
+- Contract tests on both sides of every contract between projects, with a stub for the consumer.
+- Decision cards for urgent queued messages, answered without leaving the focus.
+- Security rules: secrets never travel, production always needs the user's OK.
+- What to do when Orca fails.
+- Orca setup hook scripts (`templates/orca-setup-hook.ps1`, `.sh`) that turn off Claude Code's memory in project worktrees.
+- Alpha testing guide and issue template.
+
+### Verified
+- The PowerShell setup hook works in a git worktree, can run twice, leaves git clean, and Claude Code honors it (no automatic memory), even with the BOM PowerShell 5.1 writes.
+
+
 ## 0.2.0 · 2026-11-09
 
 ### Added

@@ -17,7 +17,7 @@ Worker sessions do work inside the project, and their agent loads its own instru
 
 A project rule can clash with the orchestrator's cycle. For example: the implementer writes the tests (TDD), or runs the tests before delivering, when the code session cannot see any test.
 
-- The sub does not resolve the conflict on its own. It records it as a known issue (`reports.md`), links it from the map, and escalates it to the super, who decides with the user.
+- The sub does not resolve the conflict on its own. It records it as a known issue (`reports.md`), links it from the map, and escalates it to the super, who decides with the user. The usual options for the user: keep the blind tests and adapt the project's rule for the orchestrated changes, or set the project's blind mode to `off` and follow its own way of working (`sdd-cycle.md`, "Blind mode").
 - The decision applies only to that project. It stays in the map and in the report.
 
 ## What it produces

@@ -31,7 +31,7 @@ When Orca wakes you with a message from a sub:
   - Your whole reply in that turn is the status line (see below).
   - Store the full message in the queue entry. Orca's `check` takes the mail, so the queue is the only copy you can rely on.
 
-The sub that sent it stays waiting. That is expected for now (see "Pending").
+The sub that sent it stays waiting, unless the message is urgent (see "Urgency").
 
 ## Queue order
 
@@ -92,6 +92,27 @@ The focus ends in one of two ways:
 
 The queue still controls what the user sees. The super may answer queued messages within autonomous mode, and records each decision as usual. The user reviews them in the list given when autonomous mode ends.
 
-## Pending
+## Urgency
 
-- **Urgency:** for each queued message, the super decides whether it is urgent, meaning a quick decision that lets that task continue, or whether it can wait for the focus. To be defined with the user.
+Waiting for the focus is fine for most messages, but not when a sub is blocked by a decision that takes the user a few seconds. For those, the super shows a **decision card** without changing the focus.
+
+**When a queued message is urgent:** all of these hold.
+- The sub is blocked: it cannot go on with anything else of its task until it has the answer.
+- It needs a decision, not a discussion: a few clear options, one of which the super can recommend.
+- Answering does not need the user to look into the other task: the card says all that is needed.
+
+Anything else waits for the focus, as before. Reports, results and open questions are never urgent.
+
+**Decision card.** Add it at the end of your reply, before the status line, in the conversation language. At most one card per reply; if there are more, the oldest goes first and the rest wait for the next reply.
+
+```
+⚡ cache-fix (C) is blocked: which format for the cache key?
+   1. task ID + file hash (recommended: unique and cheap)
+   2. file path only
+   3. Look at it later (it stays in the queue)
+```
+
+- The user answers with the number, without leaving the focus. Option "Look at it later" always exists, and leaves the message in the queue as a normal one.
+- Once answered, reply to the sub with the decision, record it in `decisions.md`, and remove the message from the queue.
+- In autonomous mode there are no cards: the super decides and records it.
+- The status line marks tasks with a pending card: `queue: cache-fix (C) ⚡ 1 question · ...`.
