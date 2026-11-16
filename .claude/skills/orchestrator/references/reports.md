@@ -63,7 +63,7 @@ A known issue is a problem found that is not fixed now: a bug in a project, a do
 - Accepted: D-011 · <reason>
 ```
 
-When an issue is resolved or discarded, move it to `reports/issues-log.md` with its outcome and date (resolved in <task ID>, or discarded with the reason). A sub's issues are about its project; the super keeps those between projects (for example, a contract problem). Each orchestrator numbers its own `I-NNN`.
+When an issue is resolved or discarded, move it to `reports/issues-log.md` with its outcome and date (resolved in <task ID>, or discarded with the reason). **An issue is resolved only by evidence that the thing works:** a real run and its result, cited in the entry. Reading a configuration is not evidence (in the alpha, two issues were closed on a setting that never worked). A sub's issues are about its project; the super keeps those between projects (for example, a contract problem). Each orchestrator numbers its own `I-NNN`.
 
 ## Notes
 
@@ -92,6 +92,7 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 ├── notes-log.md       notes adopted or dropped
 ├── sessions-log.md    every session ever opened and closed, with where its transcript is
 ├── debug.log          every Orca command and its answer, in debug mode (SKILL.md)
+├── skill-feedback.md  incidents and improvements of the skill itself (alpha, below)
 └── tasks\<id>\
     ├── task.md        literal request, split by project, contract, status and history
     ├── decisions.md   full decisions of the task
@@ -150,7 +151,7 @@ In the top-level `decisions.md`, one line per decision:
 - D-007 · 2026-10-26 14:32 · <task ID> · <short title> · <decided by>
 ```
 
-Numbering: each orchestrator keeps its own D-NNN series. To cite another orchestrator's decision, put its name first: `<sub name> D-014`.
+Numbering: each orchestrator keeps its own D-NNN, I-NNN and N-NNN series, so the same number exists at several levels. In any message between sessions, and whenever you cite a record that is not your own, put the orchestrator's name first: `super/D-003`, `<sub name>/I-014`.
 
 ## Task status
 
@@ -175,9 +176,10 @@ The code session and the test session never read this file.
 `state/sessions.md` lists the sessions that are open now:
 
 ```markdown
-| Handle | Project | Worktree | Role | Agent | Status | Since |
+| Handle | Orca task | Project | Worktree | Role | Agent | Status | Since |
 ```
 
+- Handle: the dispatch ID (or the terminal handle). Orca task: the `task_…` of its start, which a retry needs (`SKILL.md`).
 - Role: sub, spec, test, code, verify or integration.
 - Agent: the agent, its tier, and the model and effort used (for example `claude · strong · claude-opus-5-5 · high`).
 - Status: active, idle or blocked.
@@ -196,6 +198,15 @@ Where to find a transcript: for Claude Code, `~/.claude/projects/<the folder's p
 ## Autonomous mode
 
 When the user ends autonomous mode, the super gives them the list of decisions made in that mode, so they can review them, and every pair original → prime branch to decide on (`autonomous-mode.md`).
+
+## Skill feedback
+
+During the alpha, the super keeps `reports/skill-feedback.md`: what in the skill itself was wrong, missing or failed in practice, and what could be better. It is not a known issue of a project: it is input for the next version of the skill, which only the user changes.
+
+- **Incidents** (`SI-NNN`): the skill was wrong, missing or failed. **Improvements** (`SM-NNN`): it worked, but could be better.
+- Each entry: date, task ID, what happened, evidence (message, dispatch, issue), proposed change, status (`open` or `done`).
+- Write the entry at the moment, like a decision. A sub reports its own to the super, which records them.
+- Entries are appended; only the status changes, to `done`, when a version of the skill includes the change.
 
 ## Alpha report
 

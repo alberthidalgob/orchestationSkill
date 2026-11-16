@@ -66,13 +66,14 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
 7. **Create the workspace:**
    - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it),
-   - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the languages, projects, agents and limits chosen,
+   - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the languages, projects, agents and limits chosen. In JSON a Windows path needs forward slashes (`C:/Git/x`) or doubled backslashes (`C:\\Git\\x`); a single backslash makes the file invalid (seen in the alpha). After writing it, check that it parses (`node -e`, `jq` or PowerShell `ConvertFrom-Json`, whichever is there),
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace,
    - empty `state\`, `reports\`, `memory\` and `subs\` folders,
    - `.gitignore` with `subs/`,
+   - `.gitattributes` with `* text=auto eol=lf`, so commits print no line-ending warnings on Windows,
    - a local git repository: `git init`, with no remote.
 
-8. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`. If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
+8. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`. Orca may list it as `git` instead, because the workspace is a git repository; that is harmless (seen in the alpha). If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
 
 9. **Record the setup** as the first decision in the new workspace's `reports\decisions.md` (path, projects, agents, decided by the user), and the first lines of `reports\index.md`. Then make the first commit of the workspace's repository.
 
@@ -94,12 +95,13 @@ Done by the super, at setup or later, always with the user's OK (it gives read p
    orca repo add --path <project path> --kind git --json
    ```
    If it is already registered (`orca repo list --json`), skip this.
-3. **Set its setup hook in Orca.** Worktrees of the same repository share Claude Code's automatic memory (verified), so a test session and a code session would share what they remember, and the blind tests would stop being blind. The hook runs every time Orca creates a worktree of the project and turns the memory off in it. The Orca CLI cannot set it, so ask the user to do it in the Orca app, in the project's settings, and give them:
-   - **Setup script:** for every agent that can run workers in this project and has an automatic memory (`agent-support.md`), turn it off in the new worktree. For Claude Code: create `.claude/settings.local.json` in the new worktree with `{ "autoMemoryEnabled": false }`, and add `.claude/settings.local.json` to the repository's local exclude file (`<git common dir>/info/exclude`), so it is never committed. It touches no tracked file of the project.
-   - **Agent startup:** wait for setup, not start immediately, so the agent never starts before the setting exists.
-
-   The scripts are in `templates/orca-setup-hook.ps1` (Windows, PowerShell) and `templates/orca-setup-hook.sh` (macOS, Linux). Which shell Orca runs setup scripts in is to be confirmed in the first real run; if the hook does not run, the check in step 4 catches it.
-4. **Check it** with `orca repo show --repo path:<project> --json`: `hookSettings.scripts.setup` must contain the setting and `setupAgentStartupPolicy` must wait for setup. Until it does, record it as an open known issue of the project, and no blind worker (test or code) is launched in it.
+3. **Check where Orca creates worktrees.** With Orca's workspace directory set to the folder that holds the projects and nesting on, a new worktree lands inside the project's own folder (`<project>\<name>`) and shows up there as an untracked folder (seen in the alpha). Create one throwaway worktree and look at its path:
+   ```
+   orca worktree create --name location-check --repo path:<project> --setup skip --no-parent --json
+   orca worktree rm --worktree path:<path from the answer> --force --delete-branch --json
+   ```
+   If the path is inside the project, ask the user to choose: change the workspace directory in Orca's settings to a folder outside the projects (recommended), or keep it and let the sub add each worktree's folder name to the repository's local exclude file (`<git common dir>/info/exclude`, never the tracked `.gitignore`). Record the choice as a decision.
+4. **No setup script is needed for the orchestrator.** Worktrees of the same repository share Claude Code's automatic memory (verified), so a test session and a code session would share what they remember. The sub turns the memory off itself in every worktree, before starting the worker (`SKILL.md`, sub step 4). Earlier alphas used a setup script in Orca for this: it failed on Windows (Orca runs setup scripts with `cmd.exe /c`), and the CLI cannot set it. If a project still has that script from an earlier alpha, ask the user to remove it in the Orca app and set agent startup back to start immediately. A setup script of the project's own (installing dependencies, for example) stays.
 
 ## Later changes
 

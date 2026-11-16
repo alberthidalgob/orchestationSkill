@@ -33,15 +33,17 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 ### Known about Antigravity
 
 - Orca needs its CLI, `agy`, on the PATH. The desktop app alone is not enough: with only the app installed, Orca's launch fails with "agy is not recognized" (verified).
+- **Installing `agy`** (from the alpha, 2026-11-16): on Windows, in PowerShell (not in Git Bash, and not through an agent's `!` prefix, which runs bash): `irm https://antigravity.google/cli/install.ps1 | iex`. It installs to `%LOCALAPPDATA%\agy\bin` and adds it to the user's PATH. Then run `agy` once to log in, and restart Orca so it sees the new PATH. Installing it is the user's action.
+- **Before choosing Antigravity for any session,** check `where agy` (Windows) or `command -v agy`. A launch without it leaves a worktree with no agent, which the sub has to remove.
 - It walks up only to the repository root, so a sub (its own git repository) does not see the workspace's `AGENTS.md`: it needs its own copy, which every sub has.
 
 ## What the skill does with this
 
 - **Every orchestrator folder** (the workspace and each sub) has `AGENTS.md` with the role rules, a `CLAUDE.md` that imports it, and the settings that turn off the automatic memory of every agent that has one and can run there.
 - **The skill is installed for each agent the user runs orchestrators with**, linked to the same folder, so there is one copy to update (README).
-- **Turning off the memory of worker sessions** in a project's worktrees is done by the project's Orca setup hook (`workspace-setup.md`, "Adding a project"), for each agent that has a memory.
+- **Turning off the memory of worker sessions** in a project's worktrees is done by the sub, in each worktree, before it starts the worker (`SKILL.md`, sub step 4), for each agent that has a memory.
 
 ## Pending
 
-- Antigravity: install `agy`, then verify skill discovery, instruction files in a sub, and how to turn off its knowledge items.
+- Antigravity: verify skill discovery, instruction files in a sub, and how to turn off its knowledge items.
 - Codex: install it, then verify the same, and fill in its column.

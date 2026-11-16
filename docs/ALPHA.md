@@ -1,6 +1,6 @@
 # Alpha testing guide
 
-Version `0.3.0-alpha.2`. The skill is complete on paper but has never run end to end. This alpha is for running it on real projects, finding what breaks, and fixing it.
+Version `0.3.0-alpha.3`. The first runs (setup, adding projects, a first sub) found the problems fixed in this version (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
 
 ## Before you start
 
@@ -28,9 +28,9 @@ Run these in order. Each one builds on the previous. After each, write what happ
 | # | Scenario | What to check |
 |---|----------|---------------|
 | 1 | "Set up the orchestrator" | Path questions and checks, languages, files created, local git, Orca registration, the super opens as a terminal |
-| 2 | Add a project | Registered in Orca as git; the skill asks for the setup hook and checks it with `orca repo show` |
+| 2 | Add a project | Registered in Orca as git; the skill checks where Orca creates worktrees; no setup script is asked for |
 | 3 | Restart the super, and open a second super session | The lock: the first is recognized as its own, the second refuses to act |
-| 4 | A one-project task, blind mode `off` | Sub created with `--keep-open`, onboarding, `PROJECT-MAP.md`, plan with tiers, workers launched and cleaned up |
+| 4 | A one-project task, blind mode `off` | Sub created with `--keep-open`, onboarding, `PROJECT-MAP.md`, plan with tiers; each worktree created, memory turned off and checked, worker started in it, then cleaned up |
 | 5 | The same with blind mode `instructed` | Branches per side, audit of each blind session, verify session, failure reports in terms of the documentation |
 | 6 | Two tasks at once, on two projects | Focus and queue, status line, a decision card for a blocked sub |
 | 7 | A task across two projects with a contract | Contracts map with revision, contract tests on both sides, stub for the consumer |
@@ -45,13 +45,14 @@ Open an issue in this repository with the **Alpha report** template. One issue p
 - the orchestrator's files involved (`state/`, `reports/`, `memory/`), copied without secrets,
 - for Orca problems, the exact command and its answer.
 
-Each fix goes in a new alpha (`0.3.0-alpha.2`...) with its entry in `CHANGELOG.md`.
+Each fix goes in a new alpha (`0.3.0-alpha.4`...) with its entry in `CHANGELOG.md`.
 
 ## Known limits of the alpha
 
 - Blind mode `instructed` relies on instructions and an audit afterwards; the other side can be on disk.
 - The lock, the memory reload and the status line rely on the agent following the rules; there are no hooks yet.
-- The shell Orca runs setup hooks in is not confirmed; the skill checks the hook and refuses blind workers without it.
+- Turning off the memory in each worktree is a step the sub follows, not something enforced: the audit of blind sessions is the check.
+- If a project still has the setup script of an earlier alpha in Orca, remove it in the Orca app and set agent startup back to start immediately.
 - Orca entries for folders can only be removed in the Orca app.
 
 ## Logs
@@ -66,6 +67,7 @@ Everything that happens is kept, in these places:
 | Which sessions took part in each task, and where their transcripts are | `reports/sessions-log.md` of each orchestrator |
 | Every Orca command and its answer | `reports/debug.log` of each orchestrator (debug mode, on in the alpha) |
 | Decisions, tasks, issues, notes, memory | `reports/`, `state/`, `memory/` of each orchestrator |
+| Problems of the skill itself | `reports/skill-feedback.md` of the super |
 | Every change to those files | the local git history of each orchestrator folder |
 
 **Keep the transcripts for the whole alpha.** Claude Code deletes transcripts older than `cleanupPeriodDays` (30 days by default). Raise it in `~/.claude/settings.json`, for example `"cleanupPeriodDays": 365`, before you start.

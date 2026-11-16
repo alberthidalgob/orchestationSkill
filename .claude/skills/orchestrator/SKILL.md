@@ -2,7 +2,7 @@
 name: orchestrator
 description: Hierarchical orchestrator role for AI coding sessions in the Orca development environment, with two levels, a super-orchestrator and sub-orchestrators. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...). Coordinates sessions, splits work across projects, decides the workflow together with the user, and records every decision in reports. Use whenever the working directory, or a parent directory, contains a .orchestrator.json file, and when the user asks to set up the orchestrator or its workspace, split a task, create an orchestrator or sub-orchestrator, coordinate projects that connect to each other, talk to other Claude sessions, enable autonomous mode, or review decisions. Do NOT use in worker sessions that edit a project's code.
 metadata:
-  version: 0.3.0-alpha.2
+  version: 0.3.0-alpha.3
   status: alpha
 ---
 
@@ -112,12 +112,26 @@ Example request: "I want to do X in project G, which has to connect to project H
 1. You manage a single project: the one in your `.orchestrator.json`. You are its specialist.
 2. **Before your first change, onboard into the project:** its rules, how it tests, how it documents, and what the code session must not see. Follow `references/project-onboarding.md`.
 3. **Atomize the task you receive from the super** with the spec, design, plan, task, verify cycle. Follow `references/sdd-cycle.md`.
-4. **Launch worker sessions** in new Orca worktrees of your project, never in your own folder:
-   ```
-   orca orchestration worker-start --spec-file <file> --worktree new-top-level --repo path:<project> --base-branch <branch> --agent <agent> --json
-   ```
-   Orca creates the worktree, runs the project's setup hook and starts the agent. Several can run at once, up to `limits.parallel_workers` of your `.orchestrator.json`. Each one edits only its own worktree. Before launching a blind worker (test or code), check that the project's setup hook turns off the automatic memory (`references/workspace-setup.md`, "Adding a project"); if it does not, do not launch it and tell the super.
-5. **You clean up after your workers.** Workers started in a new worktree stay open after they finish: release each one when nobody needs its chat any more, through Orca (`orca-cli` skill), and close the test session you kept for the whole change once the change is done. Record each closing in `state/sessions.md` and `reports/decisions.md`.
+4. **Launch worker sessions** in new Orca worktrees of your project, never in your own folder. You prepare the worktree yourself, in three steps, so nothing depends on a setup script in Orca (verified 2026-11-16):
+   1. **Create the worktree, with no agent:**
+      ```
+      orca worktree create --name <name> --repo path:<project> --base-branch <branch> --branch <branch name> --setup skip --no-parent --json
+      ```
+      Always pass `--branch`: without it Orca puts the git user name in front of the branch name. If the project has its own setup script (`orca repo show --repo path:<project> --json`, `hookSettings.scripts.setup`), use `--setup run` instead and wait for the setup terminal to finish before step 3.
+   2. **Turn off the agent's automatic memory in it** (`references/agent-support.md`). For Claude Code, from any shell, with the worktree's path from the answer of step 1:
+      ```
+      mkdir -p "<worktree>/.claude"
+      printf '{ "autoMemoryEnabled": false }\n' > "<worktree>/.claude/settings.local.json"
+      ex="$(git -C "<worktree>" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+      grep -qxF '.claude/settings.local.json' "$ex" 2>/dev/null || echo '.claude/settings.local.json' >> "$ex"
+      ```
+      Then check: the file exists and `git -C "<worktree>" status --short` shows nothing. This writes no tracked file of the project, so it is not editing code.
+   3. **Start the worker in that worktree:**
+      ```
+      orca orchestration worker-start --spec-file <file> --worktree path:<worktree> --agent <agent> --model <id> [--effort <level>] --json
+      ```
+   Several can run at once, up to `limits.parallel_workers` of your `.orchestrator.json`. Each one edits only its own worktree. Never start a worker in a worktree where step 2 was not done and checked. A worker in an existing worktree closes on its own when it finishes; add `--keep-open` for a session you need for the whole change (the test session).
+5. **You clean up after your workers.** When nobody needs a worker's chat any more, remove its worktree (`orca worktree rm --worktree path:<worktree> --force --json`; add `--delete-branch` only for a branch nobody needs), and close the test session you kept for the whole change once the change is done. Record each closing in `state/sessions.md`, `reports/sessions-log.md` and `reports/decisions.md`.
 6. **Escalate to the super** any request that needs:
    - a project that is not yours,
    - a new sub-orchestrator,
@@ -144,9 +158,18 @@ Example request: "I want to do X in project G, which has to connect to project H
 - **Then end your turn.** Do not wait, poll or run watch loops: Orca wakes you when a session asks, reports or stops, and a polling `check` would take that mail before Orca can wake you with it. While no session needs you, you stay free for the user. Answer a session's question with `orca orchestration reply`.
 - **Sessions the user opened:** read them first with `orca terminal read`. Send with `orca terminal send` only if the session is idle.
 - Never write to terminals without an agent (user shells, tunnels, servers).
-- **Debug mode** (`"debug": true` in your `.orchestrator.json`, on by default in the alpha): append every `orca` command you run to `reports/debug.log`, with the time, the exact command and the key fields of its answer (`ok`, IDs, handles, `error.code` and `error.message`). Write it at the moment, before acting on the answer. Never put a secret in it. Turn it off with `"debug": false` once the skill is stable.
+- **Debug mode** (`"debug": true` in your `.orchestrator.json`, on by default in the alpha): append every `orca` command you run to `reports/debug.log`, one line each, always in this format: `YYYY-MM-DD HH:MM · <exact command> · <key fields of its answer>` (`ok`, IDs, handles, `state`, `error.code` and `error.message`). Always with the time. Write it at the moment, before acting on the answer. Never put a secret in it. Turn it off with `"debug": false` once the skill is stable.
+- **Never change directory into another orchestrator's folder** (the super into a sub's folder, a sub into the workspace). Your role comes from the nearest `.orchestrator.json`, so a `cd` could change it. Use absolute paths and `git -C <folder>`.
+- **Helpers use only what is always there:** the shell, `git` and the agent's own tools. Never rely on Python or any other runtime being installed.
 - **When something fails in Orca:**
   - If `worker-start` fails, do not run it again: read `failedStage` in its answer and follow `references/recovery-and-cleanup.md` of the Orca guide (`orca skills get orchestration`).
+  - **The task prompt was not delivered** (`worker-start` answers `ok` with `state: outcome_unknown` or the warning `turn_start_unobserved`; seen in the alpha): the agent may have started with an empty prompt. Read the session (`orca orchestration worker-read --dispatch <id>`, or `orca terminal read`). If it is working, do nothing. If its prompt is empty, tell the user and, with their OK, stop it and retry it (next point). Never retry while it may be alive: there would be two.
+  - **To retry a start:** stop the failed one first (`orca orchestration worker-stop --dispatch <id> --json`), then
+    ```
+    orca orchestration worker-start --task <Orca task id> --retry-of <dispatch id> --worktree <the same selector> [--keep-open] --agent <agent> --model <id> [--effort <level>] --json
+    ```
+    `--retry-of` needs `--task` (the `task_…` of the failed start, not `--spec-file`) and inherits nothing: repeat the worktree, the agent, the model and `--keep-open`. That is why the Orca task ID of every start is recorded in `state/sessions.md`. The retry gets a new dispatch ID: update the lock and the sessions files.
+  - **A session stopped on an error** (`stopReason: errored`, for example a network error): part of its turn may already have happened. Read what it did (`worker-read`), check the facts yourself (receipts, worktrees, commits, files), and then send it a message saying what is already done and to check before acting again. Never ask it to repeat the turn blindly.
   - An `escalation` with `stopReason` means a session stopped without finishing: steer it with `send`, stop and retry it, or tell the user.
   - A session that is silent is not proof that it ended: check it (`worker-show`, `terminal list`) before treating it as gone.
   - Never mark a reported failure as completed.
@@ -156,7 +179,7 @@ Example request: "I want to do X in project G, which has to connect to project H
 
 Every session you create runs an agent, and optionally a model and an effort level. They are the `--agent`, `--model` and `--effort` flags of `worker-start`.
 
-- `--agent` takes an Orca agent id enabled on the worker server, such as `claude`, `codex`, `cursor`, `antigravity`, `muse`, `zcode` or `opencode`. Check the current list with `orca orchestration worker-start --help`.
+- `--agent` takes an Orca agent id enabled on the worker server, such as `claude`, `codex`, `cursor`, `antigravity`, `muse`, `zcode` or `opencode`. Check the current list with `orca orchestration worker-start --help`. Before choosing an agent for a session, check that its CLI is on the PATH (`where <cli>` on Windows, `command -v <cli>` elsewhere; the CLI names are in `references/agent-support.md`). If it is missing, do not launch: tell the user.
 - `--model` is a provider model id. `--effort` requires `--model`. Some agents ignore both and use their own config (see the help).
 
 **The skill never names a model.** It speaks of three **tiers**, and each agent's `tiers` block in `.orchestrator.json` maps them to that agent's models. Changing provider or model is changing that table, never the skill.
@@ -235,7 +258,7 @@ Every decision goes into the reports, whoever makes it. Follow `references/repor
 ## Pending (after the alpha)
 
 - A Claude Code plugin with hooks: reload memory at startup and after compaction, check the session lock, block reads and writes outside your permissions, and always add the status line. Today all of this depends on following these rules.
-- An Orca plugin that turns off the agents' memory in project worktrees with no per-project setup hook.
+- Worktrees created already prepared by Orca (memory off), once Orca can set a setup script from its CLI or from a documented `orca.yaml` key; today the sub prepares each worktree itself.
 - Blind mode `enforced`: worktrees created already filtered, so the other side is not on disk (`references/sdd-cycle.md`).
 - Antigravity and Codex as orchestrators: verify and fill in `references/agent-support.md`.
 - User-level memory shared by all workspaces, and a local registry of workspaces to detect a project in two of them.

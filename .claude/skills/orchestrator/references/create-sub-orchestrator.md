@@ -11,12 +11,13 @@ Only the super-orchestrator does this.
 
    In autonomous mode you may create a sub without asking **only if its project is already in your `projects` list**. Reading a project that is not in the list always needs the user's OK (critical rule 5), even in autonomous mode.
 2. **Create the sub's folder** `<workspace>\subs\<name>\` with:
-   - `.orchestrator.json` (template below),
+   - `.orchestrator.json` (template below). Write Windows paths with forward slashes or doubled backslashes, and check that the file parses after writing it (`workspace-setup.md`, step 7),
    - `CONTEXT.md` (template below),
    - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it). The sub needs its own copies: as its own git repository, some agents stop looking at its root, and Claude Code does not follow the workspace's import from it (`agent-support.md`),
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory. It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified). Add the equivalent setting of every other agent that can run the sub and has a memory (`agent-support.md`),
    - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`),
    - `.gitignore` with `views/`,
+   - `.gitattributes` with `* text=auto eol=lf`,
    - its own local git repository: `git init`, with no remote, and a first commit of the skeleton. This commit is part of the skeleton, the only thing the super writes in a sub's folder; after it, only the sub commits there. The super's repository ignores `subs/`, so the two never mix, and each keeps its own Claude Code memory space (`memory.md`).
 
    If `subs\<name>\` already exists, the sub exists: do not create it again, relaunch its session (step 5).
@@ -30,6 +31,8 @@ Only the super-orchestrator does this.
    orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --keep-open --agent <agent> --model <model of its tier> [--effort <level>] --json
    ```
    - `--keep-open` is required: without it, Orca closes the sub as soon as it reports its first task. The sub must stay open for the next ones. Its dispatch ID, in the receipt, identifies it in its lock (`SKILL.md`).
+   - Record the receipt in `state/sessions.md`: the dispatch ID and the Orca task ID (`task_…`), which a retry needs. If the receipt says `outcome_unknown` or `turn_start_unobserved`, the task may not have reached the sub: follow "When something fails in Orca" (`SKILL.md`).
+   - Use absolute paths; never `cd` into the sub's folder (`SKILL.md`).
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
    - The agent and its tier (`strong` by default) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
    - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.

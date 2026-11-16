@@ -18,7 +18,7 @@ In autonomous mode the orchestrators decide without asking the user. To make tha
 - **Name:** `<branch>-auto-<task ID>`, for example `feature/x` → `feature/x-auto-2026-11-08-short-name`. If the project has a branch naming convention, the name must still match it.
 - **The sub creates the prime** from the current tip of the original and pushes it.
 - **Sessions already working** move over without losing anything: the sub tells each one (with `orca orchestration send`) to run `git switch -c <work branch>` in its worktree. That takes their uncommitted changes to a new work branch and leaves the original as it was. Their PR targets the prime.
-- **New sessions** start from the prime: `worker-start ... --base-branch <prime>`.
+- **New sessions** start from the prime: their worktree is created with `--base-branch <prime>` (`SKILL.md`, sub step 4).
 - **The prime becomes the base branch.** Work branches of the sessions branch off it, and their PRs target it.
 - Primes and work branches are pushed to the remote without asking, so PRs can be opened against the primes.
 - **A prime is never reused.** Each run of autonomous mode creates new primes from the current tip of the originals (see "A new run with old primes").

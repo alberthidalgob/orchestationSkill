@@ -5,13 +5,28 @@ The sub-orchestrator does this in its first task, before any change. It serves t
 ## Project rules
 
 1. Read the project's instruction files first: AGENTS.md, CLAUDE.md, CONTRIBUTING and similar files. They say what to read, what not to read, and how work is done. Follow them.
-2. If the project has no instructions, use this list as a guide: README, the documentation, the test configuration and folders, and the harness or CI.
+2. If the project has none of those files, look for rules in any instruction-like file before deciding it has none: notes for agents or contributors under any name, "Limits" or "Rules" sections inside specifications, folders left by other tools. Record in the map where the rules were found. If there are really none, use this list as a guide: README, the documentation, the test configuration and folders, and the harness or CI.
 3. A project's rules apply only to that project. If project X forbids reading a folder and project H has no such rule, the ban does not apply to H. The reverse holds too: never bring rules or habits from another project into yours.
 4. Anyone who reads a project respects its reading rules, the super included.
 
 Your session does not open inside the project, so Claude Code does not load its instructions for you. Read them yourself, and read them again if your session restarts or is compacted.
 
 Worker sessions do work inside the project, and their agent loads its own instruction file: Claude Code loads CLAUDE.md, other agents load AGENTS.md or their own file. Do not rely on it: the task specification always names the project's rule files the worker must read, whatever its agent.
+
+## An orchestration that already exists
+
+Before anything else, check whether someone is already working in the project (seen in the alpha: another orchestrator with a worker running a long computation):
+
+- other sessions in the project or its worktrees: `orca terminal list --json`,
+- worktrees you did not create: `orca worktree list --json`, `git -C <project> worktree list`,
+- folders of another orchestration or tool, and notes left by it.
+
+If you find any:
+
+1. **Never touch running work:** do not stop, message or clean up sessions or worktrees you did not create.
+2. **Tell the super,** who asks the user what to do: wait, work alongside (which parts are off limits), or take over.
+3. **To take over:** the user asks the old orchestrator for a written handover (what is done, what is running, what is pending, its rules); you fold it into your map and your `state/` files, tagged `EXTRACTED` with the handover as source; the user closes the old sessions. You never close them.
+4. Record the finding as a known issue and the user's choice as a decision.
 
 ## Conflicts with the cycle
 

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0-alpha.3 · 2026-11-16
+
+Fixes from the first alpha runs (setup, adding projects, a first sub).
+
+### Changed
+- **No Orca setup script any more.** The sub creates each worktree with no agent, turns the agent's memory off in it, checks it, and then starts the worker there. The setup script failed on Windows (Orca runs it with `cmd.exe /c`), could not be set from the CLI, and blocked the agent when it failed. The hook templates are removed.
+- Worktrees are created with an explicit `--branch`, so Orca does not prefix the branch name.
+- `state/sessions.md` records the Orca task ID of every start, which a retry needs.
+- Records cited across levels carry the orchestrator's name (`super/D-003`).
+- `debug.log` has one fixed line format, always with the time.
+
+### Added
+- What to do when a start does not deliver the task (`turn_start_unobserved`), the exact retry command, and recovery after a session stops on an error.
+- Setup checks where Orca creates worktrees and asks to move them outside the projects.
+- JSON paths: forward slashes or doubled backslashes, and the file is parsed after writing.
+- `.gitattributes` in the workspace and in each sub.
+- Onboarding: an orchestration that already exists in the project; rules kept in non-standard files.
+- Antigravity: how to install `agy`; the agent's CLI is checked before any launch.
+- Rules: never change directory into another orchestrator's folder; helpers never depend on Python; an issue is resolved only by evidence of a real run.
+- `reports/skill-feedback.md`: incidents and improvements of the skill itself.
+
+### Verified
+- A worker started in a worktree prepared by hand runs and reports, and Claude Code creates no automatic memory for it.
+- Orca on Windows runs setup scripts with `cmd.exe /c`; it places worktrees by its workspace directory and nesting settings.
+
 ## 0.3.0-alpha.2 · 2026-11-16
 
 ### Added

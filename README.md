@@ -2,7 +2,7 @@
 
 Claude Code skill for **hierarchical orchestration of AI coding sessions** in the **Orca** development environment. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...).
 
-> Status: **alpha** (v0.3.0-alpha.2). To test it, follow [docs/ALPHA.md](docs/ALPHA.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+> Status: **alpha** (v0.3.0-alpha.3). To test it, follow [docs/ALPHA.md](docs/ALPHA.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 
@@ -41,7 +41,6 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 │   ├── AGENTS.md                  copied into every orchestrator folder: the role rules
 │   ├── CLAUDE.md                  copied too: imports AGENTS.md for Claude Code
 │   ├── claude-settings.json       copied too: Claude Code's automatic memory off
-│   ├── orca-setup-hook.ps1 · .sh  setup hook for each project in Orca: agents' memory off in worktrees
 │   └── orchestrator.example.json  template for the super's .orchestrator.json
 └── references/
     ├── agent-support.md           what differs between Claude Code, Antigravity, Codex
@@ -75,7 +74,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
      ```
    - For other agents, link the same folder into their skills folder (`references/agent-support.md`), for example `~/.gemini/config/skills/orchestrator` for Antigravity. Orca also needs each agent's CLI on the PATH (`agy` for Antigravity).
 2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `C:\Git\orchestrator-workspace`, or `~/Git/orchestrator-workspace` on macOS and Linux; you can choose any other local path), the conversation and files languages, which projects it may read, which agents to use and the limits. Then it creates the folder from `templates/`, makes it a local git repository, registers it and the projects in Orca, and opens the super for you as a terminal.
-3. **Set each project's setup hook** in the Orca app when the skill asks: it turns off the agents' automatic memory in the project's worktrees, which blind tests need. The skill gives you the text and checks it.
+3. **Nothing to set per project in Orca.** Each sub turns off the agents' automatic memory in every worktree it creates, before starting the worker, which blind tests need. The skill only checks where Orca creates worktrees, and asks you to move them outside the projects if they land inside.
 4. Ask the super for a task. It proposes creating sub-orchestrators (one folder in `subs\` per project, each registered in Orca as a folder workspace) and asks for your OK.
 
 **Everything is local.** The workspace holds the runtime state (`state/`, `reports/`, `memory/` and the subs' folders) on this machine only: it is never pushed or synced. On another machine, set up another workspace.
@@ -89,9 +88,9 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 ## Pending (after the alpha)
 
 - A Claude Code plugin with hooks: reload memory after compaction, check the session lock, block out-of-scope reads and writes, status line.
-- An Orca plugin that turns off the agents' memory in project worktrees with no per-project setup hook.
+- Worktrees prepared by Orca itself (memory off), once its CLI or a documented `orca.yaml` key can set a setup script.
 - Blind mode `enforced`: worktrees created already filtered, so the other side is not on disk.
-- Antigravity and Codex as orchestrators: install their CLIs and verify (`references/agent-support.md`).
+- Antigravity and Codex as orchestrators: verify (`references/agent-support.md`).
 - User-level memory shared by all workspaces, and a registry of workspaces.
 - A copy of the workspace on another local disk.
 - The cycle as an OpenSpec schema; a `/status` command; automatic retrospectives; evals of the skill.
