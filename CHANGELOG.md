@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-alpha.4 · 2026-11-19
 
 ### Added
 - `references/communication.md`: what goes down is complete (a compressed prompt gives worse work); routine reports coming up are compact, with the status as first word (`done.`, `blocked.`, `ambiguous.`...), places as `path:line`, and payload verbatim. Full sentences for questions, decisions, security and irreversible actions. Claims of absence are checked once by the receiver. Each role has its report shape. Adapted from caveman.
@@ -13,6 +13,7 @@
 
 ### Verified
 - Antigravity (`agy` 1.5.9): a sub loads only its own `AGENTS.md`; the skill is found through `~/.gemini/config/skills.json`, not through a junction; with the skill inside the folder it takes the sub role.
+- Antigravity launched by Orca waits at its first-run wizard until the user runs `agy` once by hand.
 
 ## 0.3.0-alpha.3 · 2026-11-16
 
