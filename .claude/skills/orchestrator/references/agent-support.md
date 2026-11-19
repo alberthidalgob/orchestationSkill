@@ -14,13 +14,13 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 | **Orca agent id** | `claude` | `antigravity` | `codex` |
 | **CLI Orca launches** | `claude` | `agy` (Orca runs `agy --dangerously-skip-permissions --prompt-interactive ...`) | `codex` |
 | **Instruction file** | `CLAUDE.md`. Ours only imports `AGENTS.md` (`@AGENTS.md`) | `AGENTS.md` or `GEMINI.md` | `AGENTS.md` |
-| **Looks for instruction files** | From the working directory up to the root of the disk | From the working directory up to the root of the git repository | — |
-| **User-level skills** | `~/.claude/skills/` | `~/.gemini/config/skills/` | `~/.codex/skills/` or `~/.agents/skills/` |
+| **Looks for instruction files** | From the working directory up to the root of the disk | From the working directory up to the root of the git repository (verified: a sub, its own repository, loads only its own `AGENTS.md`) | — |
+| **User-level skills** | `~/.claude/skills/` | `~/.gemini/config/skills/` (a real folder: a link or junction there is ignored, verified), or a folder declared in `~/.gemini/config/skills.json` | `~/.codex/skills/` or `~/.agents/skills/` |
 | **Project-level skills** | `.claude/skills/` | `.agents/skills/` | `.agents/skills/` |
-| **Automatic memory** | Per folder, kept in `~/.claude/projects/`. Off with `.claude/settings.json`: `{ "autoMemoryEnabled": false }`, or the environment variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | Knowledge items in `~/.gemini/antigravity/knowledge/` | — |
-| **Delegate reading to a cheaper model** | Yes: subagents with their own model | — | — |
-| **Can be an orchestrator** | Yes | To verify | To verify |
-| **Status** | Verified (Claude Code 2.1.319) | From its own documentation, not tested | Not installed, nothing verified |
+| **Automatic memory** | Per folder, kept in `~/.claude/projects/`. Off with `.claude/settings.json`: `{ "autoMemoryEnabled": false }`, or the environment variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | Knowledge items in `~/.gemini/antigravity/knowledge/`. None were written in the probes, and there is no documented setting to turn them off (to watch). Transcripts: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript.jsonl` | — |
+| **Delegate reading to a cheaper model** | Yes: subagents with their own model | — (as an orchestrator, start a `light` worker for the reading instead) | — |
+| **Can be an orchestrator** | Yes | Probably: it finds the skill and takes the sub role (verified); a full run in Orca is to verify | To verify |
+| **Status** | Verified (Claude Code 2.1.319) | Verified with `agy` 1.5.9 (2026-11-19), except a run in Orca | Not installed, nothing verified |
 
 `—` means not known yet. Fill it in when it is verified, and say how.
 
@@ -35,15 +35,21 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 - Orca needs its CLI, `agy`, on the PATH. The desktop app alone is not enough: with only the app installed, Orca's launch fails with "agy is not recognized" (verified).
 - **Installing `agy`** (from the alpha, 2026-11-16): on Windows, in PowerShell (not in Git Bash, and not through an agent's `!` prefix, which runs bash): `irm https://antigravity.google/cli/install.ps1 | iex`. It installs to `%LOCALAPPDATA%\agy\bin` and adds it to the user's PATH. Then run `agy` once to log in, and restart Orca so it sees the new PATH. Installing it is the user's action.
 - **Before choosing Antigravity for any session,** check `where agy` (Windows) or `command -v agy`. A launch without it leaves a worktree with no agent, which the sub has to remove.
+- **Verified (agy 1.5.9, 2026-11-19), in a workspace with a sub that is its own git repository:**
+  - Started in the sub's folder, it loads the sub's `AGENTS.md` and not the workspace's, as its documentation says.
+  - It finds this skill when its folder is declared in `~/.gemini/config/skills.json`: `{ "entries": [ { "path": "<skill repository>/.claude/skills" } ] }` (each entry is scanned one level deep). A junction in `~/.gemini/config/skills/` is ignored.
+  - With a copy of the skill inside the sub's folder (`.agents/skills/`), it loads it, finds the sub's `.orchestrator.json` and takes the sub role.
+  - In print mode (`agy -p`), reading a file outside the working folder needs a permission it cannot ask for, so the skill's files outside the folder are refused there. Orca launches it with `--dangerously-skip-permissions`, which does not have this limit; a run through Orca is still to verify.
+  - Models it offers are listed with `agy models` (Gemini Flash at three efforts, and some Claude and GPT-OSS models): map them in its `tiers` block.
 - It walks up only to the repository root, so a sub (its own git repository) does not see the workspace's `AGENTS.md`: it needs its own copy, which every sub has.
 
 ## What the skill does with this
 
 - **Every orchestrator folder** (the workspace and each sub) has `AGENTS.md` with the role rules, a `CLAUDE.md` that imports it, and the settings that turn off the automatic memory of every agent that has one and can run there.
-- **The skill is installed for each agent the user runs orchestrators with**, linked to the same folder, so there is one copy to update (README).
+- **The skill is installed for each agent the user runs orchestrators with**, pointing to the same folder (a link for Claude Code, `skills.json` for Antigravity), so there is one copy to update (README).
 - **Turning off the memory of worker sessions** in a project's worktrees is done by the sub, in each worktree, before it starts the worker (`SKILL.md`, sub step 4), for each agent that has a memory.
 
 ## Pending
 
-- Antigravity: verify skill discovery, instruction files in a sub, and how to turn off its knowledge items.
+- Antigravity: a full run through Orca as a sub and as a worker, and a way to turn off its knowledge items if it ever writes them.
 - Codex: install it, then verify the same, and fill in its column.

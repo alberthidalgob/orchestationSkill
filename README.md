@@ -72,7 +72,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
      ```bash
      ln -s "<this repo>/.claude/skills/orchestrator" ~/.claude/skills/orchestrator
      ```
-   - For other agents, link the same folder into their skills folder (`references/agent-support.md`), for example `~/.gemini/config/skills/orchestrator` for Antigravity. Orca also needs each agent's CLI on the PATH (`agy` for Antigravity).
+   - For Antigravity, a link is ignored: declare the folder in `~/.gemini/config/skills.json` instead, `{ "entries": [ { "path": "<this repo>/.claude/skills" } ] }` (verified). For other agents, see `references/agent-support.md`. Orca also needs each agent's CLI on the PATH (`agy` for Antigravity).
 2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `C:\Git\orchestrator-workspace`, or `~/Git/orchestrator-workspace` on macOS and Linux; you can choose any other local path), the conversation and files languages, which projects it may read, which agents to use and the limits. Then it creates the folder from `templates/`, makes it a local git repository, registers it and the projects in Orca, and opens the super for you as a terminal.
 3. **Nothing to set per project in Orca.** Each sub turns off the agents' automatic memory in every worktree it creates, before starting the worker, which blind tests need. The skill only checks where Orca creates worktrees, and asks you to move them outside the projects if they land inside.
 4. Ask the super for a task. It proposes creating sub-orchestrators (one folder in `subs\` per project, each registered in Orca as a folder workspace) and asks for your OK.
