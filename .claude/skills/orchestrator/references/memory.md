@@ -98,13 +98,29 @@ At the start of each change, recompute them (`Get-FileHash -Algorithm SHA256 <fi
 
 ## When to read
 
-At session start, and again whenever you notice you have lost context (after a compaction or a restart, or when you do not remember something these files should give you):
+**Automatically, in Claude Code.** Each orchestrator folder's `.claude/settings.json` (from `templates/claude-settings.json`) has a `SessionStart` hook that runs `scripts/reload.sh` at startup, on resume, on clear and **after every compaction**. The script prints into the session's context, with a size limit per file:
+
+- **Both:** who you are (level, name, folder), `.orchestrator.json`, `state/lock.md`, `state/focus.md`, `state/tasks.md`, `state/sessions.md`, the titles of `state/issues.md` and `state/notes.md`, `memory/lessons.md`, and a **Health** section.
+- **Super:** also the pile's counts (`pile.sh count`) and `memory/contracts.md`.
+- **Sub:** also `state/branches.md`, `CONTEXT.md`, and which files of `PROJECT-MAP.md` changed since the map was built (it recomputes the fingerprints): reread only those.
+
+It prints the content, not an instruction to read it: a model treats hook output as context, not as orders (verified, `agent-support.md`). Read the block before acting, as your memory. It is a copy; the files stay the source.
+
+**Health** warns about memory that is not being kept:
+- decisions by the user since the last signal (each one may be a correction to record),
+- `signals.md` newer than `lessons.md` (the lessons were not rebuilt),
+- uncommitted changes in the folder.
+
+Act on each warning before anything else: record the missing signals, rebuild the lessons, commit.
+
+**By hand,** when there is no reload block in your context (an agent without the hook, or the hook failed), or when you notice you lost context: run `bash <skill folder>/scripts/reload.sh <your folder>` and read its output, or read these files yourself:
 
 - **Super:** `state/lock.md` (first: `SKILL.md`), `state/focus.md`, the pile's counts (`scripts/pile.sh count`), `state/tasks.md`, `state/sessions.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`, `memory/contracts.md`.
 - **Sub:** `state/lock.md`, `state/focus.md`, `CONTEXT.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
 
-Read only what you need: the open tasks, and then only the task in focus. Do not read every past task. Go to `reports/index.md` or a past task's folder only when a lesson or the user points to it.
+The reload does not include the project's rule files: the sub reads them itself at session start (`project-onboarding.md`).
 
+Read only what you need beyond that: the open tasks, and then only the task in focus. Do not read every past task. Go to `reports/index.md` or a past task's folder only when a lesson or the user points to it.
 ## When to write
 
 - A signal: at the moment of the correction, the failure or the useful finding. Then rebuild `lessons.md`.
@@ -113,4 +129,5 @@ Read only what you need: the open tasks, and then only the task in focus. Do not
 
 ## Pending
 
-- Hooks that reload memory automatically: a `SessionStart` hook for startup and compaction that tells the orchestrator to read the list in "When to read". Part of the plugin listed in `SKILL.md`.
+- The same reload for Antigravity and Codex, through their own hooks (`agent-support.md`).
+- Signals proposed from the records that are always written (decisions, issues, the pile), so a correction is never lost when the orchestrator forgets to write it.

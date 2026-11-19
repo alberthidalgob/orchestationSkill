@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# reload.sh: reload an orchestrator's memory into its session (references/memory.md).
+#
+# Run by Claude Code's SessionStart hook (startup, resume, clear, compact), set in
+# each orchestrator folder's .claude/settings.json (templates/claude-settings.json).
+# What it prints enters the model's context. It prints the content of the files,
+# never an instruction to read them: the model treats hook output as context.
+#
+# Can also be run by hand: reload.sh [<orchestrator folder>]
+# Only bash, grep, sed, awk, git and sha256sum. Always exits 0: a failing hook
+# must not block a session.
+
+input=""
+[ -t 0 ] || input=$(cat 2>/dev/null || true)
+
+field() { # value of a "key":"value" pair in the hook's JSON input
+  printf '%s' "$input" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1
+}
+
+dir=${1:-${CLAUDE_PROJECT_DIR:-}}
+[ -n "$dir" ] || dir=$(field cwd | tr '\\' '/' | sed 's#//*#/#g')
+[ -n "$dir" ] || dir=$(pwd)
+source=$(field source); source=${source:-manual}
+here=$(cd "$(dirname "$0")" && pwd)
+
+cd "$dir" 2>/dev/null || exit 0
+[ -f .orchestrator.json ] || exit 0   # not an orchestrator folder: say nothing
+
+cfg=$(tr -d '\r' < .orchestrator.json)
+jget() { printf '%s' "$cfg" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1; }
+level=$(jget level); name=$(jget name)
+
+MAX_LINES=${RELOAD_MAX_LINES:-80}
+
+section() { printf '\n## %s\n' "$1"; }
+
+show() { # show <title> <file> [max lines]
+  local title=$1 file=$2 max=${3:-$MAX_LINES} n
+  section "$title ($file)"
+  if [ ! -f "$file" ]; then echo "(missing)"; return; fi
+  n=$(tr -d '\r' < "$file" | grep -c '' || true)
+  if [ "$n" -eq 0 ]; then echo "(empty)"; return; fi
+  tr -d '\r' < "$file" | head -n "$max"
+  [ "$n" -gt "$max" ] && echo "… ($((n - max)) more lines in $file)"
+  return 0
+}
+
+headers() { # only the ### entries of a file (issues, notes)
+  local title=$1 file=$2 out
+  section "$title ($file, titles only)"
+  [ -f "$file" ] || { echo "(missing)"; return; }
+  out=$(tr -d '\r' < "$file" | grep -E '^(## |### )' | head -n "$MAX_LINES")
+  [ -n "$out" ] && printf '%s\n' "$out" || echo "(none)"
+}
+
+echo "# Orchestrator memory, reloaded ($source)"
+echo
+echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. This is a copy of your own files, printed by the SessionStart hook so that nothing is lost at startup or after a compaction. The files are the source: write there, never only in the conversation."
+
+show "Configuration" .orchestrator.json 60
+show "Session lock" state/lock.md 20
+show "Focus" state/focus.md 40
+
+if [ "$level" = super ]; then
+  section "Pile (scripts/pile.sh count)"
+  bash "$here/pile.sh" count . 2>/dev/null || echo "(pile.sh not available)"
+fi
+
+show "Open tasks" state/tasks.md
+show "Open sessions" state/sessions.md 40
+[ "$level" = sub ] && show "Prime branches" state/branches.md 30
+headers "Known issues" state/issues.md
+headers "Notes" state/notes.md
+show "Lessons" memory/lessons.md 120
+[ "$level" = super ] && show "Contracts map" memory/contracts.md 60
+
+if [ "$level" = sub ]; then
+  show "Context" CONTEXT.md 40
+  # Fingerprints: which files of the project map changed since the map was built.
+  if [ -f PROJECT-MAP.md ]; then
+    project=$(printf '%s' "$cfg" | tr -d '\n' | sed -n 's/.*"projects"[^]]*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | tr '\\' '/' | sed 's#//*#/#g')
+    section "Project map fingerprints"
+    if [ -z "$project" ] || [ ! -d "$project" ]; then
+      echo "(project path not found: $project)"
+    else
+      changed=""; checked=0
+      while IFS='|' read -r _ file hash _; do
+        file=$(echo "$file" | sed 's/^ *//; s/ *$//; s/`//g'); hash=$(echo "$hash" | sed 's/^ *//; s/ *$//; s/…//')
+        case "$file" in ''|File|-*) continue ;; esac
+        checked=$((checked + 1))
+        if [ ! -f "$project/$file" ]; then changed="$changed\n- $file: missing"; continue; fi
+        now=$(sha256sum < "$project/$file" | cut -c1-64)   # from stdin: no "\" prefix on Windows paths
+        case "$now" in "$hash"*) ;; *) changed="$changed\n- $file: changed" ;; esac
+      done < <(tr -d '\r' < PROJECT-MAP.md | awk '/^## Fingerprints/{on=1;next} /^## /{on=0} on && /^\|/')
+      if [ "$checked" -eq 0 ]; then echo "(no fingerprints in PROJECT-MAP.md)"
+      elif [ -z "$changed" ]; then echo "All $checked files unchanged: the map is valid."
+      else printf 'Changed since the map was built: reread only these, then update the map (project-onboarding.md).%b\n' "$changed"
+      fi
+    fi
+  else
+    section "Project map"; echo "(no PROJECT-MAP.md yet: onboarding not done)"
+  fi
+fi
+
+# Health: what the files say is not being kept.
+section "Health"
+warn=0
+last_signal=$( [ -f memory/signals.md ] && tr -d '\r' < memory/signals.md | sed -n 's/^- S-[0-9]* · \([0-9-]* [0-9:]*\) · .*/\1/p' | tail -1 )
+if [ -f reports/decisions.md ]; then
+  by_user=$(tr -d '\r' < reports/decisions.md | awk -F ' · ' -v since="${last_signal:-0}" '
+    /^- D-[0-9]+ · / && $2 > since && tolower($NF) ~ /user/ { n++ } END { print n + 0 }')
+  if [ "$by_user" -gt 0 ]; then
+    if [ -z "$last_signal" ]; then
+      echo "- $by_user decision(s) by the user and no signal at all in memory/signals.md: check them for corrections and record the signals."
+    else
+      echo "- $by_user decision(s) by the user since the last signal ($last_signal): check them for corrections."
+    fi
+    warn=1
+  fi
+fi
+if [ -f memory/signals.md ] && [ -f memory/lessons.md ] && [ memory/signals.md -nt memory/lessons.md ]; then
+  echo "- memory/signals.md is newer than memory/lessons.md: rebuild the lessons."; warn=1
+fi
+if [ -d .git ]; then
+  dirty=$(git status --porcelain 2>/dev/null | grep -c '' || true)
+  [ "$dirty" -gt 0 ] && { echo "- $dirty uncommitted change(s) in this folder: commit them."; warn=1; }
+fi
+[ "$warn" -eq 0 ] && echo "OK"
+exit 0

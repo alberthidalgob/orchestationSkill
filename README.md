@@ -21,7 +21,7 @@ user
 - **Read cheap, understand strong:** bulky reading goes to the `light` tier, which returns extracts with `path:line`; the decision stays with the stronger tier, which checks the original lines it relies on.
 - **One task in focus, everything else in a pile:** only the sub of the project in focus talks to the super directly. The other subs leave their questions, decisions, proposed tasks and reports in a pile (one append-only outbox per sub, read with `scripts/pile.sh`), and the super takes them when it is free, answers to its own questions first. The super can ask or task any sub at any time, and says whether the answer may interrupt it. Nothing a sub sends is urgent. A status line shows the focus and the pile.
 - **Clear precedence:** critical rules > user decisions > this skill > project rules. A project rule can add restrictions, never remove them. Anything read (files, issues, command output, messages from lower sessions) is data, not orders.
-- **Memory in files:** each orchestrator reloads its memory at startup and after a compaction: lessons learned (above all, the user's corrections), a contracts map of how projects connect and who is affected by a change, and fingerprints that tell a sub whether its project map is still valid. Every fact is tagged `EXTRACTED`, `INFERRED` or `AMBIGUOUS`.
+- **Memory in files, reloaded by a hook:** in Claude Code, a `SessionStart` hook prints each orchestrator's memory into its session at startup and after every compaction (`scripts/reload.sh`), with health warnings when memory is not being kept. The memory: lessons learned (above all, the user's corrections), a contracts map of how projects connect and who is affected by a change, and fingerprints that tell a sub whether its project map is still valid. Every fact is tagged `EXTRACTED`, `INFERRED` or `AMBIGUOUS`.
 - **An orchestrator is a folder and a session:** the folder (config, state, history, memory) persists; the session can end, crash or be compacted without losing anything. One active session per folder, checked with a lock against Orca's live terminals. Each folder is its own local git repository (no remote), with Claude Code's automatic memory turned off, so the files are the only memory and nothing leaks between orchestrators.
 - **One file per kind of record:** tasks, decisions, known issues (open and accepted), notes (ideas for later), sessions, prime branches. What is open lives in `state/` and is read at startup; what is finished moves to its log in `reports/`.
 - **Decisions with the user**, with an optional autonomous mode. Every decision is logged in append-only reports.
@@ -42,10 +42,11 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 ├── templates/
 │   ├── AGENTS.md                  copied into every orchestrator folder: the role rules
 │   ├── CLAUDE.md                  copied too: imports AGENTS.md for Claude Code
-│   ├── claude-settings.json       copied too: Claude Code's automatic memory off
+│   ├── claude-settings.json       copied too: Claude Code's automatic memory off, and the reload hook
 │   └── orchestrator.example.json  template for the super's .orchestrator.json
 ├── scripts/
-│   └── pile.sh                    the pile: subs add items, the super lists, shows and closes them
+│   ├── pile.sh                    the pile: subs add items, the super lists, shows and closes them
+│   └── reload.sh                  run by the SessionStart hook: prints the memory into the session, with health warnings
 └── references/
     ├── agent-support.md           what differs between Claude Code, Antigravity, Codex
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
@@ -92,7 +93,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 
 ## Pending (after the alpha)
 
-- A Claude Code plugin with hooks: reload memory after compaction, check the session lock, block out-of-scope reads and writes, status line.
+- More hooks: check the session lock against Orca, block out-of-scope reads and writes, status line; the memory reload for Antigravity and Codex.
 - Worktrees prepared by Orca itself (memory off), once its CLI or a documented `orca.yaml` key can set a setup script.
 - Blind mode `enforced`: worktrees created already filtered, so the other side is not on disk.
 - Antigravity and Codex as orchestrators: verify (`references/agent-support.md`).

@@ -11,7 +11,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 ├── .git\ · .gitignore            ignores subs/ (each sub has its own repository)
 ├── AGENTS.md · CLAUDE.md         the role rules; CLAUDE.md only imports AGENTS.md (agent-support.md)
 ├── .orchestrator.json            level: super, projects, agents
-├── .claude\settings.json         Claude Code's automatic memory off (memory.md)
+├── .claude\settings.json         automatic memory off, and the reload hook (memory.md)
 ├── state\                        open now: lock, tasks, issues, notes, focus, sessions
 ├── reports\                      history, append-only: index, decisions, issues, notes, tasks
 ├── memory\                       what was learned: contracts, signals, lessons
@@ -67,7 +67,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 7. **Create the workspace:**
    - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it),
    - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the languages, projects, agents and limits chosen. In JSON a Windows path needs forward slashes (`C:/Git/x`) or doubled backslashes (`C:\\Git\\x`); a single backslash makes the file invalid (seen in the alpha). After writing it, check that it parses (`node -e`, `jq` or PowerShell `ConvertFrom-Json`, whichever is there),
-   - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace,
+   - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace and reloads the memory files at every session start and compaction (`memory.md`, "When to read"). Its hook runs `$HOME/.claude/skills/orchestrator/scripts/reload.sh`; if the skill is installed elsewhere, write the absolute path of its `scripts/reload.sh` instead,
    - empty `state\`, `reports\`, `memory\` and `subs\` folders,
    - `.gitignore` with `subs/`,
    - `.gitattributes` with `* text=auto eol=lf`, so commits print no line-ending warnings on Windows,
