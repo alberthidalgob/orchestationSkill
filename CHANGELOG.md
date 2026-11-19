@@ -5,6 +5,7 @@
 ### Changed
 - Setup moves a project's worktrees out of the project folder from the CLI (`orca project setup-update --worktree-base-path`), instead of asking the user to change Orca's settings (verified 2026-11-19).
 - The reload's Health no longer counts every decision by the user since the last signal (a false warning on plain decisions): it lists corrections with no signal and decisions with no `Correction` field.
+- The setup opens the super with its tier's model and effort (`orca agent launch --model --effort`); without them it started at the account default.
 
 ## 0.3.0-alpha.5 · 2026-11-19
 

@@ -80,8 +80,10 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 10. **Open the super for the user**, as a terminal, so its session has a terminal handle for its lock (`SKILL.md`):
 
     ```
-    orca agent launch --agent claude --worktree path:<workspace> --surface terminal --focus --json
+    orca agent launch --agent claude --worktree path:<workspace> --model <strong model> --effort <strong effort> --surface terminal --focus --json
     ```
+
+    `--model` and `--effort` come from the `strong` tier of the super's agent in `tiers` (for Claude, `claude-opus-5-5` and `high`). Without them the session starts on the account's default model and effort (seen in the alpha: Opus at medium).
 
     Tell the user that this new session is the super-orchestrator, and that the current session is not: its role comes from where it was started. If Orca is not available, tell the user to open Claude Code in the workspace by hand.
 
