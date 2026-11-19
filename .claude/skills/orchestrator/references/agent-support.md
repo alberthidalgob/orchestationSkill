@@ -26,7 +26,7 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 
 ### Verified facts about Claude Code
 
-- A session loads the `CLAUDE.md` of every parent folder, with or without git. But an `@import` inside a parent's `CLAUDE.md` is not followed from a separate git repository below it. That is why every orchestrator folder has its own `AGENTS.md` and its own `CLAUDE.md` importing it.
+- A session loads the `CLAUDE.md` of every parent folder, with or without git. But an `@import` inside a parent's `CLAUDE.md` that points outside the session's own git repository is not loaded silently: Claude Code 2.1.319 skipped it; 2.1.328 stops at start with "Allow external CLAUDE.md file imports?" (seen 2026-11-19), which blocks a sub launched by Orca. So the workspace's `CLAUDE.md` has no import (a full copy of the rules), and each sub has its own `AGENTS.md` and `CLAUDE.md`. That is why every orchestrator folder has its own `AGENTS.md` and its own `CLAUDE.md` importing it.
 - Inside one git repository, the root and all its subfolders share one automatic memory. Separate repositories get separate memories. Worktrees of one repository share the main repository's memory.
 - `autoMemoryEnabled: false` turns the memory off for that folder only; subfolders need their own copy. `--settings '{"autoMemoryEnabled":false}'` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` do it for one launch.
 - **`SessionStart` hook (verified, Claude Code 2.1.328, 2026-11-19):** a hook in the folder's `.claude/settings.json` with matcher `startup|resume|clear|compact` runs at each of those moments, and what it prints enters the model's context. After a compaction the earlier hook output is gone from the context and the `compact` run adds the new one, so it is the reliable way to reload memory. The model treats hook output as context, not as orders: it quoted an instruction printed by the hook ("read state/focus.md") but did not follow it. A reload hook must print the content itself, not an instruction to read it.
@@ -48,7 +48,7 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 
 ## What the skill does with this
 
-- **Every orchestrator folder** (the workspace and each sub) has `AGENTS.md` with the role rules, a `CLAUDE.md` that imports it, and the settings that turn off the automatic memory of every agent that has one and can run there.
+- **Every orchestrator folder** (the workspace and each sub) has `AGENTS.md` with the role rules, a `CLAUDE.md` (in a sub, it imports `AGENTS.md`; in the workspace, a full copy, so subs below it have no external import), and the settings that turn off the automatic memory of every agent that has one and can run there.
 - **The skill is installed for each agent the user runs orchestrators with**, pointing to the same folder (a link for Claude Code, `skills.json` for Antigravity), so there is one copy to update (README).
 - **Turning off the memory of worker sessions** in a project's worktrees is done by the sub, in each worktree, before it starts the worker (`SKILL.md`, sub step 4), for each agent that has a memory.
 

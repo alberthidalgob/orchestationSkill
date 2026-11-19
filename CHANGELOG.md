@@ -7,6 +7,7 @@
 - The reload's Health no longer counts every decision by the user since the last signal (a false warning on plain decisions): it lists corrections with no signal and decisions with no `Correction` field.
 - The setup opens the super with its tier's model and effort (`orca agent launch --model --effort`); without them it started at the account default.
 - An uncommitted `reports/debug.log` alone is no longer a Health warning: the session that launches an orchestrator always logs the launch just after it starts.
+- The workspace's `CLAUDE.md` is a full copy of the role rules, not an `@AGENTS.md` import. Every sub reads it as a parent, and Claude Code 2.1.328 stops a sub at start to ask about an import outside its repository ("Allow external CLAUDE.md file imports?").
 
 ## 0.3.0-alpha.5 · 2026-11-19
 

@@ -9,7 +9,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 ```
 <workspace>\                     the super: a local git repository, no remote
 ├── .git\ · .gitignore            ignores subs/ (each sub has its own repository)
-├── AGENTS.md · CLAUDE.md         the role rules; CLAUDE.md only imports AGENTS.md (agent-support.md)
+├── AGENTS.md · CLAUDE.md         the role rules; here CLAUDE.md is a full copy of AGENTS.md, with no import (agent-support.md)
 ├── .orchestrator.json            level: super, projects, agents
 ├── .claude\settings.json         automatic memory off, and the reload hook (memory.md)
 ├── state\                        open now: lock, tasks, issues, notes, focus, sessions
@@ -65,7 +65,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 6. **Ask for the agents per role**, or use the defaults of the template (`claude` for every role). Mention that different agents for the test and code sessions make blind tests more independent. Ask for the limits too, or keep the template's (`open_subs`, `parallel_workers`).
 
 7. **Create the workspace:**
-   - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it),
+   - `AGENTS.md`: a copy of `templates/AGENTS.md` (the role rules). `CLAUDE.md`: **another full copy of `templates/AGENTS.md`, not `templates/CLAUDE.md`**. Every sub's session also reads the workspace's `CLAUDE.md`, because it is in a parent folder; an `@AGENTS.md` import there points outside the sub's repository, and Claude Code stops the sub at start to ask whether to allow it (seen 2026-11-19, Claude Code 2.1.328). With the rules written in full there is nothing to import. Subs keep `templates/CLAUDE.md`: their import stays inside their own folder,
    - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the languages, projects, agents and limits chosen. In JSON a Windows path needs forward slashes (`C:/Git/x`) or doubled backslashes (`C:\\Git\\x`); a single backslash makes the file invalid (seen in the alpha). After writing it, check that it parses (`node -e`, `jq` or PowerShell `ConvertFrom-Json`, whichever is there),
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace and reloads the memory files at every session start and compaction (`memory.md`, "When to read"). Its hook runs `$HOME/.claude/skills/orchestrator/scripts/reload.sh`; if the skill is installed elsewhere, write the absolute path of its `scripts/reload.sh` instead,
    - empty `state\`, `reports\`, `memory\` and `subs\` folders,
