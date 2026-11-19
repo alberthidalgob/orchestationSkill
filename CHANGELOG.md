@@ -5,10 +5,12 @@
 ### Added
 - **Memory reloaded by a hook.** Each orchestrator folder's `.claude/settings.json` runs `scripts/reload.sh` on Claude Code's `SessionStart` (startup, resume, clear, compact). It prints the orchestrator's memory into its context: identity, configuration, lock, focus, the pile's counts, open tasks and sessions, issue and note titles, lessons, contracts (super), prime branches, context and changed fingerprints (sub). It prints content, not instructions, because the model treats hook output as context.
 - A **Health** section in the reload: decisions by the user since the last signal, lessons not rebuilt, uncommitted changes. On the alpha's workspace it reports the 7 user decisions the super never turned into signals.
+- **Every decision says whether it corrected you:** new fields `Proposed`, `User chose` and `Correction: yes | no`; a correction ends its line in `decisions.md` with `· correction` and gets a `corrected` signal that cites it. The reload's Health lists every correction with no signal yet.
 
 ### Verified
 - Claude Code 2.1.328: the `SessionStart` hook runs after a compaction and its output is in the compacted context; the earlier hook output is gone. Tested end to end on a copy of the alpha's workspace.
 - Antigravity launched by Orca loads its folder's `AGENTS.md` and this skill, and takes the sub role.
+- Antigravity hooks: `PreInvocation` in `.agents/hooks.json` runs before each model call and can inject a message the model sees; there is no session-start event.
 
 ## 0.3.0-alpha.4 · 2026-11-19
 

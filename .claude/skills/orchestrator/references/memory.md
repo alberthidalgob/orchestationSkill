@@ -62,7 +62,7 @@ A fact moves from `INFERRED` or `AMBIGUOUS` to `EXTRACTED` only when a source co
 ```
 
 Signal types:
-- `corrected`: the user corrected you (an interpretation, a decision, a format, a preference). The most important type.
+- `corrected`: the user corrected you (an interpretation, a decision, a format, a preference). The most important type. When the correction is a decision, cite it (`D-008`): the reload checks that every decision marked as a correction has its signal (`reports.md`, "Corrections").
 - `dead_end`: an approach, source or command that did not work. Say why, so it is not tried again.
 - `useful`: a source or approach that answered a question well.
 
@@ -130,4 +130,4 @@ Read only what you need beyond that: the open tasks, and then only the task in f
 ## Pending
 
 - The same reload for Antigravity and Codex, through their own hooks (`agent-support.md`).
-- Signals proposed from the records that are always written (decisions, issues, the pile), so a correction is never lost when the orchestrator forgets to write it.
+- Signals proposed from the other records that are always written (issues, the pile, skill feedback). Corrections already are: every decision says whether it was one, and the reload lists those with no signal.

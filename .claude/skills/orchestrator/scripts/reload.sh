@@ -107,8 +107,17 @@ section "Health"
 warn=0
 last_signal=$( [ -f memory/signals.md ] && tr -d '\r' < memory/signals.md | sed -n 's/^- S-[0-9]* · \([0-9-]* [0-9:]*\) · .*/\1/p' | tail -1 )
 if [ -f reports/decisions.md ]; then
+  # Corrections (reports.md): each one must be cited by a signal.
+  missing=""
+  for id in $(tr -d '\r' < reports/decisions.md | awk -F ' · ' '/^- D-[0-9]+ · / && $NF == "correction" { sub(/^- /, "", $1); print $1 }'); do
+    grep -qw -- "$id" memory/signals.md 2>/dev/null || missing="$missing $id"
+  done
+  if [ -n "$missing" ]; then
+    echo "- Corrections by the user with no signal yet:$missing. Write a \`corrected\` signal for each, citing it, and rebuild the lessons."
+    warn=1
+  fi
   by_user=$(tr -d '\r' < reports/decisions.md | awk -F ' · ' -v since="${last_signal:-0}" '
-    /^- D-[0-9]+ · / && $2 > since && tolower($NF) ~ /user/ { n++ } END { print n + 0 }')
+    /^- D-[0-9]+ · / && $2 > since { for (i = 5; i <= NF; i++) if (tolower($i) ~ /user/) { n++; break } } END { print n + 0 }')
   if [ "$by_user" -gt 0 ]; then
     if [ -z "$last_signal" ]; then
       echo "- $by_user decision(s) by the user and no signal at all in memory/signals.md: check them for corrections and record the signals."

@@ -140,6 +140,9 @@ In `tasks\<id>\decisions.md`:
 ### D-007 · 2026-10-26 14:32 · <short title>
 - Decided by: user | super in autonomous mode | sub in autonomous mode | sub (within its margin)
 - Context: what was happening and who raised it
+- Proposed: what you proposed or assumed before the decision (`nothing` if the user decided without a proposal)
+- User chose: what the user decided (`—` if the user did not take part)
+- Correction: yes | no
 - Decision:
 - Reason:
 - Discarded alternatives: each one with its reason
@@ -152,7 +155,14 @@ In the top-level `decisions.md`, one line per decision:
 
 ```markdown
 - D-007 · 2026-10-26 14:32 · <task ID> · <short title> · <decided by>
+- D-008 · 2026-10-26 15:10 · <task ID> · <short title> · user · correction
 ```
+
+**Corrections.** `Correction: yes` when the user chose something other than what you proposed, or set right something you assumed: a different option, a change to your proposal, "no, not like that". Choosing one of your options, or approving your proposal, is not a correction. For every correction, at the same moment:
+1. end its line in the top-level `decisions.md` with `· correction`,
+2. write a `corrected` signal in `memory/signals.md` that cites the decision (`D-008`), and rebuild `lessons.md` (`memory.md`).
+
+The reload's Health section lists every correction whose ID no signal cites yet (`scripts/reload.sh`), so a missed one shows up at the next session start.
 
 Numbering: each orchestrator keeps its own D-NNN, I-NNN and N-NNN series, so the same number exists at several levels. In any message between sessions, and whenever you cite a record that is not your own, put the orchestrator's name first: `super/D-003`, `<sub name>/I-014`.
 

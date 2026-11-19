@@ -43,6 +43,7 @@ The skill is not tied to one agent. Everything that changes from one agent to an
   - With a copy of the skill inside the sub's folder (`.agents/skills/`), it loads it, finds the sub's `.orchestrator.json` and takes the sub role.
   - In print mode (`agy -p`), reading a file outside the working folder needs a permission it cannot ask for, so the skill's files outside the folder are refused there. Orca launches it with `--dangerously-skip-permissions`, which does not have this limit. The first launch through Orca stopped at the first-run wizard (below). After the user finished it, a worker launched by Orca (`--agent antigravity --model gemini-3.8-flash-low`) loaded its folder's `AGENTS.md`, loaded this skill, took the sub role from its `.orchestrator.json` and reported with `worker_done` (2026-11-19).
   - Models it offers are listed with `agy models` (Gemini Flash at three efforts, and some Claude and GPT-OSS models): map them in its `tiers` block.
+- **Hooks (verified, agy 1.5.9, 2026-11-19):** there is no session-start event. The closest is `PreInvocation`, in `.agents/hooks.json` of the folder: it runs before every model call, receives `cwd`, `invocationNum` and `lastUserInput` on stdin, and what it returns as `{"injectSteps":[{"ephemeralMessage":"..."}]}` is seen by the model (it quoted it). On Windows the command runs through `cmd /c` with the working directory set to `.agents/`, so call Git Bash by its full path (`"C:\Program Files\Git\usr\bin\bash.exe" <script>`; a bare `bash` may be WSL's). An ephemeral message is transient, so a reload through it has to be injected again each time, and when Antigravity compacts is not known: the reload for Antigravity is still to design.
 - It walks up only to the repository root, so a sub (its own git repository) does not see the workspace's `AGENTS.md`: it needs its own copy, which every sub has.
 
 ## What the skill does with this
@@ -53,5 +54,5 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 
 ## Pending
 
-- Antigravity: a full task as a sub; whether its hooks can reload memory like Claude Code's `SessionStart`; a way to turn off its knowledge items if it ever writes them.
+- Antigravity: a full task as a sub; a memory reload through its `PreInvocation` hook (when to inject, and how often); a way to turn off its knowledge items if it ever writes them.
 - Codex: install it, then verify the same, and fill in its column.
