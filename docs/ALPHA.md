@@ -1,6 +1,6 @@
 # Alpha testing guide
 
-Version `0.3.0-alpha.4`: the pile, communication rules by direction, and workers on the `standard` tier (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
+Version `0.3.0-alpha.5`: memory reloaded by a hook with health warnings, corrections recorded in every decision, the pile, communication rules by direction, and workers on the `standard` tier (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
 
 ## Before you start
 
@@ -45,7 +45,7 @@ Open an issue in this repository with the **Alpha report** template. One issue p
 - the orchestrator's files involved (`state/`, `reports/`, `memory/`), copied without secrets,
 - for Orca problems, the exact command and its answer.
 
-Each fix goes in a new alpha (`0.3.0-alpha.5`...) with its entry in `CHANGELOG.md`.
+Each fix goes in a new alpha (`0.3.0-alpha.6`...) with its entry in `CHANGELOG.md`.
 
 ## Known limits of the alpha
 

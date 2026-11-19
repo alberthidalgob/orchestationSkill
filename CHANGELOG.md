@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-alpha.5 · 2026-11-19
 
 ### Added
 - **Memory reloaded by a hook.** Each orchestrator folder's `.claude/settings.json` runs `scripts/reload.sh` on Claude Code's `SessionStart` (startup, resume, clear, compact). It prints the orchestrator's memory into its context: identity, configuration, lock, focus, the pile's counts, open tasks and sessions, issue and note titles, lessons, contracts (super), prime branches, context and changed fingerprints (sub). It prints content, not instructions, because the model treats hook output as context.
