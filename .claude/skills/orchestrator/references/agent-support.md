@@ -19,8 +19,8 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 | **Project-level skills** | `.claude/skills/` | `.agents/skills/` | `.agents/skills/` |
 | **Automatic memory** | Per folder, kept in `~/.claude/projects/`. Off with `.claude/settings.json`: `{ "autoMemoryEnabled": false }`, or the environment variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | Knowledge items in `~/.gemini/antigravity/knowledge/`. None were written in the probes, and there is no documented setting to turn them off (to watch). Transcripts: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript.jsonl` | — |
 | **Delegate reading to a cheaper model** | Yes: subagents with their own model | — (as an orchestrator, start a `light` worker for the reading instead) | — |
-| **Can be an orchestrator** | Yes | Probably: it finds the skill and takes the sub role (verified); a full run in Orca is to verify | To verify |
-| **Status** | Verified (Claude Code 2.1.319) | Verified with `agy` 1.5.9 (2026-11-19), except a run in Orca | Not installed, nothing verified |
+| **Can be an orchestrator** | Yes | Yes for the role (verified through Orca); a full task as a sub is to verify | To verify |
+| **Status** | Verified (Claude Code 2.1.319) | Verified with `agy` 1.5.9 (2026-11-19), also launched by Orca | Not installed, nothing verified |
 
 `—` means not known yet. Fill it in when it is verified, and say how.
 
@@ -29,6 +29,7 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 - A session loads the `CLAUDE.md` of every parent folder, with or without git. But an `@import` inside a parent's `CLAUDE.md` is not followed from a separate git repository below it. That is why every orchestrator folder has its own `AGENTS.md` and its own `CLAUDE.md` importing it.
 - Inside one git repository, the root and all its subfolders share one automatic memory. Separate repositories get separate memories. Worktrees of one repository share the main repository's memory.
 - `autoMemoryEnabled: false` turns the memory off for that folder only; subfolders need their own copy. `--settings '{"autoMemoryEnabled":false}'` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` do it for one launch.
+- **`SessionStart` hook (verified, Claude Code 2.1.328, 2026-11-19):** a hook in the folder's `.claude/settings.json` with matcher `startup|resume|clear|compact` runs at each of those moments, and what it prints enters the model's context. After a compaction the earlier hook output is gone from the context and the `compact` run adds the new one, so it is the reliable way to reload memory. The model treats hook output as context, not as orders: it quoted an instruction printed by the hook ("read state/focus.md") but did not follow it. A reload hook must print the content itself, not an instruction to read it.
 
 ### Known about Antigravity
 
@@ -40,7 +41,7 @@ The skill is not tied to one agent. Everything that changes from one agent to an
   - Started in the sub's folder, it loads the sub's `AGENTS.md` and not the workspace's, as its documentation says.
   - It finds this skill when its folder is declared in `~/.gemini/config/skills.json`: `{ "entries": [ { "path": "<skill repository>/.claude/skills" } ] }` (each entry is scanned one level deep). A junction in `~/.gemini/config/skills/` is ignored.
   - With a copy of the skill inside the sub's folder (`.agents/skills/`), it loads it, finds the sub's `.orchestrator.json` and takes the sub role.
-  - In print mode (`agy -p`), reading a file outside the working folder needs a permission it cannot ask for, so the skill's files outside the folder are refused there. Orca launches it with `--dangerously-skip-permissions`, which does not have this limit. The first launch through Orca stopped at the first-run wizard (below); a full run is still to verify.
+  - In print mode (`agy -p`), reading a file outside the working folder needs a permission it cannot ask for, so the skill's files outside the folder are refused there. Orca launches it with `--dangerously-skip-permissions`, which does not have this limit. The first launch through Orca stopped at the first-run wizard (below). After the user finished it, a worker launched by Orca (`--agent antigravity --model gemini-3.8-flash-low`) loaded its folder's `AGENTS.md`, loaded this skill, took the sub role from its `.orchestrator.json` and reported with `worker_done` (2026-11-19).
   - Models it offers are listed with `agy models` (Gemini Flash at three efforts, and some Claude and GPT-OSS models): map them in its `tiers` block.
 - It walks up only to the repository root, so a sub (its own git repository) does not see the workspace's `AGENTS.md`: it needs its own copy, which every sub has.
 
@@ -52,5 +53,5 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 
 ## Pending
 
-- Antigravity: a full run through Orca as a sub and as a worker, and a way to turn off its knowledge items if it ever writes them.
+- Antigravity: a full task as a sub; whether its hooks can reload memory like Claude Code's `SessionStart`; a way to turn off its knowledge items if it ever writes them.
 - Codex: install it, then verify the same, and fill in its column.
