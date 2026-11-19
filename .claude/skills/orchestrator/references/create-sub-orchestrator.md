@@ -26,6 +26,10 @@ Only the super-orchestrator does this.
    ```
    orca repo add --path <sub folder path> --kind folder --json
    ```
+   Then give the entry its own name, so it is not confused with the project's entry (both would be called `<project>`; seen in the alpha):
+   ```
+   orca project setup-update --setup <repo id from the answer> --display-name "sub · <name>" --json
+   ```
 5. **Launch the sub's session** in that folder, so it starts there and finds its own `.orchestrator.json` first:
    ```
    orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --keep-open --agent <agent> --model <model of its tier> [--effort <level>] --json

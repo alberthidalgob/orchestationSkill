@@ -73,7 +73,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
    - `.gitattributes` with `* text=auto eol=lf`, so commits print no line-ending warnings on Windows,
    - a local git repository: `git init`, with no remote.
 
-8. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`. Orca may list it as `git` instead, because the workspace is a git repository; that is harmless (seen in the alpha). If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
+8. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`, then name the entry `super · orchestrator` (`orca project setup-update --setup <repo id> --display-name "super · orchestrator" --json`), so it stands apart from the projects and the subs. Orca may list it as `git` instead, because the workspace is a git repository; that is harmless (seen in the alpha). If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
 
 9. **Record the setup** as the first decision in the new workspace's `reports\decisions.md` (path, projects, agents, decided by the user), and the first lines of `reports\index.md`. Then make the first commit of the workspace's repository.
 
