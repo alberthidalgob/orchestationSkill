@@ -11,7 +11,8 @@
 - Orca entries get role names: `super · orchestrator` for the workspace and `sub · <name>` for each sub, so a sub is not shown twice under its project's name.
 
 ### Added
-- `CONTRIBUTING.md`: where changes to the skill come from (alpha feedback, alpha reports, decisions), how the skill and its scripts are written and tested, commits and releases.
+- `CONTRIBUTING.md` for the skill: prerequisites, local setup, branches, Conventional Commits with scopes, how the skill and its scripts are written, testing commands, releases and a change checklist.
+- Onboarding records how each project takes contributions (prerequisites, setup, branches, commits, tests before committing, pull requests, checklist, what never to commit) in a **Contributing** section of `PROJECT-MAP.md`; the base branch comes from it, and each worker that commits gets the rules that apply in its specification. A project with no written rules gets them inferred from its history, and the sub proposes writing its `CONTRIBUTING.md` as a task.
 
 
 

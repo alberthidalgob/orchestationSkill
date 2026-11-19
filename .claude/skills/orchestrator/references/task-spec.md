@@ -25,6 +25,9 @@ Invariants, compatibility, project rules that apply, and what must not be touche
 ### Contract with other projects
 Only if it applies: the agreed interface, data format and delivery order, citing the contract and its revision (`C-001 r2`, `memory.md`).
 
+### Contributing
+For a worker that commits: the project's rules from the **Contributing** section of `PROJECT-MAP.md` that apply to this task, written out, not linked: branch name, commit format and scope, the tests to run before committing, what must never be committed, and whether this worker opens a pull request (and to which branch) or leaves the commits for the sub. In blind mode, only what this worker may see: a code session never gets the commands to run the tests, even when the project asks for tests before every commit; that clash is a conflict with the cycle, settled with the user (`project-onboarding.md`, "Conflicts with the cycle").
+
 ### Ownership
 What the receiver may edit, and nothing else.
 

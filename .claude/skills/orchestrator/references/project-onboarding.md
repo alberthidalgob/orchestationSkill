@@ -43,6 +43,7 @@ A project rule can clash with the orchestrator's cycle. For example: the impleme
    - **Tests:** where they are and which framework they use; the groups, which part of the project each group covers and which document it relates to; how to run one group and how to run them all.
    - **Documentation:** which documents describe tests and, in mixed documents, which sections describe behavior and which describe tests. Links to the known issues for the documentation gaps found (see below).
    - **Promotion:** how the project accepts new documentation and tests, and what its harness is.
+   - **Contributing:** how a change enters the project, so every worker's branch, commit and pull request follows it (see "How the project takes contributions" below).
    - **Fingerprints:** the SHA-256 of each file the map was built from (`memory.md`).
 
    Each fact in the map carries a confidence tag: `EXTRACTED` (cite the file), `INFERRED` or `AMBIGUOUS` (`memory.md`). An `AMBIGUOUS` fact goes to the super as a question before the map is approved.
@@ -68,6 +69,27 @@ If a behavior appears only in a test document, that is a documentation gap. The 
 1. The sub lists the document's visible sections in `test_docs`. It is an allowlist: a section that is not on the list stays hidden.
 2. At the start of each change, the sub generates the view in `<sub folder>\views\<id>\`. It extracts the sections by their headings with a script, without rewriting them by hand, so the view stays faithful to the original.
 3. The code session reads the view instead of the document.
+
+## How the project takes contributions
+
+The **Contributing** section of `PROJECT-MAP.md` answers, for this project only:
+
+| Item | What to record | Example |
+|------|----------------|---------|
+| Prerequisites | Tools a worker needs to build and test | Supabase CLI, Docker running |
+| Local setup | Commands to get a working copy that builds | `supabase start`, `supabase db reset` |
+| Branches | Long-lived branches, the base for new work, the protected ones, naming | base `dev`; never commit to `main` or `dev`; `<type>/<slug>` |
+| Commits | Format, types, scopes, language, trailers | Conventional Commits, scopes `ios`, `db`...; keep `Co-Authored-By` |
+| Tests before a commit | Which suites, with which command, for which kind of change | `./test/run_tests.sh backend` for database changes |
+| Pull requests | Target branch, title, body, merge strategy, who reviews | target `dev`; squash and merge; delete the branch |
+| Checklist | The project's own checks before a pull request | RLS on new tables; no secrets; no personal data |
+| Never commit | Files and data that must stay out | `.env`, `dataset/`, receipt images |
+
+Where to find it, in this order: `CONTRIBUTING.md`; `AGENTS.md`, `CLAUDE.md`, README and docs; the pull request template and the CI configuration; then the git history (branch names, commit messages, merged pull requests). Each fact carries its confidence tag: from a document, `EXTRACTED` with the file; from the history only, `INFERRED`.
+
+**If the project has no written contribution rules,** record what the history shows as `INFERRED`, and propose to the user, through the super, a task to write the project's `CONTRIBUTING.md` from it. Writing it is the user's decision: the sub never adds it on its own.
+
+The base branch from this section is the `--base-branch` of every worktree the sub creates (`SKILL.md`, sub step 4), unless the user or autonomous mode says otherwise (`autonomous-mode.md`). The rest reaches the workers through their task specification (`task-spec.md`, "Contributing").
 
 ## Approval and upkeep
 
