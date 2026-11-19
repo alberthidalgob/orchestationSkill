@@ -2,7 +2,7 @@
 
 Claude Code skill for **hierarchical orchestration of AI coding sessions** in the **Orca** development environment. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...).
 
-> Status: **alpha** (v0.3.0-alpha.5). To test it, follow [docs/ALPHA.md](docs/ALPHA.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+> Status: **alpha** (v0.3.0-alpha.5). To test it, follow [docs/ALPHA.md](docs/ALPHA.md). Changes: [CHANGELOG.md](CHANGELOG.md). To change the skill: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it does
 
