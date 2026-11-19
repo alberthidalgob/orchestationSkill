@@ -133,7 +133,8 @@ if [ -f memory/signals.md ] && [ -f memory/lessons.md ] && [ memory/signals.md -
   echo "- memory/signals.md is newer than memory/lessons.md: rebuild the lessons."; warn=1
 fi
 if [ -d .git ]; then
-  dirty=$(git status --porcelain 2>/dev/null | grep -c '' || true)
+  # reports/debug.log alone is not a warning: whoever launched this session logs it right after.
+  dirty=$(git status --porcelain 2>/dev/null | grep -v ' reports/debug.log$' | grep -c '' || true)
   [ "$dirty" -gt 0 ] && { echo "- $dirty uncommitted change(s) in this folder: commit them."; warn=1; }
 fi
 [ "$warn" -eq 0 ] && echo "OK"
