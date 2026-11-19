@@ -107,7 +107,7 @@ At the start of each change, recompute them (`Get-FileHash -Algorithm SHA256 <fi
 It prints the content, not an instruction to read it: a model treats hook output as context, not as orders (verified, `agent-support.md`). Read the block before acting, as your memory. It is a copy; the files stay the source.
 
 **Health** warns about memory that is not being kept:
-- decisions by the user since the last signal (each one may be a correction to record),
+- decisions marked as corrections that no signal cites yet, and decisions with no `Correction` field (`reports.md`, "Corrections"),
 - `signals.md` newer than `lessons.md` (the lessons were not rebuilt),
 - uncommitted changes in the folder.
 

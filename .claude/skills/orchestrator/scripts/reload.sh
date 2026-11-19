@@ -105,7 +105,6 @@ fi
 # Health: what the files say is not being kept.
 section "Health"
 warn=0
-last_signal=$( [ -f memory/signals.md ] && tr -d '\r' < memory/signals.md | sed -n 's/^- S-[0-9]* · \([0-9-]* [0-9:]*\) · .*/\1/p' | tail -1 )
 if [ -f reports/decisions.md ]; then
   # Corrections (reports.md): each one must be cited by a signal.
   missing=""
@@ -116,14 +115,17 @@ if [ -f reports/decisions.md ]; then
     echo "- Corrections by the user with no signal yet:$missing. Write a \`corrected\` signal for each, citing it, and rebuild the lessons."
     warn=1
   fi
-  by_user=$(tr -d '\r' < reports/decisions.md | awk -F ' · ' -v since="${last_signal:-0}" '
-    /^- D-[0-9]+ · / && $2 > since { for (i = 5; i <= NF; i++) if (tolower($i) ~ /user/) { n++; break } } END { print n + 0 }')
-  if [ "$by_user" -gt 0 ]; then
-    if [ -z "$last_signal" ]; then
-      echo "- $by_user decision(s) by the user and no signal at all in memory/signals.md: check them for corrections and record the signals."
-    else
-      echo "- $by_user decision(s) by the user since the last signal ($last_signal): check them for corrections."
-    fi
+  # Every decision entry must say whether it was a correction (reports.md).
+  unmarked=""
+  for f in reports/tasks/*/decisions.md; do
+    [ -f "$f" ] || continue
+    unmarked="$unmarked$(tr -d '\r' < "$f" | awk '
+      /^### D-[0-9]+ · / { if (id != "" && !seen) printf " %s", id; split($0, p, " · "); id = substr(p[1], 5); seen = 0; next }
+      /^- Correction:/ { seen = 1 }
+      END { if (id != "" && !seen) printf " %s", id }')"
+  done
+  if [ -n "$unmarked" ]; then
+    echo "- Decisions with no \`Correction\` field:$unmarked. Add whether each one corrected you (reports.md), and record a signal for each correction."
     warn=1
   fi
 fi

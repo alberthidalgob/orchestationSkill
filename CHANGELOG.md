@@ -4,12 +4,14 @@
 
 ### Changed
 - Setup moves a project's worktrees out of the project folder from the CLI (`orca project setup-update --worktree-base-path`), instead of asking the user to change Orca's settings (verified 2026-11-19).
+- The reload's Health no longer counts every decision by the user since the last signal (a false warning on plain decisions): it lists corrections with no signal and decisions with no `Correction` field.
 
 ## 0.3.0-alpha.5 · 2026-11-19
 
 ### Added
 - **Memory reloaded by a hook.** Each orchestrator folder's `.claude/settings.json` runs `scripts/reload.sh` on Claude Code's `SessionStart` (startup, resume, clear, compact). It prints the orchestrator's memory into its context: identity, configuration, lock, focus, the pile's counts, open tasks and sessions, issue and note titles, lessons, contracts (super), prime branches, context and changed fingerprints (sub). It prints content, not instructions, because the model treats hook output as context.
 - A **Health** section in the reload: decisions by the user since the last signal, lessons not rebuilt, uncommitted changes. On the alpha's workspace it reports the 7 user decisions the super never turned into signals.
+- Health no longer counts every decision by the user since the last signal: it lists corrections with no signal and decisions with no `Correction` field, so a plain decision is not a false warning.
 - **Every decision says whether it corrected you:** new fields `Proposed`, `User chose` and `Correction: yes | no`; a correction ends its line in `decisions.md` with `· correction` and gets a `corrected` signal that cites it. The reload's Health lists every correction with no signal yet.
 
 ### Verified
