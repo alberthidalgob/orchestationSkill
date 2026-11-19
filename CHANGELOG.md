@@ -10,6 +10,9 @@
 - The workspace's `CLAUDE.md` is a full copy of the role rules, not an `@AGENTS.md` import. Every sub reads it as a parent, and Claude Code 2.1.328 stops a sub at start to ask about an import outside its repository ("Allow external CLAUDE.md file imports?").
 - Orca entries get role names: `super · orchestrator` for the workspace and `sub · <name>` for each sub, so a sub is not shown twice under its project's name.
 
+### Added
+- `CONTRIBUTING.md`: where changes to the skill come from (alpha feedback, alpha reports, decisions), how the skill and its scripts are written and tested, commits and releases.
+
 
 
 ## 0.3.0-alpha.5 · 2026-11-19
