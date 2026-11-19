@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Setup moves a project's worktrees out of the project folder from the CLI (`orca project setup-update --worktree-base-path`), instead of asking the user to change Orca's settings (verified 2026-11-19).
+
 ## 0.3.0-alpha.5 · 2026-11-19
 
 ### Added
@@ -40,7 +45,7 @@ Fixes from the first alpha runs (setup, adding projects, a first sub).
 
 ### Added
 - What to do when a start does not deliver the task (`turn_start_unobserved`), the exact retry command, and recovery after a session stops on an error.
-- Setup checks where Orca creates worktrees and asks to move them outside the projects.
+- Setup checks where Orca creates worktrees and moves them outside the projects.
 - JSON paths: forward slashes or doubled backslashes, and the file is parsed after writing.
 - `.gitattributes` in the workspace and in each sub.
 - Onboarding: an orchestration that already exists in the project; rules kept in non-standard files.

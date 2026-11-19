@@ -100,7 +100,11 @@ Done by the super, at setup or later, always with the user's OK (it gives read p
    orca worktree create --name location-check --repo path:<project> --setup skip --no-parent --json
    orca worktree rm --worktree path:<path from the answer> --force --delete-branch --json
    ```
-   If the path is inside the project, ask the user to choose: change the workspace directory in Orca's settings to a folder outside the projects (recommended), or keep it and let the sub add each worktree's folder name to the repository's local exclude file (`<git common dir>/info/exclude`, never the tracked `.gitignore`). Record the choice as a decision.
+   If the path is inside the project, move the project's worktrees out, with the user's OK. Orca's CLI sets it per project (verified 2026-11-19):
+   ```
+   orca project setup-update --setup <repo id> --worktree-base-path <folder outside the projects> --json
+   ```
+   The repo id is the `id` in `orca repo show --repo path:<project> --json` (`result.repo.id`). Use one shared folder for every project, for example `C:\Git\orca-worktrees`: Orca puts each worktree in `<folder>\<project>\<name>`. Create the throwaway worktree again to check it, then remove it. Record the change as a decision.
 4. **No setup script is needed for the orchestrator.** Worktrees of the same repository share Claude Code's automatic memory (verified), so a test session and a code session would share what they remember. The sub turns the memory off itself in every worktree, before starting the worker (`SKILL.md`, sub step 4). Earlier alphas used a setup script in Orca for this: it failed on Windows (Orca runs setup scripts with `cmd.exe /c`), and the CLI cannot set it. If a project still has that script from an earlier alpha, ask the user to remove it in the Orca app and set agent startup back to start immediately. A setup script of the project's own (installing dependencies, for example) stays.
 
 ## Later changes
