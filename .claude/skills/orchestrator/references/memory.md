@@ -100,8 +100,8 @@ At the start of each change, recompute them (`Get-FileHash -Algorithm SHA256 <fi
 
 At session start, and again whenever you notice you have lost context (after a compaction or a restart, or when you do not remember something these files should give you):
 
-- **Super:** `state/lock.md` (first: `SKILL.md`), `state/focus.md`, `state/queue.md`, `state/tasks.md`, `state/sessions.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`, `memory/contracts.md`.
-- **Sub:** `state/lock.md`, `CONTEXT.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
+- **Super:** `state/lock.md` (first: `SKILL.md`), `state/focus.md`, the pile's counts (`scripts/pile.sh count`), `state/tasks.md`, `state/sessions.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`, `memory/contracts.md`.
+- **Sub:** `state/lock.md`, `state/focus.md`, `CONTEXT.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
 
 Read only what you need: the open tasks, and then only the task in focus. Do not read every past task. Go to `reports/index.md` or a past task's folder only when a lesson or the user points to it.
 

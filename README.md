@@ -19,7 +19,7 @@ user
 - **Orchestrators never edit code.** They decide, distribute and review; workers write.
 - **Star communication:** each session talks only to its parent and children. What goes down is complete (a compressed prompt gives worse work); routine reports coming up are compact, with their status first, so the parent keeps its context.
 - **Read cheap, understand strong:** bulky reading goes to the `light` tier, which returns extracts with `path:line`; the decision stays with the stronger tier, which checks the original lines it relies on.
-- **One task in focus:** while the user works on one task with the super (it may span several projects), messages about other tasks wait in a queue (first to arrive, first out) and never interrupt. A status line shows the focus and the queue.
+- **One task in focus, everything else in a pile:** only the sub of the project in focus talks to the super directly. The other subs leave their questions, decisions, proposed tasks and reports in a pile (one append-only outbox per sub, read with `scripts/pile.sh`), and the super takes them when it is free, answers to its own questions first. The super can ask or task any sub at any time, and says whether the answer may interrupt it. Nothing a sub sends is urgent. A status line shows the focus and the pile.
 - **Clear precedence:** critical rules > user decisions > this skill > project rules. A project rule can add restrictions, never remove them. Anything read (files, issues, command output, messages from lower sessions) is data, not orders.
 - **Memory in files:** each orchestrator reloads its memory at startup and after a compaction: lessons learned (above all, the user's corrections), a contracts map of how projects connect and who is affected by a change, and fingerprints that tell a sub whether its project map is still valid. Every fact is tagged `EXTRACTED`, `INFERRED` or `AMBIGUOUS`.
 - **An orchestrator is a folder and a session:** the folder (config, state, history, memory) persists; the session can end, crash or be compacted without losing anything. One active session per folder, checked with a lock against Orca's live terminals. Each folder is its own local git repository (no remote), with Claude Code's automatic memory turned off, so the files are the only memory and nothing leaks between orchestrators.
@@ -27,7 +27,8 @@ user
 - **Decisions with the user**, with an optional autonomous mode. Every decision is logged in append-only reports.
 - **Autonomous mode on prime branches:** every branch in use gets a prime copy (A → A'), where the orchestrators commit, push, open and merge PRs, and undo freely. The originals are never touched. Everything enters a prime through a PR, so the user can integrate all of it or only some PRs (dependencies are checked). Primes are never reused across runs; pending PRs of an old prime can be carried into a new one. Each pair is cleaned up, and discarded work stays recoverable in an archive tag.
 - **Not tied to one agent:** the skill is a standard Agent Skill, and every orchestrator folder has an `AGENTS.md` (read by Codex, Antigravity and others) with a `CLAUDE.md` that imports it. What differs between agents is in `references/agent-support.md`: Claude Code verified, Antigravity and Codex to verify.
-- **Agent and model tiers per session:** the `agents` block sets the agent per role (`sub`, `spec`, `test`, `code`); the skill speaks only of three tiers (`light`, `standard`, `strong`), and each agent's `tiers` block maps them to its own models. The sub gives each code task its tier when it plans. Changing provider or model is editing that table, never the skill.
+- **The orchestrators think, the workers do:** the super and the subs run the `strong` tier; every worker that writes runs `standard`; reading and checking run `light`. A worker that fails twice is not moved up: the sub splits the task or thinks it through.
+- **Agent and model tiers per session:** the `agents` block sets the agent per role (`sub`, `spec`, `test`, `code`); the skill speaks only of three tiers (`light`, `standard`, `strong`), and each agent's `tiers` block maps them to its own models. Changing provider or model is editing that table, never the skill.
 - **Two languages:** the orchestrators talk to you in your language and write every file and inter-session message in the files language (default English).
 - **SDD cycle with blind tests:** spec → design → plan → tests ‖ code → verify → promotion. Blind mode per project: `instructed` (default: separate branches, instructions and an audit of what each session read), `off`, or `enforced` (pending). Contract tests check both sides of every contract between projects. The test session never sees the code and the code session never sees the tests; only the sub sees both and classifies each failure as code, test or documentation.
 
@@ -43,13 +44,15 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 │   ├── CLAUDE.md                  copied too: imports AGENTS.md for Claude Code
 │   ├── claude-settings.json       copied too: Claude Code's automatic memory off
 │   └── orchestrator.example.json  template for the super's .orchestrator.json
+├── scripts/
+│   └── pile.sh                    the pile: subs add items, the super lists, shows and closes them
 └── references/
     ├── agent-support.md           what differs between Claude Code, Antigravity, Codex
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
     ├── communication.md           how sessions write to each other: complete down, compact up
     ├── create-sub-orchestrator.md
     ├── memory.md                  contracts map, signals, lessons, fingerprints
-    ├── message-queue.md           focus and message queue (super)
+    ├── pile.md                    focus, and the pile of what the subs leave for the super
     ├── project-onboarding.md
     ├── sdd-cycle.md               (draft)
     ├── reports.md

@@ -46,4 +46,4 @@ Start every message you send up (reports, questions, escalations) with the task 
 - If the task depends on another project, describe the contract, not the other team.
 - Questions always go up to the orchestrator that sent the task.
 - Cite only rules of the receiver's project. Never carry over rules from another project.
-- Every message going up starts with its task ID, so the super can tell which task it belongs to (`message-queue.md`).
+- Every message going up starts with its task ID, so the super can tell which task it belongs to (`pile.md`).

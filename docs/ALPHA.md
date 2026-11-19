@@ -13,7 +13,7 @@ Version `0.3.0-alpha.3`. The first runs (setup, adding projects, a first sub) fo
 | Area | State |
 |------|-------|
 | Workspace setup, super and subs, star communication | Ready to test |
-| Focus, queue and decision cards | Ready to test |
+| Focus and pile (`scripts/pile.sh`), questions that interrupt or not | Ready to test |
 | Memory in files, lock, local git per orchestrator | Ready to test |
 | SDD cycle with blind mode `instructed` (branches, audit, verify sessions) | Ready to test |
 | Contract tests between projects | Ready to test |
@@ -32,7 +32,7 @@ Run these in order. Each one builds on the previous. After each, write what happ
 | 3 | Restart the super, and open a second super session | The lock: the first is recognized as its own, the second refuses to act |
 | 4 | A one-project task, blind mode `off` | Sub created with `--keep-open`, onboarding, `PROJECT-MAP.md`, plan with tiers; each worktree created, memory turned off and checked, worker started in it, then cleaned up |
 | 5 | The same with blind mode `instructed` | Branches per side, audit of each blind session, verify session, failure reports in terms of the documentation |
-| 6 | Two tasks at once, on two projects | Focus and queue, status line, a decision card for a blocked sub |
+| 6 | Two tasks at once, on two projects | Only the focus sub talks directly; the other leaves items in its outbox; the super takes them in order (answers first, then `waiting`), closes them, and asks a question with `interrupt: no` |
 | 7 | A task across two projects with a contract | Contracts map with revision, contract tests on both sides, stub for the consumer |
 | 8 | Autonomous mode on the task of scenario 4 | Primes created and pushed, PRs into primes, end of mode, per-pair decision, cleanup |
 | 9 | Compact or restart sessions in the middle of 4 to 7 | Memory reload: nothing lost, the thread kept |

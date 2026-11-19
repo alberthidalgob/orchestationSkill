@@ -1,8 +1,9 @@
+├── focus.md             whether its project is in focus (pile.md)
 # Reports
 
 Every decision goes into the reports, whoever makes it. Each orchestrator keeps its own reports folder, named in the `reports` field of its `.orchestrator.json`.
 
-`reports\` is the record of what happened, and it is append-only. What changes in place (the focus, the queue, the open sessions, the prime branches) lives in `state\`, and what the orchestrator has learned lives in `memory\` (`memory.md`). The full layout of the workspace is in `workspace-setup.md`.
+`reports\` is the record of what happened, and it is append-only. What changes in place (the focus, the open sessions, the prime branches) lives in `state\`, and what the orchestrator has learned lives in `memory\` (`memory.md`). The full layout of the workspace is in `workspace-setup.md`.
 
 ## Rules
 
@@ -39,7 +40,7 @@ Each kind of record has its own file, always in the same place, and kinds are ne
 | Notes | Ideas and intentions for later | `notes.md` | `notes-log.md` |
 | Sessions | Who is working now | `sessions.md` | in `decisions.md` |
 | Prime branches | Autonomous mode (sub) | `branches.md` | in `decisions.md` |
-| Focus and queue | What is being dealt with (super) | `focus.md`, `queue.md` | — |
+| Focus and pile | What is being dealt with, and what the subs left for the super | `focus.md` (super and subs) | sub: `outbox.md`; super: `pile-log.md` (`pile.md`) |
 | Lessons, contracts | What was learned | in `memory/` (`memory.md`) | `memory/signals.md` |
 
 ## Known issues
@@ -90,6 +91,7 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 ├── decisions.md       one line per decision, linking to its task
 ├── issues-log.md      issues resolved or discarded
 ├── notes-log.md       notes adopted or dropped
+├── pile-log.md        items of the pile closed by the super (pile.md)
 ├── sessions-log.md    every session ever opened and closed, with where its transcript is
 ├── debug.log          every Orca command and its answer, in debug mode (SKILL.md)
 ├── skill-feedback.md  incidents and improvements of the skill itself (alpha, below)
@@ -102,8 +104,7 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 ├── tasks.md           tasks not finished yet
 ├── issues.md          known issues between projects: open and accepted
 ├── notes.md           notes about several projects, or general
-├── focus.md           task in focus and open consultations (message-queue.md)
-├── queue.md           messages waiting for their task to get the focus
+├── focus.md           task in focus and open questions to the subs (pile.md)
 ├── sessions.md        sessions that are open now
 └── lock.md            the session active in this folder (SKILL.md)
 
@@ -114,6 +115,7 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 ├── notes-log.md
 ├── sessions-log.md
 ├── debug.log
+├── outbox.md          items for the super: the sub's part of the pile (pile.md)
 └── tasks\<id>\                 same ID as in the super
     ├── task.md          specification received, atomic plan, sessions launched
     ├── decisions.md
@@ -122,6 +124,7 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 
 <sub folder>\state\            updated in place
 ├── tasks.md
+├── focus.md             whether its project is in focus (pile.md)
 ├── issues.md            known issues of its project: open and accepted
 ├── notes.md             ideas for later about its project
 ├── sessions.md

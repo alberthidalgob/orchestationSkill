@@ -12,7 +12,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 ├── AGENTS.md · CLAUDE.md         the role rules; CLAUDE.md only imports AGENTS.md (agent-support.md)
 ├── .orchestrator.json            level: super, projects, agents
 ├── .claude\settings.json         Claude Code's automatic memory off (memory.md)
-├── state\                        open now: lock, tasks, issues, notes, focus, queue, sessions
+├── state\                        open now: lock, tasks, issues, notes, focus, sessions
 ├── reports\                      history, append-only: index, decisions, issues, notes, tasks
 ├── memory\                       what was learned: contracts, signals, lessons
 └── subs\

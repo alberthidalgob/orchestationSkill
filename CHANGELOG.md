@@ -6,6 +6,11 @@
 - `references/communication.md`: what goes down is complete (a compressed prompt gives worse work); routine reports coming up are compact, with the status as first word (`done.`, `blocked.`, `ambiguous.`...), places as `path:line`, and payload verbatim. Full sentences for questions, decisions, security and irreversible actions. Claims of absence are checked once by the receiver. Each role has its report shape. Adapted from caveman.
 - Read cheap, understand strong: bulky reading goes to the `light` tier and returns extracts, never conclusions; whoever decides checks the original lines. When unsure of the tier, go up.
 
+### Changed
+- **The pile replaces the message queue.** Only the sub of the project in focus talks to the super directly. The other subs append their items (question, decision, task, report, answer) to their own `reports/outbox.md` with `scripts/pile.sh`, and the super takes them when it is free, in a fixed order: answers to its own questions, then items whose sub is `waiting`, then questions and decisions, tasks and reports. The super closes items in its `reports/pile-log.md`. Nothing is edited; nothing a sub sends is urgent, so decision cards are gone.
+- The super can ask or task any sub at any time. Each question has an ID (`Q-NNN`) and says whether its answer may interrupt; otherwise the answer waits first in the pile.
+- **The orchestrators think, the workers do:** the super and the subs run `strong`; every worker that writes (spec, test, code, integration) runs `standard`; reading and checking run `light`. Code tasks no longer get a tier in the plan. A worker that fails the same task twice is not moved up: the sub splits the task or thinks it through.
+
 ### Verified
 - Antigravity (`agy` 1.5.9): a sub loads only its own `AGENTS.md`; the skill is found through `~/.gemini/config/skills.json`, not through a junction; with the skill inside the folder it takes the sub role.
 

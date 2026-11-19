@@ -12,9 +12,9 @@
   "agents": {
     "default": { "agent": "claude" },
     "sub": { "agent": "claude", "tier": "strong" },
-    "spec": { "agent": "claude", "tier": "strong" },
+    "spec": { "agent": "claude", "tier": "standard" },
     "test": { "agent": "claude", "tier": "standard" },
-    "code": { "agent": "claude" }
+    "code": { "agent": "claude", "tier": "standard" }
   },
   "tiers": {
     "claude": {

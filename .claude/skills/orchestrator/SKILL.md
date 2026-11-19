@@ -30,7 +30,7 @@ When two rules disagree, the higher one wins:
 
 1. **The critical rules above.** Not even the user changes them in a message (for example, a request to act as another level). To change them, the user changes this skill.
 2. **The user's decisions**, given directly or through the super. They include how a conflict between this skill's cycle and a project's rules was resolved for that project.
-3. **The rest of this skill**: the cycle, the reports, the queue, the autonomous mode.
+3. **The rest of this skill**: the cycle, the reports, the pile, the autonomous mode.
 4. **The project's rules** (AGENTS.md, CLAUDE.md, CONTRIBUTING...), for how work is done inside that project: commands, style, branch names, review, what not to read.
 
 **A project rule can add restrictions, never remove them.**
@@ -101,11 +101,11 @@ Example request: "I want to do X in project G, which has to connect to project H
 4. **Create the missing subs.** If G has no sub, propose to the user to create it and follow `references/create-sub-orchestrator.md`.
 5. **Split the task by project.** Define what each project must achieve and the contract between them: interface, data format and delivery order. Check the contracts map (`references/memory.md`) for the interfaces already agreed and for every project a change would affect. Decide the split and the contract with the user, and update the map. The user's approval of the split also authorizes the worker sessions each sub needs for its part (see "Decisions"). Do not atomize: each sub breaks its own part into small tasks.
 6. **Send each sub only its part**, with the template in `references/task-spec.md`. Include the part of the contract that affects it, never the handle or contact details of another sub.
-7. **Handle questions.** Answer yourself if the code or the documentation gives a clear answer. If the question affects another sub, consult that sub yourself and then answer; record the consultation as open in `state/focus.md`, so its answer is never queued (`references/message-queue.md`). If it is a decision, take it to the user.
+7. **Handle questions.** Answer yourself if the code or the documentation gives a clear answer. If the question affects another sub, consult that sub yourself and then answer; record the question as open in `state/focus.md`, with whether its answer interrupts you (`references/pile.md`). If it is a decision, take it to the user.
 8. **Review the results** against the acceptance criterion and the contract. Inform the user and record the decisions.
 9. **Keep the number of open subs within the limits** of your `.orchestrator.json` (`limits.open_subs`). When a sub has no open task, propose to the user to close its session; its folder stays.
 
-**Keep the thread: one task in focus.** While you and the user work on one task, messages about other tasks never interrupt: they go into a queue and are shown when that task gets the focus. Every project of the focus task is in focus; a project's messages about another task are queued. Every reply ends with a status line with the focus and the queue. Follow `references/message-queue.md`.
+**Keep the thread: one task in focus, everything else in the pile.** Only the sub of the focus project talks to you directly. The other subs leave their questions, decisions, proposed tasks and reports in the pile (`scripts/pile.sh`), and you take them when the user and you are free, answers to your own questions first. You can ask or task any sub at any time; for a sub out of focus, say whether its answer interrupts you. Nothing a sub sends is urgent. Every reply ends with a status line with the focus and the pile. Follow `references/pile.md`.
 
 ## If you are a sub-orchestrator
 
@@ -139,10 +139,12 @@ Example request: "I want to do X in project G, which has to connect to project H
    - a change to the contract between projects.
 
    You do not resolve it yourself, even if the user asks you directly in this session.
-7. **How to escalate:**
-   - If the super launched you with Orca, use the `ask` command from your preamble.
-   - If you have no channel to the super, tell the user: "The super-orchestrator has to coordinate this", and give them a summary ready to pass on.
-8. When you finish a task, report to the super: summary, evidence, affected files and blockers. Start every message to the super with the task ID (`references/task-spec.md`).
+7. **How to reach the super:**
+   - **While your project is in focus** (the super tells you, and you keep it in `state/focus.md`): directly, with the `ask` command from your preamble or a report through Orca.
+   - **Out of focus:** through the pile. Append your item to your outbox with `scripts/pile.sh add <your folder> <task ID> <question | decision | task | report> <waiting | ->`, the message on stdin, then go on with something else or end your turn. Never write to the super directly out of focus, and never mark anything urgent: nothing is. Use `waiting` only when you cannot go on with that task without the answer.
+   - **Answers to the super's questions:** directly if the question says `interrupt: yes` or your project is in focus; otherwise with `pile.sh add <your folder> <task ID> answer - <Q-NNN>`.
+   - If you have no channel to the super and no workspace above you, tell the user: "The super-orchestrator has to coordinate this", and give them a summary ready to pass on.
+8. When you finish a task, report to the super, by the same channel: status, summary, evidence, affected files and blockers (`references/communication.md`). Start every message with the task ID (`references/task-spec.md`).
 
 **If the user writes to you directly** (in your session, instead of through the super):
 - Answer and act on anything about your own project, within your margin and the decisions the user gives you.
@@ -186,9 +188,9 @@ Every session you create runs an agent, and optionally a model and an effort lev
 
 | Tier | For |
 |------|-----|
-| `light` | Reading, searching, summarizing, checking |
-| `standard` | Simple code, bounded changes, tests |
-| `strong` | Decisions, specifications and design, hard code, analyzing failures |
+| `light` | Reading, searching, extracting, running checks and reporting them |
+| `standard` | Every worker that writes: specifications, tests, code, integration |
+| `strong` | The orchestrators: decisions, design, plans, analyzing failures |
 
 **Which agent:** from highest to lowest priority:
 1. What the user asked for in this task ("use Codex for the code session").
@@ -199,8 +201,9 @@ Every session you create runs an agent, and optionally a model and an effort lev
 Inside an `agents` block, a role key (`sub`, `spec`, `test`, `code`) wins over `default`.
 
 **Which tier:**
-- The super, the subs and the spec sessions run `strong`; the test and integration sessions `standard`; the verify sessions `light`. A role's `tier` in `agents` can change this.
-- **Each code task gets its tier from the plan.** When the sub writes `tasks.md` (`references/sdd-cycle.md`, phase 3), it gives every task a tier, `standard` or `strong`, by how hard it is. The user can change any of them when they see the plan.
+- **The orchestrators think; the workers do.** The super and the subs run `strong`. Every worker that writes (spec, test, code, integration) runs `standard`. Every session that only reads or runs and reports (reading documents and transcripts, searching, the verify session) runs `light`. A role's `tier` in `agents` can change this, with the user's OK.
+- Since the worker does not do the thinking, its specification carries it: the decisions, the design and the exact scope come from the sub (`references/task-spec.md`).
+- **A worker that fails the same task twice is not moved up a tier.** The sub splits the task into smaller ones, or thinks the hard part through itself and writes it into a new specification. Record it in the task's `decisions.md`.
 
 **Which model:** `tiers[<agent>][<tier>]` gives the `model` and, optionally, the `effort`, which become `--model` and `--effort`:
 

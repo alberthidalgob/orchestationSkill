@@ -1,0 +1,131 @@
+# Focus and pile
+
+How the super keeps the thread with the user while several subs work at once. Two channels:
+
+- **The focus project talks directly.** The sub of the project in focus and the super talk through Orca, as usual.
+- **Everything else goes to the pile.** The other subs never write to the super: they leave their items in the pile, and the super takes them when it is free. Nothing a sub has to say interrupts the super.
+
+Nothing a sub sends is urgent. A sub that cannot go on marks its item `waiting` and works on something else of its task meanwhile, or stays idle.
+
+```
+user ⇄ super ──── takes the next item ────► pile (pile.sh list)
+          │  ▲                                ▲
+  asks,   │  │ direct, only the focus         │ appends (pile.sh add)
+  sends   ▼  │ project, or "interrupt me"     │
+         sub ─────────────────────────────────┘
+          ⇅  the sub and its workers talk to each other without the super
+       workers
+```
+
+## Focus
+
+- The **focus** is the task the user and the super are working on now, identified by its task ID. There is at most one. A task can involve several projects: each of them is in focus for that task.
+- If the user is talking about a project before any task exists for it, the focus is that project, with no task.
+- The focus is set when the user starts talking about a task or a project, or picks an item of the pile.
+- It is stored in `state/focus.md`, so it survives a restart or a compaction: the task ID and its projects (or the project), and since when. Read it at session start.
+- **Tell the subs.** When the focus changes, send each sub that enters it `[<task ID>] in focus: report directly`, and each sub that leaves it `[<task ID>] out of focus: use the pile`. The sub records it in its `state/focus.md`.
+
+## The pile
+
+The pile is the open items of every sub, kept in files. Each sub appends to its own **outbox**, `<sub folder>/reports/outbox.md`, so each orchestrator keeps writing only in its own folder. The super closes an item by writing it in its own `reports/pile-log.md`. Both files are append-only; nothing is edited or deleted.
+
+`scripts/pile.sh` (in this skill's folder) does all of it, with only bash, grep, sed and awk:
+
+| Who | Command | What it does |
+|-----|---------|--------------|
+| sub | `pile.sh add <sub folder> <task ID> <type> <flag> [Q-NNN]`, with the message on stdin | Appends an item to its outbox and prints its ID (`P-<sub>-NNN`) |
+| super | `pile.sh list <workspace>` | Open items of every sub, in the order to take them |
+| super | `pile.sh show <workspace> <item ID>` | One item with its whole message |
+| super | `pile.sh count <workspace>` | Open items per type, for the status line |
+| super | `pile.sh close <workspace> "<outcome>" <item ID>...` | Closes items: one line each in `reports/pile-log.md` |
+
+An item in the outbox:
+
+```markdown
+### P-deims4r-014 · 2026-11-20 10:32 · 2026-11-20-rate-cache · question · waiting
+<the sub's message, as it wrote it>
+```
+
+**Types:**
+
+| Type | What | Asks the super for |
+|------|------|--------------------|
+| `answer` | The answer to a question of the super that did not ask to interrupt (below). Carries the question's ID: `· Q-007` | Nothing: it is what the super asked for |
+| `question` | Something the sub cannot settle itself (`SKILL.md`, sub step 6) | An answer |
+| `decision` | A choice for the user | A decision |
+| `task` | Work the sub proposes: a new task, a split, a follow-up | A yes or no |
+| `report` | A task done, progress, a result | Nothing: read and close |
+
+**Flag:** `waiting` when the sub cannot go on with that task until it has the answer; `-` otherwise.
+
+The message follows `communication.md`: reports compact with the status first; questions and decisions in full sentences, with the options and a recommendation. Every item names its task ID; a message about two tasks is two items.
+
+## The order to take items
+
+`pile.sh list` gives it:
+
+1. `answer`: the super asked for them.
+2. `question` and `decision` marked `waiting`: a sub is stopped.
+3. The other `question` and `decision`.
+4. `task`.
+5. `report`.
+
+Within each group, the oldest first. The super can take any item out of order when the user asks for it.
+
+## When the super takes items
+
+- When there is no focus, when the focus ends, or when the user says "next" or asks for the pile.
+- **Never in the middle of the focus:** while the user and the super work on the focus, the pile only shows its counts in the status line.
+- To handle an item: `pile.sh show`, then act. Answer the sub through Orca (`orca orchestration send --to dispatch:<sub>`, starting with the task ID and the item ID); a decision goes to the user first. Then `pile.sh close` with the outcome in a few words, and record any decision in `decisions.md` as usual. Reports can be closed several at once.
+
+## The super asks the subs at any time
+
+The super can send any sub a task or a question whenever it wants, in or out of focus (`task-spec.md`).
+
+Each question gets an ID, `Q-NNN`, and is listed as open in `state/focus.md` (who, what, when, for which task, and whether it interrupts). The super decides, for each question to a sub out of focus, whether its answer **interrupts**:
+
+- `interrupt: yes`: the sub answers directly through Orca, and the super handles the answer when it arrives. For something the super needs now.
+- `interrupt: no` (the default out of focus): the sub answers with `pile.sh add <its folder> <task ID> answer - Q-NNN`, and the answer waits first in the pile.
+
+A question to the focus project always gets its answer directly. Remove the question from `focus.md` when its answer is handled.
+
+The question message says it explicitly: `[<task ID>] Q-007 · interrupt: no · <question>`.
+
+## What reaches the super directly
+
+Only these wake the super with content:
+- messages from a sub about the focus task (or the focus project, when the focus has no task),
+- answers to questions marked `interrupt: yes`.
+
+**Orca still wakes the super** when any sub ends a turn: that is how Orca works, and it cannot be turned off from the skill. When the notice comes from a sub out of focus, the super does not show it, does not act on it and does not read the sub's output: its content is in the pile. It only refreshes the status line with `pile.sh count` and ends its turn. A sub that reported directly while out of focus is reminded once to use the pile.
+
+## Status line
+
+At the end of every reply, one line in the user's language. Tasks by the short name of their ID (without the date), with their projects in brackets:
+
+```
+── focus: login-sso (A, B) · pile: 1 answer · 2 questions · 1 report (1 waiting) ──
+```
+
+Empty pile: `── focus: login-sso (A, B) · pile empty ──`. No focus: `── no focus · pile: ... ──`. Focus on a project with no task: `── focus: A (no task) · ... ──`.
+
+## When the focus ends
+
+1. **The user says so** ("next", "we're done with this", "let's go to C").
+2. **Nothing is left pending in the focus:** no message about it waiting, from any of its projects, and no question from the super to the user about it. Then do not switch on your own. Ask, in the user's language:
+
+   ```
+   Nothing is left pending in login-sso. What do you want to do?
+     1. Next item in the pile
+     2. Something else (tell me)
+   ── focus: login-sso (A, B) · pile: 1 answer · 2 questions ──
+   ```
+
+   - **Next item** takes the first item of `pile.sh list`, and its task gets the focus.
+   - **Something else** is anything the user wants: another task or project, keep discussing this one, a new request...
+
+The user can change the focus to any task or project at any time. If they name a project with several open tasks, ask which one. If they ask about another task in passing, ask: "Do we change the focus to cache-fix?"
+
+## Autonomous mode
+
+The super takes the pile's items itself, in the same order, decides within autonomous mode and records every decision. The user reviews them in the list given when autonomous mode ends (`autonomous-mode.md`).

@@ -63,7 +63,7 @@ Each session runs the agent of its role (`spec`, `test`, `code`), chosen with th
 |-------|----------|---------|-------------|
 | 1. Spec | `proposal.md`, `specs/` and `contracts/` | Why and what. Requirements with SHALL/MUST and scenarios. The public interface goes in `contracts/`, precise enough to write tests without seeing the code. Run `clarify` before asking for approval. | The user, after the super checks the contract between projects |
 | 2. Design | `design.md` | How. Technical decisions and alternatives. | Sub. If it touches the contract, it goes up to the super and the user. |
-| 3. Plan | `tasks.md` | Atomization into very small tasks, so each verification is short. Order, dependencies, the test groups each task affects, and the tier of each code task (`standard` or `strong`, `SKILL.md`). Run `analyze` at the end. | Sub |
+| 3. Plan | `tasks.md` | Atomization into very small tasks, so each verification is short. Order, dependencies, the test groups each task affects. Each task is small and precise enough for a `standard` worker: the decisions and the design are in the plan, not left to the worker (`SKILL.md`). Run `analyze` at the end. | Sub |
 | 4a. Tests | `tests/` in the change folder | One or more tests per scenario. Each test names the requirement and the scenario it checks. It tests only the public interface. | Sub |
 | 4b. Code | The project's code | Implements the tasks. No tests. | Sub |
 | 5. Verify | Verification report | Our harness: the sub runs the task's test groups against the code, classifies each failure and reviews the result. At the end of the change, one full run. | Sub |
