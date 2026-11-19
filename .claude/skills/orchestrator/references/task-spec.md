@@ -32,7 +32,7 @@ What the receiver may edit, and nothing else.
 The test, output or evidence that proves the task is done.
 
 ### How to report
-Start every message you send up (reports, questions, escalations) with the task ID: `[<task ID>]`. One message per task.
+Start every message you send up (reports, questions, escalations) with the task ID: `[<task ID>]`. One message per task. Routine reports are compact and start with their status (`done.`, `blocked.`, `ambiguous.`...); questions and anything to decide go in full sentences (`communication.md`).
 - Three-sentence summary.
 - Evidence (tests, outputs, paths).
 - Modified files.
@@ -41,6 +41,7 @@ Start every message you send up (reports, questions, escalations) with the task 
 
 ## Rules
 
+- Write the specification in complete sentences: it is the receiver's prompt, and a compressed prompt gives a worse result (`communication.md`).
 - Do not include handles or contact details of other sessions on the same level.
 - If the task depends on another project, describe the contract, not the other team.
 - Questions always go up to the orchestrator that sent the task.
