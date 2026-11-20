@@ -195,7 +195,7 @@ Every session you create runs an agent, and optionally a model and an effort lev
 | Tier | For |
 |------|-----|
 | `light` | Reading, searching, extracting, running checks and reporting them |
-| `standard` | Every worker that writes: specifications, tests, code, integration |
+| `standard` | Every worker that writes: specifications, tests, code, integration; and the review sessions (`strong` for a spec or a design) |
 | `strong` | The orchestrators: decisions, design, plans, analyzing failures |
 
 **Which agent:** from highest to lowest priority:
@@ -204,7 +204,7 @@ Every session you create runs an agent, and optionally a model and an effort lev
 3. The `agents` block of the super's `.orchestrator.json`.
 4. If nothing is set: `claude`.
 
-Inside an `agents` block, a role key (`sub`, `spec`, `test`, `code`) wins over `default`.
+Inside an `agents` block, a role key (`sub`, `spec`, `test`, `code`, `review`) wins over `default`. The `review` role should be another provider than the writers' (`references/sdd-cycle.md`, "Review").
 
 **Which tier:**
 - **The orchestrators think; the workers do.** The super and the subs run `strong`. Every worker that writes (spec, test, code, integration) runs `standard`. Every session that only reads or runs and reports (reading documents and transcripts, searching, the verify session) runs `light`. A role's `tier` in `agents` can change this, with the user's OK.

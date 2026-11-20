@@ -74,3 +74,4 @@ After that, the next routine report goes back to compact.
 | code | status; changes as `path:line-range — what`; `verified:`; never anything about tests |
 | verify | status; `totals: N pass, N fail`; each failure as `requirement · scenario · test path:line · error line` |
 | integration | status; branch and commit; conflicts as `path`; `totals` of the test run |
+| review | status; `totals: N blocker, N major, N minor`; the path of its review file; never a fix applied |

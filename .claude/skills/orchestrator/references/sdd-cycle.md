@@ -55,7 +55,9 @@ The sub-orchestrator does not edit the project. Worker sessions write, each one 
 - **Test session:** phase 4a. In phase 6 it promotes the tests. It can be reused for all the tasks of the change: the sub starts it with `--keep-open` and closes it when the change is done.
 - **Code session:** phase 4b. There can be several if there are independent tasks.
 
-Each session runs the agent of its role (`spec`, `test`, `code`), chosen with the rules in "Choosing the agent and the model" (`SKILL.md`). Different agents for the test and code sessions make the blind tests more independent.
+- **Review session:** reads what another session wrote and reports findings; it never edits (below, "Review").
+
+Each session runs the agent of its role (`spec`, `test`, `code`, `review`), chosen with the rules in "Choosing the agent and the model" (`SKILL.md`). Different agents for the test and code sessions make the blind tests more independent.
 
 ## Phases
 
@@ -107,6 +109,18 @@ Sessions share the change through branches of the project, never through the sub
 - **Code branches** (`<id>-code-<task>`): created from the change branch by each code session. They never receive the tests branch.
 
 `.orchestrator/<id>/` is committed on these branches, because that is how the sessions share it, and it is deleted in promotion. Before any PR into an original branch, the sub checks that `.orchestrator/` is not in it.
+
+## Review
+
+A review session reads the output of a phase and reports what is wrong or missing, against the phase's own rules and its acceptance criterion. It is a second opinion from another model, not a second author (SM-010; the user asked in the alpha for a Gemini review of what Claude workers write).
+
+- **When:** after the phases the project's `review` setting lists (`.orchestrator.json`, `"review": { "phases": ["spec", "design", "plan", "tests", "code"] }`; default: `spec` and `code`). The sub reviews the result itself before it asks for a review; the review comes before the phase's approval.
+- **Who:** the `review` role of the `agents` block. By default **a provider other than the writer's** (Claude writes, Gemini or Codex reviews): the same model tends to miss the same things. Tier `standard`; `strong` for the spec and the design, where a mistake costs the most.
+- **Read-only:** a worktree from the branch it reviews. Its specification forbids editing, committing and pushing; the sub checks with `git -C <worktree> status` that it left nothing.
+- **Blind limits:** a reviewer takes the side of what it reviews. Reviewing tests, it gets what the test session got and never the code; reviewing code, what the code session got and never the tests or the test documents. The audit of blind sessions applies to it too.
+- **Its report:** `reports/tasks/<id>/review-<phase>-<round>.md` in the sub's folder (`-1`, `-2`...). Each finding: severity (`blocker`, `major`, `minor`), `path:line` or the requirement, what is wrong, why (the rule or the scenario it breaks), and a proposed fix. No finding without evidence; a claim of absence is checked once by the sub (`communication.md`).
+- **What the sub does with it:** it decides on every finding (accept, reject with its reason) and writes the decisions under the findings. Accepted findings go to **a new writing worker** with the review file in its specification, never as a follow-up to the writer (`context.md`: a spec worker that got every round as a follow-up reached 527k of context).
+- **Rounds:** at most two review rounds per phase. If blockers are left after the second, the sub stops, thinks the phase through itself or splits it, and asks the super; it does not start a third round.
 
 ## What each blind session gets (`instructed` mode)
 

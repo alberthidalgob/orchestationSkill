@@ -14,7 +14,8 @@
     "sub": { "agent": "claude", "tier": "strong" },
     "spec": { "agent": "claude", "tier": "standard" },
     "test": { "agent": "claude", "tier": "standard" },
-    "code": { "agent": "claude", "tier": "standard" }
+    "code": { "agent": "claude", "tier": "standard" },
+    "review": { "agent": "<another provider than the writers', for example antigravity or codex>", "tier": "standard" }
   },
   "tiers": {
     "claude": {

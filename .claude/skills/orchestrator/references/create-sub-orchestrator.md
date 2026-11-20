@@ -73,6 +73,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
     "code": { "agent": "<agent id>" }
   },
   "blind": "instructed",
+  "review": { "phases": ["spec", "code"] },
   "tests": {
     "status": "<pending | onboarded | none: checked, the project has no tests yet>",
     "group_command": "<command that runs one group; {group} is replaced by the group's name>",
