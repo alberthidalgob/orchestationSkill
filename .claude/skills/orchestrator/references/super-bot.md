@@ -34,4 +34,6 @@ The user creates the bot in Orca (it cannot be created from a terminal: `orca bo
 4. The user tells it, in its chat, to take the super role. It checks the lock, takes it if it is free or gone, and records the decision.
 5. It turns every question to the user that `state/focus.md` lists as open into a `needs-you` item, and writes the item number next to it: a question asked in a terminal super's conversation does not reach the bot's chat (SB-002).
 
+**Its avatar.** The skill ships one: `templates/avatar-euler.svg` and `avatar-euler.png` (512×512), Euler's identity over the half turn of the unit circle it describes. The user may use a photo of their own instead. Orca keeps the avatar in `bot.json` (`"avatar": "mascot:…"`), which it rewrites, and no `orca bot` command sets it: the user sets it in the bot's settings in the Orca app, if the app takes an image (to verify; SB-004).
+
 Moving an existing terminal super to a bot is the same, after the terminal super has committed and removed its lock (or is gone).

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Euler's identity: e to the i pi, plus one, equals zero">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="70%">
+      <stop offset="0%" stop-color="#2a2f45"/>
+      <stop offset="100%" stop-color="#11131c"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f6d37a"/>
+      <stop offset="100%" stop-color="#e0a43c"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- the unit circle and the half turn e^(i·pi) makes, from 1 to -1 -->
+  <circle cx="256" cy="256" r="178" fill="none" stroke="#8b93b8" stroke-opacity="0.28" stroke-width="3"/>
+  <path d="M 434 256 A 178 178 0 0 0 78 256" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="434" cy="256" r="11" fill="#f6d37a"/>
+  <circle cx="78" cy="256" r="11" fill="#e0a43c"/>
+  <!-- e^(i pi) + 1 = 0 -->
+  <g font-family="'Cambria Math', 'STIX Two Math', 'Latin Modern Math', Georgia, 'Times New Roman', serif" fill="#f4f1ea" text-anchor="middle">
+    <text x="256" y="338" font-size="80" font-style="italic">
+      <tspan>e</tspan><tspan dy="-36" font-size="46">iπ</tspan><tspan dy="36" font-style="normal"> + 1 = 0</tspan>
+    </text>
+  </g>
+</svg>
