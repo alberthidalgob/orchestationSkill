@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Changed
+- **A sub gets its next task in its same terminal** (`worker-start --terminal`), and keeps its conversation; a `send` to a finished sub reopened it with no context (SI-007, SI-010). Never a `send` for new work or information to a finished sub (SM-015), nor a task to a busy one (SM-008). A sub's lock identity is its terminal, plus the dispatch of its current task. Verified with a probe worker on Orca 1.4.266.
+- **A session that waits for an answer asks with `orca orchestration ask`**: verified to raise no "Worker stopped without reporting" escalation. A sub that waits for its own workers still raises it; the super ignores it when the sub said so, and does not write to it (SM-013).
+- Chat workers have no terminal for the reuse or the self-reset: setup asks the user to keep new agent tabs as terminals.
 - `reload.sh` never reads stdin when given a folder, and reads a hook's stdin with a time limit: run by hand from Antigravity it waited forever (SI-017). It sets its own `PATH`, which bash started by `cmd /c` lacks.
 - The project map's fingerprints are read only from the `| File | SHA-256 |` table: another table under the heading (repository state) was taken as missing files (SI-016).
 - A sub checks Orca for another live dispatch in its folder before working, and the super puts everything a sub needs in its specification instead of a message right after starting it: a second session had opened in the same folder (SI-019).

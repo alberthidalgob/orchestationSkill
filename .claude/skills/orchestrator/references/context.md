@@ -17,7 +17,7 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
 
 1. **One session, one piece of work.** A session's context only grows. Start a fresh session for each new piece of work instead of sending it to a session that has done another: the files, the branch and the reports carry everything a new session needs.
    - **Workers:** each round of fixes after a review is a **new worker** in the same worktree, with the findings in its specification (a path to the review report), never a follow-up to the worker that wrote the first version. The follow-up is only for a short answer to that worker's own question.
-   - **Subs:** at the end of each task, the sub resets itself (below) before its next task arrives.
+   - **Subs:** each new task goes to the sub's same terminal ("Giving a sub its next task"), and the sub resets itself at the end of a task once its context is past `reset`.
    - **The super:** it resets itself at each task boundary and whenever the context passes the threshold.
 2. **Thresholds** (`limits.context` in `.orchestrator.json`; defaults below). The status line shows each session's context, yellow from `reset` and red from `hard` (`scripts/statusline.sh`).
    - Past `reset` (default 120000): reset at the next boundary (the end of a task, a step of the cycle, or an answer to the user).
@@ -54,13 +54,24 @@ Only the session itself can type into its own pane, and only while it is idle (O
 
 Other agents: Antigravity has no `/clear` verified yet. End its session and start a new one in the same folder (`create-sub-orchestrator.md`, step 5).
 
-## A sub comes back as a new dispatch
+## Giving a sub its next task
 
-After a sub reports `worker_done`, Orca settles its dispatch; the next `orchestration send` answers `delivery: reopened` and starts a **new session** with a new dispatch, Orca task and terminal, even if the sub was started with `--keep-open` (seen in the alpha, SI-007, SI-010). This is a fresh session, which rule 1 wants anyway. So:
+Verified (Orca 1.4.266, 2026-11-20, with a probe worker; SI-007, SI-010, SM-008, SM-013, SM-015):
 
-- A sub's identity is its **folder**; a dispatch is one of its sessions.
-- Record each new dispatch and Orca task ID from the `send` receipt in `state/sessions.md`.
-- The sub's lock check treats a predecessor dispatch of the same sub as gone: `worker-show` of the new dispatch gives `followUpOf: <old dispatch>`. Replace the lock, with no question to the user.
+- **The next task goes to the same terminal**, once the sub has reported `worker_done` for the previous one:
+
+  ```
+  orca orchestration worker-start --spec-file <spec file> --task-title "<task ID>" --terminal <the sub's term_…> --json
+  ```
+
+  The sub keeps its conversation (the probe recalled a word from the task before), its terminal stays retained, and the start gets a **new dispatch and Orca task ID**: record them in `state/sessions.md`. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the sub's first start receipt. Before `autoReleaseAt` this also cancels an automatic release; a sub started with `--keep-open` has none.
+- **Never `send` a new task or a piece of information to a finished sub.** `orchestration send` to a settled dispatch starts a follow-up Task in a **new session with no context** (`delivery: reopened`), even after `--keep-open` (seen in the alpha). No message type only informs a finished worker: put the information in its next specification.
+- **Never give a task to a busy sub.** A `send` to a working sub reaches it as a message when its turn ends, not as a task (seen in the alpha). Wait for its `worker_done`, then start the task in its terminal.
+- **A session waiting for an answer asks with `orca orchestration ask`** and ends its turn: the coordinator gets a `question`, no "Worker stopped without reporting" escalation is raised, and the reply wakes the session (verified). A sub that ends its turn while waiting for its own workers still raises that escalation. The super checks the sub's last report: if it said it waits for its workers, the super does nothing and ends its turn, without writing to the sub (a message re-arms the escalation; seen in the alpha, SM-013).
+- **Its context:** each task adds to the sub's conversation. Past `limits.context.reset`, the sub resets itself at the end of its task (above) before the next one is given.
+- **Its identity is its terminal**, which stays the same across tasks and `/clear`; the dispatch changes with every task. The sub writes both in its lock, and a lock with its own terminal is its own. A new session of the sub, in another terminal, checks the old lock as usual: a `followUpOf` predecessor whose dispatch is settled is gone, and the lock is replaced with no question.
+
+**Chat workers.** Whether a worker runs as a chat or as a terminal follows the user's own Orca setting for new agent tabs; `worker-start` has no flag for it. A chat worker has no terminal, and the reuse and the self-reset above need one. At setup, ask the user to keep new agent tabs as terminals, and check the `terminal` field of each start receipt. With a chat sub, end its session at the end of each task and start a new one in its folder.
 
 ## When the usage limit stops everything
 
