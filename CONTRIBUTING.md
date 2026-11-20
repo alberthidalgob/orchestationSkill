@@ -159,6 +159,9 @@ cp -r <workspace> "$TEMP/ws-copy"
 echo '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$TEMP/ws-copy" bash .claude/skills/orchestrator/scripts/reload.sh
 echo '{"source":"compact"}' | CLAUDE_PROJECT_DIR="$TEMP/ws-copy/subs/<name>" bash .claude/skills/orchestrator/scripts/reload.sh
 
+# The reload as Antigravity's PreInvocation hook (JSON on stdout; {} when invocationNum is not 0)
+echo '{"cwd":"<sub folder>","hookEventName":"PreInvocation","invocationNum":0}' | bash .claude/skills/orchestrator/scripts/reload.sh
+
 # The pile: add, list, show, count, close, and every error path, in a scratch workspace
 bash .claude/skills/orchestrator/scripts/pile.sh add "$TEMP/pile/ws/subs/a" <task ID> question waiting <<< "..."
 bash .claude/skills/orchestrator/scripts/pile.sh list "$TEMP/pile/ws"

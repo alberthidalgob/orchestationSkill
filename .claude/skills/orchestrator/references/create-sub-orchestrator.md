@@ -15,6 +15,7 @@ Only the super-orchestrator does this.
    - `CONTEXT.md` (template below),
    - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it; the import is inside the sub's folder, so it asks nothing). The sub needs its own copies: as its own git repository, some agents stop looking at its root, and Claude Code does not follow the workspace's import from it (`agent-support.md`),
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory and reloads the sub's memory at every session start and compaction (`memory.md`, "When to read"). It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified). Add the equivalent setting of every other agent that can run the sub and has a memory (`agent-support.md`),
+   - `.agents\hooks.json`: a copy of `templates/agy-hooks.json` with `<skill folder>` replaced by the absolute path of this skill's folder (forward slashes), so an Antigravity session reloads the sub's memory at each turn (`memory.md`). On macOS and Linux, replace the Git Bash path by `bash`. Check that the file parses. Add it even if the sub runs on Claude today: the agent of a sub can change (`references/context.md`),
    - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`),
    - `.gitignore` with `views/`,
    - `.gitattributes` with `* text=auto eol=lf`,
@@ -37,6 +38,7 @@ Only the super-orchestrator does this.
    - `--keep-open` is required: without it, Orca closes the sub as soon as it reports its first task. The sub must stay open for the next ones. Its dispatch ID, in the receipt, identifies it in its lock (`SKILL.md`).
    - Record the receipt in `state/sessions.md`: the dispatch ID and the Orca task ID (`task_…`), which a retry needs. If the receipt says `outcome_unknown` or `turn_start_unobserved`, the task may not have reached the sub: follow "When something fails in Orca" (`SKILL.md`).
    - Use absolute paths; never `cd` into the sub's folder (`SKILL.md`).
+   - Everything the sub needs at start goes **inside the specification**: never send it a message right after `worker-start` with notes you forgot. A message to a dispatch that has not taken its task yet, or has just finished, can start a second session in the same folder (seen in the alpha, SI-019).
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
    - The agent and its tier (`strong`: the subs are the ones who think) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
    - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.

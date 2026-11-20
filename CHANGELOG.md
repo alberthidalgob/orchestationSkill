@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Changed
+- `reload.sh` never reads stdin when given a folder, and reads a hook's stdin with a time limit: run by hand from Antigravity it waited forever (SI-017). It sets its own `PATH`, which bash started by `cmd /c` lacks.
+- The project map's fingerprints are read only from the `| File | SHA-256 |` table: another table under the heading (repository state) was taken as missing files (SI-016).
+- A sub checks Orca for another live dispatch in its folder before working, and the super puts everything a sub needs in its specification instead of a message right after starting it: a second session had opened in the same folder (SI-019).
 - Setup moves a project's worktrees out of the project folder from the CLI (`orca project setup-update --worktree-base-path`), instead of asking the user to change Orca's settings (verified 2026-11-19).
 - The reload's Health no longer counts every decision by the user since the last signal (a false warning on plain decisions): it lists corrections with no signal and decisions with no `Correction` field.
 - The setup opens the super with its tier's model and effort (`orca agent launch --model --effort`); without them it started at the account default.
@@ -11,6 +14,7 @@
 - Orca entries get role names: `super · orchestrator` for the workspace and `sub · <name>` for each sub, so a sub is not shown twice under its project's name.
 
 ### Added
+- **Antigravity reloads its memory by itself** (SM-014). `templates/agy-hooks.json` sets `scripts/reload.sh` as the `PreInvocation` hook of every orchestrator folder; at the first model call of each turn it injects the same memory block as Claude Code's `SessionStart` hook. Verified with agy 1.5.12 on a copy of a sub, over two turns.
 - **Context and tokens** (`references/context.md`, critical rule 12; SI-010, SI-012, SI-013, SM-012, SW-008). One session, one piece of work: each round of fixes is a new worker, not a follow-up (in the alpha a spec worker that got every review round as a follow-up reached 527k of context and read 116M tokens, more than every orchestrator together). Thresholds `limits.context.reset` and `hard` (default 120k and 160k); past them an orchestrator resets itself with a delayed `/clear` or `/compact` to its own pane, which reloads its memory. Rules to keep the context from growing. A sub reopened as a new dispatch by a `send` takes over its predecessor's lock with no question (`followUpOf`). What to do before and after the usage limit, and how to resume after a crash.
 - `scripts/tokens.sh <workspace> [--hours N] [--also <folder>]`: tokens per session of a workspace, its subs, their subagents and the workers, from Claude Code's transcripts.
 - **Status line in color, at no token cost.** `scripts/statusline.sh` is Claude Code's `statusLine` in every orchestrator folder: role, focus, pile, subs out of focus, open tasks and the session's context (yellow from 100k, red from 150k), one color each. The super no longer writes a status line at the end of each reply in Claude Code; an agent with no status line ends with a short one.

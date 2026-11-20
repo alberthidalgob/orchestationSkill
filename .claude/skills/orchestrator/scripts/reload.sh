@@ -6,12 +6,19 @@
 # What it prints enters the model's context. It prints the content of the files,
 # never an instruction to read them: the model treats hook output as context.
 #
-# Can also be run by hand: reload.sh [<orchestrator folder>]
-# Only bash, grep, sed, awk, git and sha256sum. Always exits 0: a failing hook
-# must not block a session.
+# Also Antigravity's PreInvocation hook (.agents/hooks.json, templates/agy-hooks.json):
+# at the first model call of each user turn (invocationNum 0) it prints the same
+# memory as {"injectSteps":[{"ephemeralMessage":"..."}]}, and {} on the other calls.
+#
+# Can also be run by hand: reload.sh [<orchestrator folder>]. With a folder it
+# never reads stdin, so it does not wait for one that stays open (SI-017).
+# Only bash, grep, sed, awk, git, sha256sum and timeout. Always exits 0: a failing
+# hook must not block a session.
+
+export PATH="/usr/bin:/bin:$PATH"   # a hook run through cmd /c may start bash without them
 
 input=""
-[ -t 0 ] || input=$(cat 2>/dev/null || true)
+if [ -z "${1:-}" ] && [ ! -t 0 ]; then input=$(timeout 3 cat 2>/dev/null || true); fi
 
 field() { # value of a "key":"value" pair in the hook's JSON input
   printf '%s' "$input" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1
@@ -22,6 +29,17 @@ dir=${1:-${CLAUDE_PROJECT_DIR:-}}
 [ -n "$dir" ] || dir=$(pwd)
 source=$(field source); source=${source:-manual}
 here=$(cd "$(dirname "$0")" && pwd)
+
+if [ "$(field hookEventName)" = PreInvocation ]; then   # Antigravity
+  n=$(printf '%s' "$input" | sed -n 's/.*"invocationNum"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
+  if [ "${n:-0}" != 0 ]; then echo '{}'; exit 0; fi
+  out=$(RELOAD_SOURCE="turn start" bash "$0" "$dir" < /dev/null 2>/dev/null)
+  [ -n "$out" ] || { echo '{}'; exit 0; }
+  printf '{"injectSteps":[{"ephemeralMessage":"%s"}]}\n' "$(printf '%s' "$out" | awk '
+    { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, ""); printf "%s%s", (NR > 1 ? "\\n" : ""), $0 }')"
+  exit 0
+fi
+[ "$source" = manual ] && [ -n "${RELOAD_SOURCE:-}" ] && source=$RELOAD_SOURCE
 
 cd "$dir" 2>/dev/null || exit 0
 [ -f .orchestrator.json ] || exit 0   # not an orchestrator folder: say nothing
@@ -55,7 +73,7 @@ headers() { # only the ### entries of a file (issues, notes)
 
 echo "# Orchestrator memory, reloaded ($source)"
 echo
-echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. This is a copy of your own files, printed by the SessionStart hook so that nothing is lost at startup or after a compaction. The files are the source: write there, never only in the conversation."
+echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. This is a copy of your own files, printed by your agent's hook (Claude Code: at session start and after a compaction; Antigravity: at the start of each turn) so that nothing is lost. The files are the source: write there, never only in the conversation."
 
 show "Configuration" .orchestrator.json 60
 show "Session lock" state/lock.md 20
@@ -86,12 +104,16 @@ if [ "$level" = sub ]; then
       changed=""; checked=0
       while IFS='|' read -r _ file hash _; do
         file=$(echo "$file" | sed 's/^ *//; s/ *$//; s/`//g'); hash=$(echo "$hash" | sed 's/^ *//; s/ *$//; s/…//')
-        case "$file" in ''|File|-*) continue ;; esac
+        case "$file" in ''|File|-*|'(none)') continue ;; esac
         checked=$((checked + 1))
         if [ ! -f "$project/$file" ]; then changed="$changed\n- $file: missing"; continue; fi
         now=$(sha256sum < "$project/$file" | cut -c1-64)   # from stdin: no "\" prefix on Windows paths
         case "$now" in "$hash"*) ;; *) changed="$changed\n- $file: changed" ;; esac
-      done < <(tr -d '\r' < PROJECT-MAP.md | awk '/^## Fingerprints/{on=1;next} /^## /{on=0} on && /^\|/')
+      done < <(tr -d '\r' < PROJECT-MAP.md | awk '
+        /^## Fingerprints/ { on = 1; next } /^## / { on = 0 }
+        on && /^\|[[:space:]]*`?File`?[[:space:]]*\|/ { tbl = 1; next }   # only the | File | SHA-256 | table (SI-016)
+        !/^\|/ { tbl = 0 }
+        on && tbl')
       if [ "$checked" -eq 0 ]; then echo "(no fingerprints in PROJECT-MAP.md)"
       elif [ -z "$changed" ]; then echo "All $checked files unchanged: the map is valid."
       else printf 'Changed since the map was built: reread only these, then update the map (project-onboarding.md).%b\n' "$changed"

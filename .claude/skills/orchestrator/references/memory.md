@@ -104,6 +104,8 @@ At the start of each change, recompute them (`Get-FileHash -Algorithm SHA256 <fi
 - **Super:** also the pile's counts (`pile.sh count`) and `memory/contracts.md`.
 - **Sub:** also `state/branches.md`, `CONTEXT.md`, and which files of `PROJECT-MAP.md` changed since the map was built (it recomputes the fingerprints): reread only those.
 
+**Automatically, in Antigravity.** Each folder an Antigravity session can run in has `.agents/hooks.json` (from `templates/agy-hooks.json`), whose `PreInvocation` hook runs the same `scripts/reload.sh` before every model call. At the first call of each user turn (`invocationNum` 0) it injects the same block as an ephemeral message; on the other calls it injects nothing. An ephemeral message is not kept in the conversation, so it comes back at every turn, which also covers Antigravity's compactions (verified, `agent-support.md`).
+
 It prints the content, not an instruction to read it: a model treats hook output as context, not as orders (verified, `agent-support.md`). Read the block before acting, as your memory. It is a copy; the files stay the source.
 
 **Health** warns about memory that is not being kept:
@@ -113,7 +115,7 @@ It prints the content, not an instruction to read it: a model treats hook output
 
 Act on each warning before anything else: record the missing signals, rebuild the lessons, commit.
 
-**By hand,** when there is no reload block in your context (an agent without the hook, or the hook failed), or when you notice you lost context: run `bash <skill folder>/scripts/reload.sh <your folder>` and read its output, or read these files yourself:
+**By hand,** when there is no reload block in your context (an agent without the hook, or the hook failed), or when you notice you lost context: run `bash <skill folder>/scripts/reload.sh <your folder>` and read its output (with the folder as argument it never waits for stdin), or read these files yourself:
 
 - **Super:** `state/lock.md` (first: `SKILL.md`), `state/focus.md`, the pile's counts (`scripts/pile.sh count`), `state/tasks.md`, `state/sessions.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`, `memory/contracts.md`.
 - **Sub:** `state/lock.md`, `state/focus.md`, `CONTEXT.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
