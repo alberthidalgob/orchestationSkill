@@ -1,24 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Euler's identity: e to the i pi, plus one, equals zero">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="38%" r="70%">
-      <stop offset="0%" stop-color="#2a2f45"/>
-      <stop offset="100%" stop-color="#11131c"/>
+    <radialGradient id="bg" cx="35%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#2b3a67"/>
+      <stop offset="1" stop-color="#0f1630"/>
     </radialGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f6d37a"/>
-      <stop offset="100%" stop-color="#e0a43c"/>
-    </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <!-- the unit circle and the half turn e^(i·pi) makes, from 1 to -1 -->
-  <circle cx="256" cy="256" r="178" fill="none" stroke="#8b93b8" stroke-opacity="0.28" stroke-width="3"/>
-  <path d="M 434 256 A 178 178 0 0 0 78 256" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linecap="round"/>
-  <circle cx="434" cy="256" r="11" fill="#f6d37a"/>
-  <circle cx="78" cy="256" r="11" fill="#e0a43c"/>
-  <!-- e^(i pi) + 1 = 0 -->
-  <g font-family="'Cambria Math', 'STIX Two Math', 'Latin Modern Math', Georgia, 'Times New Roman', serif" fill="#f4f1ea" text-anchor="middle">
-    <text x="256" y="338" font-size="80" font-style="italic">
-      <tspan>e</tspan><tspan dy="-36" font-size="46">iπ</tspan><tspan dy="36" font-style="normal"> + 1 = 0</tspan>
-    </text>
-  </g>
+  <circle cx="128" cy="128" r="128" fill="url(#bg)"/>
+  <!-- unit circle and axes -->
+  <line x1="40" y1="128" x2="216" y2="128" stroke="#5a6aa0" stroke-width="2"/>
+  <line x1="128" y1="40" x2="128" y2="216" stroke="#5a6aa0" stroke-width="2"/>
+  <circle cx="128" cy="128" r="72" fill="none" stroke="#8fa3e0" stroke-width="3" stroke-dasharray="4 6"/>
+  <!-- half turn: angle pi from 1 to -1 -->
+  <path d="M200 128 A72 72 0 0 0 56 128" fill="none" stroke="#f4b942" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="200" cy="128" r="7" fill="#ffffff"/>
+  <circle cx="56" cy="128" r="9" fill="#f4b942"/>
+  <!-- formula -->
+  <text x="128" y="186" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="34" fill="#ffffff">e<tspan dy="-14" font-size="22">iπ</tspan><tspan dy="14"> + 1 = 0</tspan></text>
 </svg>
