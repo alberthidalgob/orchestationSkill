@@ -78,7 +78,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
 9. **Record the setup** as the first decision in the new workspace's `reports\decisions.md` (path, projects, agents, decided by the user), and the first lines of `reports\index.md`. Then make the first commit of the workspace's repository.
 
-10. **Open the super for the user**, as a terminal, so its session has a terminal handle for its lock (`SKILL.md`):
+10. **Open the super for the user.** Recommended: **as an Orca bot**, with items and buttons for the user's decisions and its card in Activity. The user creates the bot in Orca and names it; then follow "Setting it up" in `super-bot.md`. Otherwise, as a terminal, so its session has a terminal handle for its lock (`SKILL.md`):
 
     ```
     orca agent launch --agent claude --worktree path:<workspace> --model <strong model> --effort <strong effort> --surface terminal --focus --json

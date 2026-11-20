@@ -1,0 +1,17 @@
+{
+  "autoMemoryEnabled": false,
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/reload.sh\" <workspace, forward slashes>",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

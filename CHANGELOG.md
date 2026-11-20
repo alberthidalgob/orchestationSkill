@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- **The super can run as an Orca bot** (`references/super-bot.md`, `templates/super-bot-SOUL.md`, `templates/bot-claude-settings.json`): role from its `SOUL.md`, memory reloaded by a hook in its home, lock by its session ID, decisions as `needs-you` items with buttons, subs still in their folders, context reset with `orca bot new-chat`. Verified on Orca 1.4.266: a bot took over the alpha workspace, its stale lock and its pending decision. Setup recommends it.
+
 ### Changed
 - **A sub gets its next task in its same terminal** (`worker-start --terminal`), and keeps its conversation; a `send` to a finished sub reopened it with no context (SI-007, SI-010). Never a `send` for new work or information to a finished sub (SM-015), nor a task to a busy one (SM-008). A sub's lock identity is its terminal, plus the dispatch of its current task. Verified with a probe worker on Orca 1.4.266.
 - **A session that waits for an answer asks with `orca orchestration ask`**: verified to raise no "Worker stopped without reporting" escalation. A sub that waits for its own workers still raises it; the super ignores it when the sub said so, and does not write to it (SM-013).
