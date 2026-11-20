@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- From the super bot's first feedback: a sub's own-folder check counts only `liveness: live` dispatches, since gone ones stay `unverifiable` (SB-001); a super bot that takes over turns the open questions to the user into items (SB-002); item options take an optional ` | <detail>` (SB-003).
 - The lock file has a fixed format (SM-001). `pile.sh` is always called by its full path in the skill's folder (SI-014). A sub's final report goes in `closing.md`, with three sentences and `--report-path` on `worker_done` (SM-004). Long messages go with `--body-file`, written with the file tools (SM-005, SM-006). The setup commits everything before opening the super (SI-002).
 
 ### Added
