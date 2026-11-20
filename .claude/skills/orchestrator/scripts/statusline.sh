@@ -34,7 +34,7 @@ level=$(jget level); name=$(jget name)
 
 # Colors (ANSI), one per item: role (red super, orange sub, as their Orca badges), focus green,
 # pile cyan (yellow when a sub is waiting), out of focus magenta, tasks blue, context grey
-# that turns yellow at 100k and red at 150k.
+# that turns yellow past limits.context.reset and red past limits.context.hard.
 R=$'\033[0m'; DIM=$'\033[2m'; B=$'\033[1m'
 RED=$'\033[38;5;203m'; ORANGE=$'\033[38;5;208m'; GREEN=$'\033[38;5;77m'; CYAN=$'\033[38;5;80m'
 YELLOW=$'\033[38;5;221m'; MAGENTA=$'\033[38;5;176m'; BLUE=$'\033[38;5;111m'; GREY=$'\033[38;5;245m'
@@ -53,7 +53,10 @@ if [ -n "$transcript" ] && [ -f "$transcript" ]; then
       v=$(printf '%s' "$u" | sed -n "s/.*\"$k\":\([0-9]*\).*/\1/p"); total=$((total + ${v:-0}))
     done
     k=$((total / 1000))
-    if [ "$k" -ge 150 ]; then c=$RED; elif [ "$k" -ge 100 ]; then c=$YELLOW; else c=$GREY; fi
+    # Thresholds from limits.context (references/context.md), defaults 120k and 160k.
+    lim() { printf '%s' "$cfg" | tr -d '\n' | sed -n "s/.*\"context\"[[:space:]]*:[[:space:]]*{[^}]*\"$1\"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p"; }
+    reset=$(lim reset); hard=$(lim hard); reset=${reset:-120000}; hard=${hard:-160000}
+    if [ "$total" -ge "$hard" ]; then c=$RED; elif [ "$total" -ge "$reset" ]; then c=$YELLOW; else c=$GREY; fi
     ctx="${SEP}${c}ctx ${k}k${R}"
   fi
 fi
