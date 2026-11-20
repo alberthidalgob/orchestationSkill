@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # tokens.sh: tokens spent by the sessions of an orchestrator workspace (references/context.md).
 #
-#   tokens.sh <workspace> [--hours N] [--also <folder>]...
+#   tokens.sh <workspace> [--hours N] [--also <folder>]... [--total]
 #
+# --total prints only the tokens read in the window, as one number (the usage check
+# of references/context.md compares it with limits.usage.budget).
 # Reads Claude Code's transcripts (~/.claude/projects/<folder with - for : \ />*)
 # of the workspace, its subs and any --also folder (for example the worktrees
 # folder of the workers), with their subagents. One row per session with calls
@@ -11,14 +13,15 @@
 # the usage window; 0 = everything).
 # Only bash, find, grep, sed, awk, sort, date. Antigravity and Codex are not read yet.
 
-usage() { echo "usage: tokens.sh <workspace> [--hours N] [--also <folder>]..." >&2; exit 2; }
+usage() { echo "usage: tokens.sh <workspace> [--hours N] [--also <folder>]... [--total]" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 ws=$(printf '%s' "$1" | tr '\\' '/'); shift
-hours=5; also=()
+hours=5; also=(); total_only=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --hours) [ $# -ge 2 ] || usage; hours=$2; shift 2 ;;
     --also) [ $# -ge 2 ] || usage; also+=("$(printf '%s' "$2" | tr '\\' '/')"); shift 2 ;;
+    --total) total_only=1; shift ;;
     *) usage ;;
   esac
 done
@@ -67,6 +70,9 @@ rows=$(
   done | sort -t$'\t' -k7,7nr
 )
 
+if [ "$total_only" = 1 ]; then   # one number: tokens read in the window, for the usage check
+  printf '%s\n' "$rows" | awk -F'\t' '{ s += $7 } END { printf "%d\n", s }'; exit 0
+fi
 [ -n "$rows" ] || { echo "No calls${since:+ in the last $hours h}."; exit 0; }
 
 k() { awk -v n="$1" 'BEGIN { if (n >= 1000000) printf "%.1fM", n / 1e6; else printf "%dk", (n + 500) / 1000 }'; }

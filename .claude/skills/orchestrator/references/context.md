@@ -77,10 +77,29 @@ Verified (Orca 1.4.266, 2026-11-20, with a probe worker; SI-007, SI-010, SM-008,
 
 The usage limit stops every session of the agent at once. Claude Code says so ("limit reached", "continuing automatically at …"), and an Orca restart in the meantime can lose every terminal (SI-013).
 
-1. **Before it:** when `tokens.sh` shows the sessions of the last 5 hours growing fast, tell the user before starting more subs or workers, with the table. Do not start sessions the user did not expect.
-2. **When a session reports the limit:** start nothing new; record it in `reports/sessions-log.md`; tell the user, with the time it resumes, and whether another agent could take the work meanwhile (`agent-support.md`).
+1. **Before it: the usage check.** `limits.usage` in the super's `.orchestrator.json` sets the window and a budget of tokens read in it: `{ "window_hours": 5, "budget": <tokens> }`. Nobody publishes the plan's limit in tokens: the user sets the budget from experience (in the alpha, the 5-hour limit of a Claude plan came at about 30M tokens read; SI-012), and `null` turns the check off. Before starting any sub or worker, the super runs `bash <skill folder>/scripts/tokens.sh <workspace> --hours <window_hours> --also <worktrees folder> --total`, and each sub asks the super instead of starting work past it:
+   - below 80 % of the budget: go on;
+   - from 80 %: start nothing new that is not needed to finish the open step; tell the user once, with the table (`tokens.sh` without `--total`);
+   - from 95 %: every orchestrator writes down where it is and commits (the next session will resume from that), and no session is started until the window turns.
+2. **When a session reports the limit:** start nothing new; schedule the resume (below); record it in `reports/sessions-log.md`; tell the user, with the time it resumes, and whether another agent could take the work meanwhile (`agent-support.md`).
 3. **After a crash or restart, resume:**
    - The super takes over its own lock if its conversation came back in a new terminal: the old terminal is not listed any more.
    - For each sub with an open task: read its lock, `state/tasks.md` and its resume notes, check that its dispatch is gone (`worker-show`), and relaunch it on its open task (`create-sub-orchestrator.md`, step 5) with a specification that says "resume task <id> from your files".
    - Each sub does the same with its workers: a lost worker's worktree is kept if its branch has work, and a new worker continues it; otherwise it is removed (`orca worktree rm --force --delete-branch`).
    - Record what was lost and relaunched as a decision.
+
+### Resuming on its own (SB-005, the user's request)
+
+When the limit stops the sessions, the super schedules its own resume, so the user does not have to come back:
+
+1. **When the window turns:** the time the agent gave. Claude Code says "continuing automatically at <time>"; Antigravity says "Resets in <hours>h<minutes>m" (seen in the alpha). Without a time, use the oldest call of the window plus `window_hours`. Add 5 minutes.
+2. **One automation, at that minute.** A super bot schedules it for itself, a terminal super for a new session in the workspace:
+   ```
+   orca automations create --name "orchestrator: resume after the usage limit" --trigger "<min> <hour> <day> <month> *" --bot "<super bot>" --runs-in chat --prompt "<the resume prompt>" --json
+   orca automations create --name "orchestrator: resume after the usage limit" --trigger "<min> <hour> <day> <month> *" --provider claude --workspace path:<workspace> --extra-agent-args="--model <strong model> --effort <strong effort>" --prompt "<the resume prompt>" --json
+   ```
+   A cron with the day and the month runs once a year, so the resume removes it first. `--once` is only for event waits: with a cron trigger it created nothing (seen by the super bot, Orca 1.4.266).
+3. **The resume prompt:** "Usage window turned. First run `orca automations remove --id <this automation's id>`. Then resume the workspace as `references/context.md` says ('After a crash or restart, resume'), within the usage check, and tell the user what was relaunched." Record the automation's ID in `state/sessions.md` and the decision to schedule it.
+4. **Sessions that survived** resume by themselves when the window turns (Claude Code continues the turn it was in): the resume only relaunches what is gone, and never starts a second session of a sub that is alive (`SKILL.md`, the lock check).
+
+To verify: that the automation fires at the minute and the bot's chat runs the resume as written.

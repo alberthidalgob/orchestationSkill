@@ -38,6 +38,7 @@
   "limits": {
     "open_subs": 4,
     "parallel_workers": 3,
-    "context": { "reset": 120000, "hard": 160000 }
+    "context": { "reset": 120000, "hard": 160000 },
+    "usage": { "window_hours": 5, "budget": null }
   }
 }
