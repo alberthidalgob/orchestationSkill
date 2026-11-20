@@ -5,9 +5,18 @@
       {
         "matcher": "startup|resume|clear|compact",
         "hooks": [
-          { "type": "command", "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/reload.sh\"", "timeout": 20 }
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/reload.sh\"",
+            "timeout": 20
+          }
         ]
       }
     ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/statusline.sh\"",
+    "padding": 0
   }
 }

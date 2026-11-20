@@ -105,7 +105,7 @@ Example request: "I want to do X in project G, which has to connect to project H
 8. **Review the results** against the acceptance criterion and the contract. Inform the user and record the decisions.
 9. **Keep the number of open subs within the limits** of your `.orchestrator.json` (`limits.open_subs`). When a sub has no open task, propose to the user to close its session; its folder stays.
 
-**Keep the thread: one task in focus, everything else in the pile.** Only the sub of the focus project talks to you directly. The other subs leave their questions, decisions, proposed tasks and reports in the pile (`scripts/pile.sh`), and you take them when the user and you are free, answers to your own questions first. You can ask or task any sub at any time; for a sub out of focus, say whether its answer interrupts you. Nothing a sub sends is urgent. Every reply ends with a status line with the focus and the pile. Follow `references/pile.md`.
+**Keep the thread: one task in focus, everything else in the pile.** Only the sub of the focus project talks to you directly. The other subs leave their questions, decisions, proposed tasks and reports in the pile (`scripts/pile.sh`), and you take them when the user and you are free, answers to your own questions first. You can ask or task any sub at any time; for a sub out of focus, say whether its answer interrupts you. Nothing a sub sends is urgent. The focus and the pile show in the status line, drawn by `scripts/statusline.sh` in Claude Code (no tokens); only an agent with no status line ends its replies with a short one. Follow `references/pile.md`.
 
 ## If you are a sub-orchestrator
 
@@ -268,7 +268,7 @@ Every decision goes into the reports, whoever makes it. Follow `references/repor
 
 ## Pending (after the alpha)
 
-- More hooks: check the session lock against Orca, block reads and writes outside your permissions, always add the status line, and the same reload for Antigravity and Codex. Today the reload is automatic in Claude Code (`scripts/reload.sh`); the rest depends on following these rules.
+- More hooks: check the session lock against Orca, block reads and writes outside your permissions, the same reload for Antigravity and Codex. Today the reload is automatic in Claude Code (`scripts/reload.sh`); the rest depends on following these rules.
 - Worktrees created already prepared by Orca (memory off), once Orca can set a setup script from its CLI or from a documented `orca.yaml` key; today the sub prepares each worktree itself.
 - Blind mode `enforced`: worktrees created already filtered, so the other side is not on disk (`references/sdd-cycle.md`).
 - Antigravity and Codex as orchestrators: verify and fill in `references/agent-support.md`.

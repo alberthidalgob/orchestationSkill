@@ -97,17 +97,26 @@ Only these wake the super with content:
 - messages from a sub about the focus task (or the focus project, when the focus has no task),
 - answers to questions marked `interrupt: yes`.
 
-**Orca still wakes the super** when any sub ends a turn: that is how Orca works, and it cannot be turned off from the skill. When the notice comes from a sub out of focus, the super does not show it, does not act on it and does not read the sub's output: its content is in the pile. It only refreshes the status line with `pile.sh count` and ends its turn. A sub that reported directly while out of focus is reminded once to use the pile.
+**Orca still wakes the super** when any sub ends a turn: that is how Orca works, and it cannot be turned off from the skill. When the notice comes from a sub out of focus, the super does not show it, does not act on it and does not read the sub's output: its content is in the pile. It ends its turn with no reply: in Claude Code the status line refreshes by itself; with another agent, only the short status line. A sub that reported directly while out of focus is reminded once to use the pile.
 
 ## Status line
 
-At the end of every reply, one line in the user's language. Tasks by the short name of their ID (without the date), with their projects in brackets:
+**In Claude Code, the status line is not written in replies.** `scripts/statusline.sh` draws it under the prompt, in color, from the orchestrator's files: Claude Code runs it (`statusLine` in `.claude/settings.json`, from `templates/claude-settings.json`), so it costs no tokens and is always current. Keep `state/focus.md` in its format (`- Task: <task ID> · projects: <a, b> · since ...` and `- Out of focus (pile): <subs> ...`), which the script reads:
 
 ```
-── focus: login-sso (A, B) · pile: 1 answer · 2 questions · 1 report (1 waiting) ──
+super │ ● login-sso (A, B) │ pile: 1 answer · 2 questions (1 waiting) │ off: C, D │ ctx 84k
+sub A │ ● in focus │ tasks: 2 │ ctx 61k
 ```
 
-Empty pile: `── focus: login-sso (A, B) · pile empty ──`. No focus: `── no focus · pile: ... ──`. Focus on a project with no task: `── focus: A (no task) · ... ──`.
+One color per item: the role (red super, orange sub, like their Orca badges), the focus green, the pile cyan (yellow when a sub is waiting), out of focus magenta, the tasks blue, and the session's context grey, yellow from 100k and red from 150k.
+
+**With an agent that has no status line** (Antigravity, Codex), end every reply with one short line in the user's language, and nothing more (no list of the subs out of focus, no explanations): tasks by the short name of their ID (without the date), their projects in brackets.
+
+```
+── login-sso (A, B) · pile: 1 answer · 2 questions (1 waiting) ──
+```
+
+Empty pile: `── login-sso (A, B) · pile empty ──`. No focus: `── no focus · pile: ... ──`. Focus on a project with no task: `── A (no task) · ... ──`.
 
 ## When the focus ends
 
