@@ -99,7 +99,7 @@ When the limit stops the sessions, the super schedules its own resume, so the us
    orca automations create --name "orchestrator: resume after the usage limit" --trigger "<min> <hour> <day> <month> *" --provider claude --workspace path:<workspace> --extra-agent-args="--model <strong model> --effort <strong effort>" --prompt "<the resume prompt>" --json
    ```
    A cron with the day and the month runs once a year, so the resume removes it first. `--once` is only for event waits: with a cron trigger it created nothing (seen by the super bot, Orca 1.4.266).
-3. **The resume prompt:** "Usage window turned. First run `orca automations remove --id <this automation's id>`. Then resume the workspace as `references/context.md` says ('After a crash or restart, resume'), within the usage check, and tell the user what was relaunched." Record the automation's ID in `state/sessions.md` and the decision to schedule it.
+3. **The resume prompt:** "Usage window turned. First run `orca automations remove <this automation's id>`. Then resume the workspace as `references/context.md` says ('After a crash or restart, resume'), within the usage check, and tell the user what was relaunched." Record the automation's ID in `state/sessions.md` and the decision to schedule it.
 4. **Sessions that survived** resume by themselves when the window turns (Claude Code continues the turn it was in): the resume only relaunches what is gone, and never starts a second session of a sub that is alive (`SKILL.md`, the lock check).
 
 To verify: that the automation fires at the minute and the bot's chat runs the resume as written.
