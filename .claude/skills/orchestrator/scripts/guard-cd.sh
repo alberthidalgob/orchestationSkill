@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # guard-cd.sh: refuse a shell command that changes directory into another orchestrator's folder.
 #
-# Claude Code PreToolUse hook for Bash and PowerShell (templates/claude-settings.json). In
+# Claude Code PreToolUse hook for Bash and PowerShell (templates/claude-settings.json; for a
+# super bot, templates/bot-claude-settings.json passes its workspace as the argument). In
 # Claude Code a `cd` at the start of a command persists to the next calls, and an orchestrator's
 # role comes from the nearest .orchestrator.json, so a super that runs `cd subs/<name> && ...`
 # would act from a sub's folder (seen in the alpha, SI-006, SI-018).
@@ -24,7 +25,8 @@ jstr() { # JSON string value of a key, unescaped (\" and \\)
 
 command=$(jstr command); [ -n "$command" ] || exit 0
 cwd=$(jstr cwd | tr '\\' '/'); cwd=${cwd:-$(pwd)}
-home=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$cwd}" | tr '\\' '/')
+# $1, optional: the workspace of a super bot, whose home folder is not an orchestrator folder.
+home=$(printf '%s' "${1:-${CLAUDE_PROJECT_DIR:-$cwd}}" | tr '\\' '/')
 
 owner() { # nearest folder with .orchestrator.json, up from $1 (empty if none)
   local d=$1

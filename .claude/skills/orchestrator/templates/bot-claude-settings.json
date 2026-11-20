@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/guard-cd.sh\"",
+            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/guard-cd.sh\" <workspace, forward slashes>",
             "timeout": 10
           }
         ]
