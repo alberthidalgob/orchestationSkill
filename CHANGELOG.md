@@ -2,7 +2,17 @@
 
 ## Unreleased
 
+### Changed
+- The lock file has a fixed format (SM-001). `pile.sh` is always called by its full path in the skill's folder (SI-014). A sub's final report goes in `closing.md`, with three sentences and `--report-path` on `worker_done` (SM-004). Long messages go with `--body-file`, written with the file tools (SM-005, SM-006). The setup commits everything before opening the super (SI-002).
+
 ### Added
+- `scripts/record.sh`: `now` (the time from the clock), `debug` (a debug.log line, UTF-8) and `decision` (the next D-NNN, its entry and its line, with `· correction`). Times typed by hand drifted 30 minutes and PowerShell wrote ANSI bytes (SI-011, SI-001).
+- `scripts/guard-cd.sh`, a `PreToolUse` hook in every orchestrator folder: it refuses a shell command that changes directory into another orchestrator's folder (SI-006, SI-018). Verified with `claude -p`: the command was refused and the model was told why.
+- The project map's fingerprints have a `Tree:` line, and the reload reports a project whose tree changed: new or removed files were invisible to the file hashes (SI-005).
+- A `setup` focus, with no sub in focus, while the user and the super configure the workspace; the status line shows it (SM-009).
+- Creating a new project: the super makes the empty repository with the user's OK, the one exception to critical rule 3 (SI-008).
+- Onboarding of an empty project, and a `status` key (`pending | onboarded | none`) in the `tests` and `promotion` blocks (SM-003, SM-011).
+- A third kind of skill feedback: works well (`SW-NNN`) (SM-002).
 - **The super can run as an Orca bot** (`references/super-bot.md`, `templates/super-bot-SOUL.md`, `templates/bot-claude-settings.json`): role from its `SOUL.md`, memory reloaded by a hook in its home, lock by its session ID, decisions as `needs-you` items with buttons, subs still in their folders, context reset with `orca bot new-chat`. Verified on Orca 1.4.266: a bot took over the alpha workspace, its stale lock and its pending decision. Setup recommends it.
 
 ### Changed

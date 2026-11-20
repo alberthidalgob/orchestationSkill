@@ -83,7 +83,7 @@ Each lesson cites its signals (`S-003, S-012`). Drop a tentative lesson when 90 
 
 ## Fingerprints (sub)
 
-`PROJECT-MAP.md` ends with a **Fingerprints** section: the SHA-256 of each file the map was built from (rule files, test configuration, the documents classified as behavior or tests).
+`PROJECT-MAP.md` ends with a **Fingerprints** section: the SHA-256 of each file the map was built from (rule files, test configuration, the documents classified as behavior or tests), and one line with the project's tree, `Tree: <default branch> <git rev-parse <branch>^{tree}>`. The file hashes say which known file changed; the tree says that a file was added or removed, such as a new rule file or test folder, which no hash can see (SI-005). An empty project has only the tree line.
 
 ```markdown
 ## Fingerprints

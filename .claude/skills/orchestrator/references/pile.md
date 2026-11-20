@@ -21,6 +21,7 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
 
 - The **focus** is the task the user and the super are working on now, identified by its task ID. There is at most one. A task can involve several projects: each of them is in focus for that task.
 - If the user is talking about a project before any task exists for it, the focus is that project, with no task.
+- **Setup:** while the user and the super work on the workspace itself (configuration, new projects or subs, the skill's feedback), the focus is `setup`: no sub is in focus, and every sub uses the pile. `state/focus.md` says `- Setup: since <time>`. It starts when the user starts configuring or asks for it, and ends when the user goes back to a task; then offer to take the pile (SM-009).
 - The focus is set when the user starts talking about a task or a project, or picks an item of the pile.
 - It is stored in `state/focus.md`, so it survives a restart or a compaction: the task ID and its projects (or the project), and since when. Read it at session start.
 - **Tell the subs.** When the focus changes, send each sub that enters it `[<task ID>] in focus: report directly`, and each sub that leaves it `[<task ID>] out of focus: use the pile`. The sub records it in its `state/focus.md`.
@@ -29,7 +30,7 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
 
 The pile is the open items of every sub, kept in files. Each sub appends to its own **outbox**, `<sub folder>/reports/outbox.md`, so each orchestrator keeps writing only in its own folder. The super closes an item by writing it in its own `reports/pile-log.md`. Both files are append-only; nothing is edited or deleted.
 
-`scripts/pile.sh` (in this skill's folder) does all of it, with only bash, grep, sed and awk:
+`scripts/pile.sh` does all of it, with only bash, grep, sed and awk. It lives in the skill's folder, not in the workspace or the sub: run it as `bash <skill folder>/scripts/pile.sh` (for Claude Code, `~/.claude/skills/orchestrator/scripts/pile.sh`), and write that full path in every specification (SI-014):
 
 | Who | Command | What it does |
 |-----|---------|--------------|

@@ -132,6 +132,13 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 └── lock.md
 ```
 
+## Times and encoding
+
+- **Every time comes from the clock** at the moment of writing, never typed or estimated: `bash <skill folder>/scripts/record.sh now` prints it (`YYYY-MM-DD HH:MM`). Times written by hand drifted up to 30 minutes in the alpha (SI-011).
+- **Decisions are written with `record.sh`:** `record.sh decision <your folder> <task ID> "<title>" "<decided by>" <yes|no>`, with the other fields on stdin (Context, Proposed, User chose, Decision, Reason...). It takes the next D-NNN, stamps the time, writes the entry and the line in `decisions.md` (with `· correction`), and prints the ID. The signal of a correction and the commit are still yours.
+- **Files are UTF-8.** Append from bash or with the agent's file tools, never with Windows PowerShell 5.1 `Add-Content` or `Set-Content`, which write the ANSI code page (seen in the alpha: `·` written as one byte, SI-001).
+- `<skill folder>` is the folder of this skill's `SKILL.md` (for Claude Code, `~/.claude/skills/orchestrator`).
+
 ## Decision entry
 
 In `tasks\<id>\decisions.md`:
@@ -216,7 +223,7 @@ When the user ends autonomous mode, the super gives them the list of decisions m
 
 During the alpha, the super keeps `reports/skill-feedback.md`: what in the skill itself was wrong, missing or failed in practice, and what could be better. It is not a known issue of a project: it is input for the next version of the skill, which only the user changes.
 
-- **Incidents** (`SI-NNN`): the skill was wrong, missing or failed. **Improvements** (`SM-NNN`): it worked, but could be better.
+- **Incidents** (`SI-NNN`): the skill was wrong, missing or failed. **Improvements** (`SM-NNN`): it worked, but could be better. **Works well** (`SW-NNN`): what to keep, so the next version does not break it: what, why it works, evidence.
 - Each entry: date, task ID, what happened, evidence (message, dispatch, issue), proposed change, status (`open` or `done`).
 - Write the entry at the moment, like a decision. A sub reports its own to the super, which records them.
 - Entries are appended; only the status changes, to `done`, when a version of the skill includes the change.

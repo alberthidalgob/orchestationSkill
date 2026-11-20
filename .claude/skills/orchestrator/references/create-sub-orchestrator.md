@@ -74,6 +74,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
   },
   "blind": "instructed",
   "tests": {
+    "status": "<pending | onboarded | none: checked, the project has no tests yet>",
     "group_command": "<command that runs one group; {group} is replaced by the group's name>",
     "all_command": "<command that runs all the tests>",
     "integration": "<optional: how to run this project together with the projects it has contracts with>",
@@ -89,6 +90,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
     ]
   },
   "promotion": {
+    "status": "<pending | onboarded | none>",
     "system": "<openspec | speckit | own | none>",
     "docs": "<how the project adds or updates documentation>",
     "tests": "<how the project adds new tests>",

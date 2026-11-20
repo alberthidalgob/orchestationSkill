@@ -114,9 +114,24 @@ if [ "$level" = sub ]; then
         on && /^\|[[:space:]]*`?File`?[[:space:]]*\|/ { tbl = 1; next }   # only the | File | SHA-256 | table (SI-016)
         !/^\|/ { tbl = 0 }
         on && tbl')
-      if [ "$checked" -eq 0 ]; then echo "(no fingerprints in PROJECT-MAP.md)"
-      elif [ -z "$changed" ]; then echo "All $checked files unchanged: the map is valid."
-      else printf 'Changed since the map was built: reread only these, then update the map (project-onboarding.md).%b\n' "$changed"
+      # The tree: a line "Tree: <ref> <sha>" under the heading catches files added or removed (SI-005).
+      tree=$(tr -d '\r' < PROJECT-MAP.md | awk '/^## Fingerprints/{on=1;next} /^## /{on=0} on' \
+        | sed -n 's/^[-*[:space:]]*Tree:[[:space:]]*`\{0,1\}\([^ `]*\)`\{0,1\}[[:space:]]\{1,\}`\{0,1\}\([0-9a-f]\{7,40\}\).*/\1 \2/p' | head -1)
+      treemsg=""
+      if [ -n "$tree" ]; then
+        ref=${tree%% *}; want=${tree#* }
+        have=$(git -C "$project" rev-parse -q --verify "$ref^{tree}" 2>/dev/null)
+        if [ -z "$have" ]; then treemsg="- The project's tree at \`$ref\` cannot be read: check the ref in the map."
+        else case "$have" in "$want"*) ;; *) treemsg="- The project's tree at \`$ref\` changed since the map (now ${have:0:12}): files were added, removed or changed. List them with \`git -C $project diff --stat $want $have\`, reread the new rule files, docs and tests, then update the map (project-onboarding.md)." ;; esac
+        fi
+      fi
+      if [ "$checked" -eq 0 ] && [ -z "$tree" ]; then echo "(no fingerprints in PROJECT-MAP.md)"
+      elif [ -z "$changed" ] && [ -z "$treemsg" ]; then
+        if [ "$checked" -eq 0 ]; then echo "The tree at ${tree%% *} is the same: the map is valid."
+        else echo "All $checked files unchanged${tree:+, and the tree at ${tree%% *} is the same}: the map is valid."; fi
+      else
+        [ -n "$changed" ] && printf 'Changed since the map was built: reread only these, then update the map (project-onboarding.md).%b\n' "$changed"
+        [ -n "$treemsg" ] && echo "$treemsg"
       fi
     fi
   else

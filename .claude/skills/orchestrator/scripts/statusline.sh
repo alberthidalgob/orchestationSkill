@@ -67,7 +67,8 @@ if [ "$level" = super ]; then
   task=$(printf '%s\n' "$focus" | sed -n 's/^- Task:[[:space:]]*\([^ ·]*\).*/\1/p' | head -1 | short)
   projects=$(printf '%s\n' "$focus" | sed -n 's/^- Task:.*projects:[[:space:]]*\([^·]*\).*/\1/p' | head -1 | sed 's/[[:space:]]*$//')
   [ -z "$task" ] && task=$(printf '%s\n' "$focus" | sed -n 's/^- Project:[[:space:]]*\([^ ·]*\).*/\1 (no task)/p' | head -1)
-  if [ -n "$task" ]; then f="${GREEN}● ${task}${R}"; [ -n "$projects" ] && f="$f ${DIM}(${projects})${R}"
+  if printf '%s\n' "$focus" | grep -q '^- Setup:'; then f="${GREEN}⚙ setup${R}"   # pile.md, "Setup"
+  elif [ -n "$task" ]; then f="${GREEN}● ${task}${R}"; [ -n "$projects" ] && f="$f ${DIM}(${projects})${R}"
   else f="${GREEN}○ no focus${R}"; fi
 
   pile=$(bash "$here/pile.sh" count . 2>/dev/null | head -1)

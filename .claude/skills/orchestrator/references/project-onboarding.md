@@ -91,6 +91,15 @@ Where to find it, in this order: `CONTRIBUTING.md`; `AGENTS.md`, `CLAUDE.md`, RE
 
 The base branch from this section is the `--base-branch` of every worktree the sub creates (`SKILL.md`, sub step 4), unless the user or autonomous mode says otherwise (`autonomous-mode.md`). The rest reaches the workers through their task specification (`task-spec.md`, "Contributing").
 
+## An empty or new project
+
+A new repository has no rules, docs or tests to map (SM-003, SM-011):
+
+- Set `status: none` in the `tests` and `promotion` blocks (checked, nothing there yet), with `null` for every command and empty lists. `{}` would read as "onboarding not done".
+- Each absence that matters (no tests, no CI, no rule files) is a known issue of the project, not a gap of the map.
+- The fingerprints have only the tree line (`memory.md`).
+- The first change defines the stack, the test framework and the docs layout in its design phase. After it, rebuild the map, set the blocks to `onboarded`, and the user approves the classification again.
+
 ## Approval and upkeep
 
 - The super reviews the map and the `tests` and `promotion` blocks.

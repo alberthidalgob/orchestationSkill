@@ -68,7 +68,7 @@ After that, the next routine report goes back to compact.
 
 | Role | Shape of its final report |
 |------|---------------------------|
-| sub → super | status; per project task: what was done, evidence, open items; decisions taken within its margin; questions in full sentences |
+| sub → super | status; per project task: what was done, evidence, open items; decisions taken within its margin; questions in full sentences. The whole report goes in `reports/tasks/<id>/closing.md`; the `worker_done` carries the status and at most three sentences in `--body`, and the report's path in `--report-path` (Orca's preamble asks for three sentences; SM-004) |
 | spec | status; documents changed as `path`, with the sections; questions in full sentences |
 | test | status; test groups written as `path`, with the requirement each covers; never anything about the code |
 | code | status; changes as `path:line-range — what`; `verified:`; never anything about tests |

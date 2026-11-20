@@ -78,7 +78,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
 9. **Record the setup** as the first decision in the new workspace's `reports\decisions.md` (path, projects, agents, decided by the user), and the first lines of `reports\index.md`. Then make the first commit of the workspace's repository.
 
-10. **Open the super for the user.** Recommended: **as an Orca bot**, with items and buttons for the user's decisions and its card in Activity. The user creates the bot in Orca and names it; then follow "Setting it up" in `super-bot.md`. Otherwise, as a terminal, so its session has a terminal handle for its lock (`SKILL.md`):
+10. **Open the super for the user**, only after everything above is committed: the setup session writes nothing in the workspace after the super starts (seen in the alpha: a late commit made the super's Health warning stale, SI-002). Recommended: **as an Orca bot**, with items and buttons for the user's decisions and its card in Activity. The user creates the bot in Orca and names it; then follow "Setting it up" in `super-bot.md`. Otherwise, as a terminal, so its session has a terminal handle for its lock (`SKILL.md`):
 
     ```
     orca agent launch --agent claude --worktree path:<workspace> --model <strong model> --effort <strong effort> --surface terminal --focus --json
@@ -109,6 +109,14 @@ Done by the super, at setup or later, always with the user's OK (it gives read p
    ```
    The repo id is the `id` in `orca repo show --repo path:<project> --json` (`result.repo.id`). Use one shared folder for every project, for example `C:\Git\orca-worktrees`: Orca puts each worktree in `<folder>\<project>\<name>`. Create the throwaway worktree again to check it, then remove it. Record the change as a decision.
 4. **No setup script is needed for the orchestrator.** Worktrees of the same repository share Claude Code's automatic memory (verified), so a test session and a code session would share what they remember. The sub turns the memory off itself in every worktree, before starting the worker (`SKILL.md`, sub step 4). Earlier alphas used a setup script in Orca for this: it failed on Windows (Orca runs setup scripts with `cmd.exe /c`), and the CLI cannot set it. If a project still has that script from an earlier alpha, ask the user to remove it in the Orca app and set agent startup back to start immediately. A setup script of the project's own (installing dependencies, for example) stays.
+
+## Creating a new project
+
+When the user wants a project that does not exist yet, the super creates its empty repository, with the user's OK on its name, path and remote. This is the one exception to critical rule 3: the super writes outside its folder only to create the repository, and never adds code (SI-008).
+
+1. `git init -b <default branch> <path>`, then an empty first commit (`git -C <path> commit --allow-empty -m "Initial commit"`), so the default branch exists for worktrees.
+2. A remote only if the user asks for one: `gh repo create <owner>/<name> --private --source <path> --push`. Secrets never go in it.
+3. Add it as in "Adding a project", record the decision, and create its sub (`create-sub-orchestrator.md`). Its onboarding is that of an empty project (`project-onboarding.md`).
 
 ## Later changes
 
