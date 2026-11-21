@@ -123,7 +123,7 @@ When the user wants a project that does not exist yet, the super creates its emp
 
 - **New project:** an icon from the gallery, as above.
 - **A project already in Orca:** the skill never writes in its repository, and Orca would not pick a new `icon.png` up anyway. The user picks the picture in the project's settings in Orca (a PNG up to 256 KB, kept in Orca's profile); offer the gallery's pictures for it. With a GitHub remote, Orca shows its GitHub avatar.
-- **Colour:** Orca's entries take a colour in the app; no CLI sets it. The setup can suggest one per role (`agent-support.md`, Orca's badge palette).
+- **Colour:** Orca's entries take a colour in the app; no CLI sets it. The setup can suggest one per role from Orca's badge palette: grey `#737373`, red `#ef4444`, orange `#f97316`, yellow `#eab308`, green `#22c55e`, teal `#14b8a6`, violet `#8b5cf6`, pink `#ec4899` (for example red for the super, orange for the subs, the same as the status line).
 - `templates/gallery/` holds pixel-art icons with their SVG: chest, tie, flask, orchestrator, camera, car, plant, polaroids. Add new ones the same way: 16×16 pixel art, exported at 256 px.
 
 ## Later changes
