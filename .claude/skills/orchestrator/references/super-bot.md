@@ -34,6 +34,9 @@ The user creates the bot in Orca (it cannot be created from a terminal: `orca bo
 4. The user tells it, in its chat, to take the super role. It checks the lock, takes it if it is free or gone, and records the decision.
 5. It turns every question to the user that `state/focus.md` lists as open into a `needs-you` item, and writes the item number next to it: a question asked in a terminal super's conversation does not reach the bot's chat (SB-002).
 
-**Its avatar.** The skill ships one: `templates/avatar-euler.svg` (256×256) and `avatar-euler.png` (512×512), Euler's identity under the half turn of the unit circle it describes, from 1 to −1; drawn by the super bot and approved by the user. The user may use a photo of their own instead. Orca keeps the avatar in `bot.json` (`"avatar": "mascot:…"`), which it rewrites, and no `orca bot` command sets it: and the Orca app does not take an image either (Orca 1.4.266, checked by the user and the super bot): today a bot can only have one of Orca's mascots. Orca has an internal way to store a PNG avatar for a bot, not exposed: the files wait in `templates/` until Orca offers it in the CLI or in the bot's page (SB-004).
+**Its avatar.** The default is `templates/avatar-orca-pixel.png` (pixel art: an orca conducting Claude, Codex and Gemini from a podium; `.svg` next to it), chosen by the user. `templates/avatar-euler.png` is an alternative, and so is any picture of the user's. A new bot starts with one of Orca's mascots (`bot.json`: `"avatar": "mascot:…"`), and no `orca bot` command sets an avatar. Verified with the user (Orca 1.4.266, SB-004):
+
+1. The user uploads any picture once as the bot's avatar in Orca. `bot.json` then says `"avatar": "upload:<hash>"`, and the picture is `<bot home>/avatar.png`.
+2. Copy the chosen PNG over `<bot home>/avatar.png` and restart Orca: the new picture shows; the hash does not need to change.
 
 Moving an existing terminal super to a bot is the same, after the terminal super has committed and removed its lock (or is gone).

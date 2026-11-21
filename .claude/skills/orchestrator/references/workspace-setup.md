@@ -116,7 +116,15 @@ When the user wants a project that does not exist yet, the super creates its emp
 
 1. `git init -b <default branch> <path>`, then an empty first commit (`git -C <path> commit --allow-empty -m "Initial commit"`), so the default branch exists for worktrees.
 2. A remote only if the user asks for one: `gh repo create <owner>/<name> --private --source <path> --push`. Secrets never go in it.
-3. Add it as in "Adding a project", record the decision, and create its sub (`create-sub-orchestrator.md`). Its onboarding is that of an empty project (`project-onboarding.md`).
+3. **Its icon**, with the user's OK on the picture: copy one from `templates/gallery/` (pixel art, 256 px PNG) to `<path>/icon.png` and commit it, **before** `orca repo add`. Orca looks for a project's icon in its checkout (`icon.png`, `logo.png`, `favicon.png`, `public/…` and similar, PNG or WebP up to 256 KB) only when the repository is added; a repository with a GitHub upstream gets its GitHub avatar instead (Orca 1.4.266, seen by the super bot, SB-011).
+4. Add it as in "Adding a project", record the decision, and create its sub (`create-sub-orchestrator.md`). Its onboarding is that of an empty project (`project-onboarding.md`).
+
+## Project icons and colours
+
+- **New project:** an icon from the gallery, as above.
+- **A project already in Orca:** the skill never writes in its repository, and Orca would not pick a new `icon.png` up anyway. The user picks the picture in the project's settings in Orca (a PNG up to 256 KB, kept in Orca's profile); offer the gallery's pictures for it. With a GitHub remote, Orca shows its GitHub avatar.
+- **Colour:** Orca's entries take a colour in the app; no CLI sets it. The setup can suggest one per role (`agent-support.md`, Orca's badge palette).
+- `templates/gallery/` holds pixel-art icons with their SVG: chest, tie, flask, orchestrator, camera, car, plant, polaroids. Add new ones the same way: 16×16 pixel art, exported at 256 px.
 
 ## Later changes
 
