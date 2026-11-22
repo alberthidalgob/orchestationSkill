@@ -83,9 +83,15 @@ Verified (Orca 1.4.266, 2026-11-20, with a probe worker; SI-007, SI-010, SM-008,
 
 The usage limit stops every session of the agent at once. Claude Code says so ("limit reached", "continuing automatically at …"), and an Orca restart in the meantime can lose every terminal (SI-013).
 
-1. **Before it: the usage check.** `limits.usage` in the super's `.orchestrator.json` sets the window and a budget of tokens read in it: `{ "window_hours": 5, "budget": <tokens> }`. Nobody publishes the plan's limit in tokens: the user sets the budget from experience (in the alpha, the 5-hour limit of a Claude plan came at about 30M tokens read; SI-012), and `null` turns the check off. Before starting any sub or worker, the super runs `bash <skill folder>/scripts/tokens.sh <workspace> --hours <window_hours> --also <worktrees folder> --total`, and each sub asks the super instead of starting work past it:
+1. **Before it: the usage check.** `limits.usage` in the super's `.orchestrator.json` sets the window, a budget of tokens read in it, and the workers' worktrees folder: `{ "window_hours": 5, "budget": <tokens>, "worktrees": "<folder>" }`. Nobody publishes the plan's limit in tokens: the user sets the budget from experience (in the alpha, the 5-hour limit of a Claude plan came at about 30M tokens read; SI-012), and `null` turns the check off. Every orchestrator, super or sub, starts its subs and workers through the check, never with a bare `worker-start`:
+
+   ```bash
+   bash <skill folder>/scripts/launch.sh <your folder> [--essential] <worker-start arguments...>
+   ```
+
+   It finds the super's config, counts the window with `tokens.sh --total`, applies the steps below, and only then runs the start through `orca.sh` (exit 3 = refused, with the reason). With `--agent codex` it also reads Codex's own quota (`rate_limits` in its newest rollout, with the time it resets): the budget and a provider's quota are separate limits, and either one stops a start. Starts are taken one at a time under a lock. Verified on the alpha's transcripts (2026-11-22): 42 % went on, 85 % was refused without `--essential`, 253 % was refused.
    - below 80 % of the budget: go on;
-   - from 80 %: start nothing new that is not needed to finish the open step; tell the user once, with the table (`tokens.sh` without `--total`);
+   - from 80 %: start nothing new that is not needed to finish the open step (`--essential`); tell the user once, with the table (`tokens.sh` without `--total`);
    - from 95 %: every orchestrator writes down where it is and commits (the next session will resume from that), and no session is started until the window turns.
 2. **When a session reports the limit:** start nothing new; schedule the resume (below); record it in `reports/sessions-log.md`; tell the user, with the time it resumes, and whether another agent could take the work meanwhile (`agent-support.md`).
 3. **After a crash or restart, resume:**
