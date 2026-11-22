@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0-alpha.6 · 2026-11-22
+
 ### Changed (less context per session)
 - `SKILL.md` goes from 36.5 KB to 23.3 KB: the super and sub flows move to `roles/super.md` and `roles/sub.md`, and each orchestrator reads only its own; the lock format goes to `references/session-lock.md`, Orca failure handling to `references/orca-failures.md`. `templates/AGENTS.md` and the reload's header are shorter and point to the role file.
 - Workers get `autoCompactWindow: 160000` in their worktree's `settings.local.json`, next to `autoMemoryEnabled: false`.

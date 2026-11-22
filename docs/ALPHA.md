@@ -1,6 +1,6 @@
 # Alpha testing guide
 
-Version `0.3.0-alpha.5`: memory reloaded by a hook with health warnings, corrections recorded in every decision, the pile, communication rules by direction, and workers on the `standard` tier (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
+Version `0.3.0-alpha.6`: less context per session (the skill split by role, records that close finished sessions, a compact Antigravity reload, automatic compaction for workers), every start through a usage check, Codex support, and the sub skeleton in one call (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
 
 ## Before you start
 
