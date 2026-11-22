@@ -1,5 +1,6 @@
 {
   "autoMemoryEnabled": false,
+  "autoCompactWindow": 160000,
   "hooks": {
     "SessionStart": [
       {
