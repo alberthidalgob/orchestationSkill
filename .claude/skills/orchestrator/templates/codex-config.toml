@@ -1,0 +1,4 @@
+# .codex/config.toml of an orchestrator folder run by Codex (references/agent-support.md).
+# Codex compacts the conversation by itself once the context passes this many tokens,
+# as autoCompactWindow does for Claude Code (references/context.md, "Resetting yourself").
+model_auto_compact_token_limit = 160000

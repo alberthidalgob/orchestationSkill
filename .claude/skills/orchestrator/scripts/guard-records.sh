@@ -65,7 +65,16 @@ case "$tool" in
     [ "$tool" = Write ] && [ ! -e "$p" ] && exit 0   # creating a missing record is fine
     refuse "$(printf '%s' "$p" | grep -o -i -E "$rec\$")"
     ;;
-  Bash|PowerShell)
+  apply_patch)   # Codex edits with a patch: "*** Update File: <path>" or "*** Delete File: <path>"
+    # the patch is one JSON string: its lines are separated by a literal \n
+    { jstr command; jstr input; jstr patch; } | sed 's/\\n/\n/g' | tr '\\' '/' |
+      sed -n -E 's/^\*\*\* (Update|Delete) File: *//p; s/^\*\*\* Move to: *//p' | tr -d '\r' |
+      while read -r p; do
+        case "$p" in /*|[A-Za-z]:*) ;; *) p="$cwd/$p" ;; esac
+        printf '%s' "$p" | grep -q -i -E "(^|/)$rec\$" && owned "$p" && refuse "$(printf '%s' "$p" | grep -o -i -E "$rec\$")" || :
+      done || exit 2   # refuse ends the loop's subshell with 2
+    ;;
+  Bash|PowerShell|exec|shell|shell_command|local_shell)
     c=$(jstr command | tr '\\' '/'); [ -n "$c" ] || exit 0
     printf '%s' "$c" | grep -q -E '(record|orca)\.sh' && exit 0
     hit=$(printf '%s' "$c" | grep -o -i -E "$rec" | head -1); [ -n "$hit" ] || exit 0

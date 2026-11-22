@@ -15,12 +15,15 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 | **CLI Orca launches** | `claude` | `agy` (Orca runs `agy --dangerously-skip-permissions --prompt-interactive ...`) | `codex` |
 | **Instruction file** | `CLAUDE.md`. Ours only imports `AGENTS.md` (`@AGENTS.md`) | `AGENTS.md` or `GEMINI.md` | `AGENTS.md` |
 | **Looks for instruction files** | From the working directory up to the root of the disk | From the working directory up to the root of the git repository (verified: a sub, its own repository, loads only its own `AGENTS.md`) | — |
+| **Hooks** | `.claude/settings.json` (`templates/claude-settings.json`) | `.agents/hooks.json` (`templates/agy-hooks.json`) | `.codex/hooks.json` (`templates/codex-hooks.json`, through `scripts/codex-hook.sh`); Codex asks the user to trust a hook before it runs |
+| **Automatic compaction** | `autoCompactWindow` in the settings | `/compact`; `AGY_CLI_AUTO_COMPACT_OVERRIDE` to test | `model_auto_compact_token_limit` in `.codex/config.toml` (`templates/codex-config.toml`) |
+| **Transcripts (for `tokens.sh`)** | `~/.claude/projects/` | `~/.gemini/antigravity-cli/brain/` (not read yet) | `~/.codex/sessions/**/rollout-*.jsonl`, read |
 | **User-level skills** | `~/.claude/skills/` | `~/.gemini/config/skills/` (a real folder: a link or junction there is ignored, verified), or a folder declared in `~/.gemini/config/skills.json` | `~/.codex/skills/` or `~/.agents/skills/` |
 | **Project-level skills** | `.claude/skills/` | `.agents/skills/` | `.agents/skills/` |
 | **Automatic memory** | Per folder, kept in `~/.claude/projects/`. Off with `.claude/settings.json`: `{ "autoMemoryEnabled": false }`, or the environment variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | Knowledge items in `~/.gemini/antigravity/knowledge/`. None were written in the probes, and there is no documented setting to turn them off (to watch). Transcripts: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript.jsonl` | — |
 | **Delegate reading to a cheaper model** | Yes: subagents with their own model | — (as an orchestrator, start a `light` worker for the reading instead) | — |
-| **Can be an orchestrator** | Yes | Yes for the role (verified through Orca); a full task as a sub is to verify | To verify |
-| **Status** | Verified (Claude Code 2.1.319) | Verified with `agy` 1.5.9 (2026-11-19), also launched by Orca | Not installed, nothing verified |
+| **Can be an orchestrator** | Yes | Yes for the role (verified through Orca); a full task as a sub is to verify | To verify: the skill is installed (`~/.agents/skills/orchestrator`, a junction), its hooks are not tested in a session yet |
+| **Status** | Verified (Claude Code 2.1.319) | Verified with `agy` 1.5.9 (2026-11-19), also launched by Orca | Worker verified (codex 0.171, 2026-11-22): launched by Orca with `worker-start --agent codex`, it read its task and reported `worker_done` |
 
 `—` means not known yet. Fill it in when it is verified, and say how.
 
@@ -30,6 +33,15 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 - Inside one git repository, the root and all its subfolders share one automatic memory. Separate repositories get separate memories. Worktrees of one repository share the main repository's memory.
 - `autoMemoryEnabled: false` turns the memory off for that folder only; subfolders need their own copy. `--settings '{"autoMemoryEnabled":false}'` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` do it for one launch.
 - **`SessionStart` hook (verified, Claude Code 2.1.328, 2026-11-19):** a hook in the folder's `.claude/settings.json` with matcher `startup|resume|clear|compact` runs at each of those moments, and what it prints enters the model's context. After a compaction the earlier hook output is gone from the context and the `compact` run adds the new one, so it is the reliable way to reload memory. The model treats hook output as context, not as orders: it quoted an instruction printed by the hook ("read state/focus.md") but did not follow it. A reload hook must print the content itself, not an instruction to read it.
+
+### Known about Codex (codex 0.171, 2026-11-22)
+
+- Installed with npm (`npm i -g @openai/codex`); Orca needs `codex` on the PATH. Before choosing it, check `where codex`.
+- **As a worker (verified):** `launch.sh ... --agent codex` started it through Orca with no one at its terminal; it read its specification and reported `worker_done` with `outcome: succeeded`. Its shell is PowerShell on Windows (`exec` tool calls).
+- **Skills:** it reads `~/.agents/skills/` (where Orca installs its own skills) and `.agents/skills/`. The orchestrator skill is linked there as a junction, like the link for Claude Code.
+- **Hooks (from the program, not yet run in a session):** `.codex/hooks.json` with `SessionStart` (`startup|resume|clear|compact`) and `PreToolUse`; the hook gets `tool_name`, `tool_input` and `cwd` on stdin, and exit 2 with the reason on stderr blocks the tool, as in Claude Code. `SessionStart` returns its context as `hookSpecificOutput.additionalContext` (what `codex-hook.sh reload` prints). Codex keeps a trust hash per hook: the user trusts new hooks once in the client.
+- **Edits** go through `apply_patch` (`*** Update File: <path>`), which `guard-records.sh` reads too (tested on sample inputs).
+- **Usage:** each rollout has `token_count` events (`last_token_usage`, where `input_tokens` includes `cached_input_tokens`) and the provider quota (`rate_limits.primary.used_percent`, `resets_at`, a 300-minute window). `tokens.sh` counts the first, `launch.sh` checks the second.
 
 ### Known about Antigravity
 
@@ -56,4 +68,4 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 ## Pending
 
 - Antigravity: the memory reload in a session launched by Orca; a way to turn off its knowledge items if it ever writes them.
-- Codex: install it, then verify the same, and fill in its column.
+- Codex: run its hooks in a session (the reload, both guards, the trust prompt) and a full task as a sub, in a folder Orca knows.

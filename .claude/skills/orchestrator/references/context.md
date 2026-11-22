@@ -36,7 +36,7 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
 
 **Other agents:**
 - Antigravity (agy 1.5.12) compacts by itself too, has `/compact`, and lets you choose the size of the context window. Its program reads an environment variable `AGY_CLI_AUTO_COMPACT_OVERRIDE` (found in the program on 2026-11-22). Its format is not known yet, and a test is pending until the Gemini quota is back.
-- Codex: to check when it is used.
+- Codex: `model_auto_compact_token_limit = 160000` in the folder's `.codex/config.toml` (`templates/codex-config.toml`); it also has `/compact`. Found in the program, to verify in a session.
 
 Memory is in files, so a reset loses nothing that was written down. In Claude Code, `/clear` empties the conversation and `/compact` replaces it with a summary; both run the `SessionStart` hook, which prints the memory back (`memory.md`).
 
