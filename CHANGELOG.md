@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Changed (less context per session)
+- `SKILL.md` goes from 36.5 KB to 23.3 KB: the super and sub flows move to `roles/super.md` and `roles/sub.md`, and each orchestrator reads only its own; the lock format goes to `references/session-lock.md`, Orca failure handling to `references/orca-failures.md`. `templates/AGENTS.md` and the reload's header are shorter and point to the role file.
+- Workers get `autoCompactWindow: 160000` in their worktree's `settings.local.json`, next to `autoMemoryEnabled: false`.
+- `reload.sh` prints a compact block at Antigravity's every-turn injection: lower caps and no project map check (a 18 KB sub block goes to 11 KB, and less once its finished sessions are closed).
+- `record.sh session set` with a `done…`, `stopped…`, `failed…` status closes the session: finished rows were left in `state/sessions.md` (40 in one sub) and reloaded at every session start.
+- Codex hooks run through `cmd /c` on Windows: `templates/codex-hooks.json` has a `commandWindows` with Git Bash's full path. The two-step trust (folder, then hooks; again after any change) is documented (`references/agent-support.md`).
+
+### Added
+- `scripts/create-sub.sh`: the sub's skeleton, its commit and its Orca registration in one re-runnable call; it writes only what is missing (`references/create-sub-orchestrator.md`).
+
 ### Changed
 - From the super bot's first feedback: a sub's own-folder check counts only `liveness: live` dispatches, since gone ones stay `unverifiable` (SB-001); a super bot that takes over turns the open questions to the user into items (SB-002); item options take an optional ` | <detail>` (SB-003).
 - The lock file has a fixed format (SM-001). `pile.sh` is always called by its full path in the skill's folder (SI-014). A sub's final report goes in `closing.md`, with three sentences and `--report-path` on `worker_done` (SM-004). Long messages go with `--body-file`, written with the file tools (SM-005, SM-006). The setup commits everything before opening the super (SI-002).

@@ -10,7 +10,11 @@ Only the super-orchestrator does this.
    - read permission for that project.
 
    In autonomous mode you may create a sub without asking **only if its project is already in your `projects` list**. Reading a project that is not in the list always needs the user's OK (critical rule 5), even in autonomous mode.
-2. **Create the sub's folder** `<workspace>\subs\<name>\` with:
+2. **Create the sub's folder** with one call, which also does step 4:
+   ```
+   bash <skill folder>/scripts/create-sub.sh <workspace> <sub name> <project path> [<project name>]
+   ```
+   It is re-runnable: it writes only what is missing, never overwrites, commits the skeleton and lists what it wrote and what it kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, the `agents` block. The list below is what it builds, for checking it or doing it by hand. `<workspace>\subs\<name>\` with:
    - `.orchestrator.json` (template below). Write Windows paths with forward slashes or doubled backslashes, and check that the file parses after writing it (`workspace-setup.md`, step 7),
    - `CONTEXT.md` (template below),
    - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it; the import is inside the sub's folder, so it asks nothing). The sub needs its own copies: as its own git repository, some agents stop looking at its root, and Claude Code does not follow the workspace's import from it (`agent-support.md`),
