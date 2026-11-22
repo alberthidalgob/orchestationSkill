@@ -34,7 +34,9 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
 
 **Automatic, in Claude Code.** The skill's settings (`templates/claude-settings.json`, `templates/bot-claude-settings.json`) set `"autoCompactWindow": 160000`: Claude Code compacts the conversation by itself as the context nears that size, in terminals and in a bot's chat alike, and the `SessionStart` hook reloads the memory after it. Nobody has to remember it. Verified (Claude Code 2.1.330, 2026-11-22): a session with the window at 100000 compacted itself three times while reading files (`compact_boundary`, `trigger: auto`, at 66k–140k). The minimum is 100000; it only lowers a larger window. It is a ceiling: the `/clear` at a task boundary below still saves more, since a summary is kept.
 
-**Other agents:** Antigravity and Codex have no such setting verified yet (pending; for Codex, to check when it is used).
+**Other agents:**
+- Antigravity (agy 1.5.12) compacts by itself too, has `/compact`, and lets you choose the size of the context window. Its program reads an environment variable `AGY_CLI_AUTO_COMPACT_OVERRIDE` (found in the program on 2026-11-22). Its format is not known yet, and a test is pending until the Gemini quota is back.
+- Codex: to check when it is used.
 
 Memory is in files, so a reset loses nothing that was written down. In Claude Code, `/clear` empties the conversation and `/compact` replaces it with a summary; both run the `SessionStart` hook, which prints the memory back (`memory.md`).
 
