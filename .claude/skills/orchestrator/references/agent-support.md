@@ -63,7 +63,7 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 
 - **Every orchestrator folder** (the workspace and each sub) has `AGENTS.md` with the role rules, a `CLAUDE.md` (in a sub, it imports `AGENTS.md`; in the workspace, a full copy, so subs below it have no external import), and the settings that turn off the automatic memory of every agent that has one and can run there.
 - **The skill is installed for each agent the user runs orchestrators with**, pointing to the same folder (a link for Claude Code, `skills.json` for Antigravity), so there is one copy to update (README).
-- **Turning off the memory of worker sessions** in a project's worktrees is done by the sub, in each worktree, before it starts the worker (`SKILL.md`, sub step 4), for each agent that has a memory.
+- **Turning off the memory of worker sessions** in a project's worktrees is done by the sub, in each worktree, before it starts the worker (`roles/sub.md`, step 4), for each agent that has a memory.
 
 ## Pending
 

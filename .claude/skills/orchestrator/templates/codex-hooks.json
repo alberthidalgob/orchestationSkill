@@ -6,7 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/codex-hook.sh\" reload <workspace, forward slashes, only for a super bot>",
+            "command": "bash \"<skill folder>/scripts/codex-hook.sh\" reload <workspace, only for a super bot>",
+            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" reload <workspace, only for a super bot>",
             "timeout": 20
           }
         ]
@@ -18,12 +19,14 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/codex-hook.sh\" guard-cd",
+            "command": "bash \"<skill folder>/scripts/codex-hook.sh\" guard-cd",
+            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" guard-cd",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/codex-hook.sh\" guard-records",
+            "command": "bash \"<skill folder>/scripts/codex-hook.sh\" guard-records",
+            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" guard-records",
             "timeout": 10
           }
         ]

@@ -52,7 +52,7 @@ An item in the outbox:
 | Type | What | Asks the super for |
 |------|------|--------------------|
 | `answer` | The answer to a question of the super that did not ask to interrupt (below). Carries the question's ID: `· Q-007` | Nothing: it is what the super asked for |
-| `question` | Something the sub cannot settle itself (`SKILL.md`, sub step 6) | An answer |
+| `question` | Something the sub cannot settle itself (`roles/sub.md`, step 6) | An answer |
 | `decision` | A choice for the user | A decision |
 | `task` | Work the sub proposes: a new task, a split, a follow-up | A yes or no |
 | `report` | A task done, progress, a result | Nothing: read and close |

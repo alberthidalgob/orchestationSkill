@@ -89,7 +89,7 @@ Where to find it, in this order: `CONTRIBUTING.md`; `AGENTS.md`, `CLAUDE.md`, RE
 
 **If the project has no written contribution rules,** record what the history shows as `INFERRED`, and propose to the user, through the super, a task to write the project's `CONTRIBUTING.md` from it. Writing it is the user's decision: the sub never adds it on its own.
 
-The base branch from this section is the `--base-branch` of every worktree the sub creates (`SKILL.md`, sub step 4), unless the user or autonomous mode says otherwise (`autonomous-mode.md`). The rest reaches the workers through their task specification (`task-spec.md`, "Contributing").
+The base branch from this section is the `--base-branch` of every worktree the sub creates (`roles/sub.md`, step 4), unless the user or autonomous mode says otherwise (`autonomous-mode.md`). The rest reaches the workers through their task specification (`task-spec.md`, "Contributing").
 
 ## An empty or new project
 

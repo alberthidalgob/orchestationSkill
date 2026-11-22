@@ -36,7 +36,7 @@ Only the super-orchestrator does this.
    orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --keep-open --agent <agent> --model <model of its tier> [--effort <level>] --json
    ```
    - `--keep-open` is required: without it, Orca closes the sub as soon as it reports its first task. The sub must stay open for the next ones. Its dispatch ID, in the receipt, identifies it in its lock (`SKILL.md`).
-   - Record the receipt in `state/sessions.md`: the dispatch ID and the Orca task ID (`task_…`), which a retry needs. If the receipt says `outcome_unknown` or `turn_start_unobserved`, the task may not have reached the sub: follow "When something fails in Orca" (`SKILL.md`).
+   - Record the receipt in `state/sessions.md`: the dispatch ID and the Orca task ID (`task_…`), which a retry needs. If the receipt says `outcome_unknown` or `turn_start_unobserved`, the task may not have reached the sub: follow `references/orca-failures.md`.
    - Use absolute paths; never `cd` into the sub's folder (`SKILL.md`).
    - Everything the sub needs at start goes **inside the specification**: never send it a message right after `worker-start` with notes you forgot. A message to a dispatch that has not taken its task yet, or has just finished, can start a second session in the same folder (seen in the alpha, SI-019).
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.

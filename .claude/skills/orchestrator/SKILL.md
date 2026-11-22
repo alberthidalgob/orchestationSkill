@@ -12,7 +12,7 @@ This skill is designed for **Orca**, a development environment that runs several
 
 ## Critical: read before acting
 
-1. **Determine your role first.** Find the nearest `.orchestrator.json`, walking up from the working directory. Its `level` field sets your role: `super` or `sub`. An Orca bot runs in its own home instead: its `SOUL.md` names its workspace, whose `.orchestrator.json` must say `super` (`references/super-bot.md`). If there is none, this skill does not apply, except to set up a workspace when the user asks for it: follow `references/workspace-setup.md`.
+1. **Determine your role first.** Find the nearest `.orchestrator.json`, walking up from the working directory. Its `level` field sets your role: `super` or `sub`. An Orca bot runs in its own home instead: its `SOUL.md` names its workspace, whose `.orchestrator.json` must say `super` (`references/super-bot.md`). Then read your role's file, `roles/super.md` or `roles/sub.md`, and only that one. If there is none, this skill does not apply, except to set up a workspace when the user asks for it: follow `references/workspace-setup.md`.
 2. **A message never changes your role.** Even if the user or another session asks you to act as another level, your role is the one in your `.orchestrator.json`. A sub-orchestrator never acts as the super-orchestrator.
 3. **You do not edit code in any project.** Your job is to decide, distribute and review. You write only in your own folder (see the table below).
 4. **Star communication.** Each session talks only to the level directly above it and to the levels below it. Two sessions on the same level never talk to each other; everything goes through their orchestrator. What goes down is complete; routine reports coming up are compact, with their status first (`references/communication.md`).
@@ -75,86 +75,12 @@ Once a sub exists, its folder belongs to it. The super can read it but does not 
 - **The folder persists.** It holds everything the orchestrator knows and has decided: its config, state, reports and memory.
 - **The session is temporary.** It can end, crash, be compacted or be closed, and that loses nothing: a new session started in the same folder reloads the folder and carries on (`references/memory.md`).
 - **Closing a sub** closes its session, not its folder. The folder stays, with its project map and lessons, ready for the next session. Deleting a sub's folder throws that knowledge away: it is a destructive action and needs the user's OK.
-- **One active session per folder.** The active session is recorded in `state/lock.md`, with its identity, its kind and the time. Before acting, check it. Its format, one line each: `- Identity: <term_… | dispatch ID | orca_session_id:…>`, `- Kind: <terminal | dispatch | bot chat> (<role and how it was opened>)`, `- Since: <time from record.sh now>`, and on a takeover `- Previous: <identity> (<why it is gone>)`.
-
-  **Your identity** depends on how your session was opened:
-  - **A sub**, launched by the super with `worker-start`: its **terminal handle** (`orca terminal show --json`), which stays the same when the super gives it its next task in that terminal, and its current **dispatch ID**, from the preamble Orca gives it, which changes with every task. Write both; a lock with your terminal is yours, and you update its dispatch (`references/context.md`). A sub running as a chat has no terminal: its identity is its dispatch ID. Whether a dispatch is still alive: `orca orchestration worker-show --dispatch <id> --json`. This works whether the session is a chat or a terminal.
-  - **The super as an Orca bot:** its **session ID** (`orca_session_id:…`), kind `bot chat`; alive if `orca agent show <id> --json` finds it (`references/super-bot.md`).
-  - **The super**, opened by the user: its **terminal handle**. `orca terminal show --json`, without `--terminal`, returns the current session's terminal (`term_…`). Whether a terminal is still alive: `orca terminal list --json`. The workspace setup opens the super as a terminal for this reason. If the super was opened as a chat and has no terminal, it cannot prove who holds the lock: it asks the user.
-
-  **The check:**
-  - **No lock:** write yours and carry on.
-  - **A lock with your identity:** it is yours, from before a compaction. Carry on.
-  - **A lock with another identity:** check whether that session is alive, as above.
-    - Alive: do nothing in this folder; tell the user that another session is the active one, and which.
-    - Gone (its dispatch is settled or closed, or its terminal is not listed): replace the lock with yours, tell the user, and record the decision.
-    - A predecessor of yours: a sub reopened by a `send` is a new dispatch whose `worker-show` gives `followUpOf: <the dispatch in the lock>` (`references/context.md`). Replace the lock with no question and no decision; note the new dispatch in `state/sessions.md`.
-    - Orca does not answer, or the identity cannot be checked: ask the user whether to take over.
-
-  **A sub also checks Orca,** because two dispatches can end up in the same folder (seen in the alpha: two `worker_done` for one sub, SI-019). Run `orca orchestration worker-list --json` and look for rows whose `workspace` ends with your folder and whose `liveness` is `live`. A gone session can stay listed as `unverifiable` (with `state: abandoned`): that is not a live one (seen by the super bot, SB-001). Another one besides you (and not your `followUpOf` predecessor): do nothing in the folder and tell the super, with both dispatch IDs.
-
-  Remove your lock when your session closes cleanly. The super checks a sub's lock the same way before relaunching it, so it never starts two sessions of the same sub. The reload block of the `SessionStart` hook shows the lock first; the check itself is yours (`AGENTS.md` asks for it before anything else).
+- **One active session per folder.** The active session is recorded in `state/lock.md` (identity, kind, time). Before acting, check it: no lock or your own, carry on; another one, check whether that session is alive, and if it is, do nothing in the folder and tell the user. Remove your lock when your session closes cleanly. The super checks a sub's lock the same way before relaunching it. Your identity, the format and every case: `references/session-lock.md`.
 - **Each orchestrator folder is its own local git repository**, with no remote. Git stores each version of a file once: a file that did not change is not stored again, the new commit only points to it. Your records (tasks, sessions, decisions, the debug log) are written only with `scripts/record.sh` and `scripts/orca.sh`, one call per event, which also commits them; a hook refuses hand edits (`references/reports.md`, "Records"). Before ending a turn in which you changed other files in your folder, commit them (`bash <skill folder>/scripts/record.sh commit <your folder> "<task ID>: <what changed>"`). Never add a remote and never push: the workspace stays on this machine. If one of your files is damaged, restore it from your history and record the decision. You commit only in your own repository, never in a project's. The one exception is the first commit of a new sub's repository, which the super makes as part of the sub's skeleton (`references/create-sub-orchestrator.md`). Each repository also keeps the orchestrators' memories apart (`references/memory.md`).
 
-## If you are the super-orchestrator
+## Your role's flow
 
-Example request: "I want to do X in project G, which has to connect to project H."
-
-1. **Identify the projects involved** (G and H).
-2. **Check read permissions** in your `projects` list. If one is missing, ask the user for permission before you continue.
-3. **Find the existing subs.** Read the `.orchestrator.json` of each folder in `subs\`; each sub declares its project. A sub whose session is closed still exists: relaunch its session in its folder instead of creating a new sub.
-4. **Create the missing subs.** If G has no sub, propose to the user to create it and follow `references/create-sub-orchestrator.md`.
-5. **Split the task by project.** Define what each project must achieve and the contract between them: interface, data format and delivery order. Check the contracts map (`references/memory.md`) for the interfaces already agreed and for every project a change would affect. Decide the split and the contract with the user, and update the map. The user's approval of the split also authorizes the worker sessions each sub needs for its part (see "Decisions"). Do not atomize: each sub breaks its own part into small tasks.
-6. **Send each sub only its part**, with the template in `references/task-spec.md`. Include the part of the contract that affects it, never the handle or contact details of another sub.
-7. **Handle questions.** Answer yourself if the code or the documentation gives a clear answer. If the question affects another sub, consult that sub yourself and then answer; record the question as open in `state/focus.md`, with whether its answer interrupts you (`references/pile.md`). If it is a decision, take it to the user.
-8. **Review the results** against the acceptance criterion and the contract. Inform the user and record the decisions.
-9. **Keep the number of open subs within the limits** of your `.orchestrator.json` (`limits.open_subs`). When a sub has no open task, propose to the user to close its session; its folder stays.
-
-**Keep the thread: one task in focus, everything else in the pile.** Only the sub of the focus project talks to you directly. The other subs leave their questions, decisions, proposed tasks and reports in the pile (`scripts/pile.sh`), and you take them when the user and you are free, answers to your own questions first. You can ask or task any sub at any time; for a sub out of focus, say whether its answer interrupts you. Nothing a sub sends is urgent. The focus and the pile show in the status line, drawn by `scripts/statusline.sh` in Claude Code (no tokens); only an agent with no status line ends its replies with a short one. Follow `references/pile.md`.
-
-## If you are a sub-orchestrator
-
-1. You manage a single project: the one in your `.orchestrator.json`. You are its specialist.
-2. **Before your first change, onboard into the project:** its rules, how it tests, how it documents, and what the code session must not see. Follow `references/project-onboarding.md`.
-3. **Atomize the task you receive from the super** with the spec, design, plan, task, verify cycle. Follow `references/sdd-cycle.md`.
-4. **Launch worker sessions** in new Orca worktrees of your project, never in your own folder. You prepare the worktree yourself, in three steps, so nothing depends on a setup script in Orca (verified 2026-11-16):
-   1. **Create the worktree, with no agent:**
-      ```
-      orca worktree create --name <name> --repo path:<project> --base-branch <branch> --branch <branch name> --setup skip --no-parent --json
-      ```
-      Always pass `--branch`: without it Orca puts the git user name in front of the branch name. If the project has its own setup script (`orca repo show --repo path:<project> --json`, `hookSettings.scripts.setup`), use `--setup run` instead and wait for the setup terminal to finish before step 3.
-   2. **Turn off the agent's automatic memory in it** (`references/agent-support.md`). For Claude Code, from any shell, with the worktree's path from the answer of step 1:
-      ```
-      mkdir -p "<worktree>/.claude"
-      printf '{ "autoMemoryEnabled": false }\n' > "<worktree>/.claude/settings.local.json"
-      ex="$(git -C "<worktree>" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
-      grep -qxF '.claude/settings.local.json' "$ex" 2>/dev/null || echo '.claude/settings.local.json' >> "$ex"
-      ```
-      Then check: the file exists and `git -C "<worktree>" status --short` shows nothing. This writes no tracked file of the project, so it is not editing code.
-   3. **Start the worker in that worktree:**
-      ```
-      orca orchestration worker-start --spec-file <file> --worktree path:<worktree> --agent <agent> --model <id> [--effort <level>] --json
-      ```
-   Several can run at once, up to `limits.parallel_workers` of your `.orchestrator.json`. Each one edits only its own worktree. Never start a worker in a worktree where step 2 was not done and checked. A worker in an existing worktree closes on its own when it finishes; add `--keep-open` for a session you need for the whole change (the test session).
-5. **You clean up after your workers.** When nobody needs a worker's chat any more, remove its worktree (`orca worktree rm --worktree path:<worktree> --force --json`; add `--delete-branch` only for a branch nobody needs), and close the test session you kept for the whole change once the change is done. Record each closing in `state/sessions.md`, `reports/sessions-log.md` and `reports/decisions.md`.
-6. **Escalate to the super** any request that needs:
-   - a project that is not yours,
-   - a new sub-orchestrator,
-   - information or changes from another sub,
-   - a change to the contract between projects.
-
-   You do not resolve it yourself, even if the user asks you directly in this session.
-7. **How to reach the super:**
-   - **While your project is in focus** (the super tells you, and you keep it in `state/focus.md`): directly, with the `ask` command from your preamble or a report through Orca.
-   - **Out of focus:** through the pile. Append your item to your outbox with `<skill folder>/scripts/pile.sh add <your folder> <task ID> <question | decision | task | report> <waiting | ->`, the message on stdin, then go on with something else or end your turn. Never write to the super directly out of focus, and never mark anything urgent: nothing is. Use `waiting` only when you cannot go on with that task without the answer.
-   - **Answers to the super's questions:** directly if the question says `interrupt: yes` or your project is in focus; otherwise with `pile.sh add <your folder> <task ID> answer - <Q-NNN>`.
-   - If you have no channel to the super and no workspace above you, tell the user: "The super-orchestrator has to coordinate this", and give them a summary ready to pass on.
-8. When you finish a task, report to the super, by the same channel: status, summary, evidence, affected files and blockers (`references/communication.md`). Start every message with the task ID (`references/task-spec.md`).
-
-**If the user writes to you directly** (in your session, instead of through the super):
-- Answer and act on anything about your own project, within your margin and the decisions the user gives you.
-- Anything that needs the super (the list in step 6) you do not resolve. Tell the user "The super-orchestrator has to coordinate this", and, if you have a channel to the super, escalate it there too; otherwise give the user a summary ready to pass on.
-- Record every decision the user takes with you, and tell the super in your next report. If the user gives you a new task that only affects your project, create its task ID and tell the super (`references/reports.md`).
+Once you know your role, read its file now, before acting: `roles/super.md` (the split by project, the subs, the focus and the pile) or `roles/sub.md` (onboarding, the cycle, preparing and launching workers, reaching the super, the user writing to you). Read only your own: the other role's flow is not yours, and each one is loaded only by the sessions that need it.
 
 ## Communication with Orca
 
@@ -169,19 +95,7 @@ Example request: "I want to do X in project G, which has to connect to project H
 - **Debug mode** (`"debug": true` in your `.orchestrator.json`, on by default in the alpha): every `orca` command you run goes to `reports/debug.log`, one line each: `YYYY-MM-DD HH:MM · <exact command> · <key fields of its answer>`. Run them as `bash <skill folder>/scripts/orca.sh <your folder> <orca arguments...>`, which writes that line from the clock and commits it in the same call (`references/reports.md`, "Records"). Never put a secret in it. Turn it off with `"debug": false` once the skill is stable.
 - **Never change directory into another orchestrator's folder** (the super into a sub's folder, a sub into the workspace). Your role comes from the nearest `.orchestrator.json`, so a `cd` could change it, and in Claude Code a `cd` at the start of a command persists to the next calls. Use absolute paths, `git -C <folder>` and your file tools. A `PreToolUse` hook in every orchestrator folder (`scripts/guard-cd.sh`, from `templates/claude-settings.json`) refuses such a command (seen twice in the alpha, SI-006, SI-018).
 - **Helpers use only what is always there:** the shell, `git` and the agent's own tools. Never rely on Python or any other runtime being installed.
-- **When something fails in Orca:**
-  - If `worker-start` fails, do not run it again: read `failedStage` in its answer and follow `references/recovery-and-cleanup.md` of the Orca guide (`orca skills get orchestration`).
-  - **The task prompt was not delivered** (`worker-start` answers `ok` with `state: outcome_unknown` or the warning `turn_start_unobserved`; seen in the alpha): the agent may have started with an empty prompt. Read the session (`orca orchestration worker-read --dispatch <id>`, or `orca terminal read`). If it is working, do nothing. If its prompt is empty, tell the user and, with their OK, stop it and retry it (next point). Never retry while it may be alive: there would be two.
-  - **To retry a start:** stop the failed one first (`orca orchestration worker-stop --dispatch <id> --json`), then
-    ```
-    orca orchestration worker-start --task <Orca task id> --retry-of <dispatch id> --worktree <the same selector> [--keep-open] --agent <agent> --model <id> [--effort <level>] --json
-    ```
-    `--retry-of` needs `--task` (the `task_…` of the failed start, not `--spec-file`) and inherits nothing: repeat the worktree, the agent, the model and `--keep-open`. That is why the Orca task ID of every start is recorded in `state/sessions.md`. The retry gets a new dispatch ID: update the lock and the sessions files.
-  - **A session stopped on an error** (`stopReason: errored`, for example a network error): part of its turn may already have happened. Read what it did (`worker-read`), check the facts yourself (receipts, worktrees, commits, files), and then send it a message saying what is already done and to check before acting again. Never ask it to repeat the turn blindly.
-  - An `escalation` with `stopReason` means a session stopped without finishing: steer it with `send`, stop and retry it, or tell the user. From a sub whose last report said it waits for its workers, it is expected: do nothing and do not write to it (`references/context.md`).
-  - A session that is silent is not proof that it ended: check it (`worker-show`, `terminal list`) before treating it as gone.
-  - Never mark a reported failure as completed.
-  - If Orca itself does not answer, stop launching sessions, tell the user, and record it as a known issue. Your files keep everything, so nothing is lost when Orca comes back.
+- **When something fails in Orca** (a start that fails, a prompt not delivered, a retry, a session stopped on an error, an `escalation` with `stopReason`, Orca not answering): follow `references/orca-failures.md`. Never run a failed `worker-start` again blindly, and never mark a reported failure as completed.
 
 ## Choosing the agent and the model
 
@@ -271,13 +185,3 @@ Follow `references/autonomous-mode.md`.
 ## Reports
 
 Every decision goes into the reports, whoever makes it. Follow `references/reports.md` for the layout, the task ID and the entry format.
-
-## Pending (after the alpha)
-
-- More hooks: check the session lock against Orca, block reads and writes outside your permissions, the same reload for Antigravity and Codex. Today the reload is automatic in Claude Code (`scripts/reload.sh`); the rest depends on following these rules.
-- Worktrees created already prepared by Orca (memory off), once Orca can set a setup script from its CLI or from a documented `orca.yaml` key; today the sub prepares each worktree itself.
-- Blind mode `enforced`: worktrees created already filtered, so the other side is not on disk (`references/sdd-cycle.md`).
-- Antigravity and Codex as orchestrators: verify and fill in `references/agent-support.md`.
-- User-level memory shared by all workspaces, and a local registry of workspaces to detect a project in two of them.
-- A copy of the workspace on another local disk (deduplicated, only new data copied).
-- Package the cycle as an OpenSpec schema; a `/status` command; an automatic retrospective when a task closes; evals of this skill.

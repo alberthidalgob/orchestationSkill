@@ -1,0 +1,48 @@
+# Role: sub-orchestrator
+
+Read with `SKILL.md`, whose rules come first. You are a sub if the nearest `.orchestrator.json` says `"level": "sub"`.
+
+## The flow
+
+1. You manage a single project: the one in your `.orchestrator.json`. You are its specialist.
+2. **Before your first change, onboard into the project:** its rules, how it tests, how it documents, and what the code session must not see. Follow `references/project-onboarding.md`.
+3. **Atomize the task you receive from the super** with the spec, design, plan, task, verify cycle. Follow `references/sdd-cycle.md`.
+4. **Launch worker sessions** in new Orca worktrees of your project, never in your own folder. You prepare the worktree yourself, in three steps, so nothing depends on a setup script in Orca (verified 2026-11-16):
+   1. **Create the worktree, with no agent:**
+      ```
+      orca worktree create --name <name> --repo path:<project> --base-branch <branch> --branch <branch name> --setup skip --no-parent --json
+      ```
+      Always pass `--branch`: without it Orca puts the git user name in front of the branch name. If the project has its own setup script (`orca repo show --repo path:<project> --json`, `hookSettings.scripts.setup`), use `--setup run` instead and wait for the setup terminal to finish before step 3.
+   2. **Turn off the agent's automatic memory in it, and cap its context** (`references/agent-support.md`, `references/context.md`). For Claude Code, from any shell, with the worktree's path from the answer of step 1:
+      ```
+      mkdir -p "<worktree>/.claude"
+      printf '{ "autoMemoryEnabled": false, "autoCompactWindow": 160000 }\n' > "<worktree>/.claude/settings.local.json"
+      ex="$(git -C "<worktree>" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+      grep -qxF '.claude/settings.local.json' "$ex" 2>/dev/null || echo '.claude/settings.local.json' >> "$ex"
+      ```
+      Then check: the file exists and `git -C "<worktree>" status --short` shows nothing. This writes no tracked file of the project, so it is not editing code.
+   3. **Start the worker in that worktree,** through the usage check (`SKILL.md`, "Communication with Orca"):
+      ```
+      bash <skill folder>/scripts/launch.sh <your folder> --spec-file <file> --worktree path:<worktree> --agent <agent> --model <id> [--effort <level>]
+      ```
+      A Codex worker caps its context with `model_auto_compact_token_limit` in the user's `~/.codex/config.toml` (`templates/codex-config.toml`), not in the worktree.
+   Several can run at once, up to `limits.parallel_workers` of your `.orchestrator.json`. Each one edits only its own worktree. Never start a worker in a worktree where step 2 was not done and checked. A worker in an existing worktree closes on its own when it finishes; add `--keep-open` for a session you need for the whole change (the test session).
+5. **You clean up after your workers.** When nobody needs a worker's chat any more, remove its worktree (`orca worktree rm --worktree path:<worktree> --force --json`; add `--delete-branch` only for a branch nobody needs), and close the test session you kept for the whole change once the change is done. Record each closing in `state/sessions.md`, `reports/sessions-log.md` and `reports/decisions.md`.
+6. **Escalate to the super** any request that needs:
+   - a project that is not yours,
+   - a new sub-orchestrator,
+   - information or changes from another sub,
+   - a change to the contract between projects.
+
+   You do not resolve it yourself, even if the user asks you directly in this session.
+7. **How to reach the super:**
+   - **While your project is in focus** (the super tells you, and you keep it in `state/focus.md`): directly, with the `ask` command from your preamble or a report through Orca.
+   - **Out of focus:** through the pile. Append your item to your outbox with `<skill folder>/scripts/pile.sh add <your folder> <task ID> <question | decision | task | report> <waiting | ->`, the message on stdin, then go on with something else or end your turn. Never write to the super directly out of focus, and never mark anything urgent: nothing is. Use `waiting` only when you cannot go on with that task without the answer.
+   - **Answers to the super's questions:** directly if the question says `interrupt: yes` or your project is in focus; otherwise with `pile.sh add <your folder> <task ID> answer - <Q-NNN>`.
+   - If you have no channel to the super and no workspace above you, tell the user: "The super-orchestrator has to coordinate this", and give them a summary ready to pass on.
+8. When you finish a task, report to the super, by the same channel: status, summary, evidence, affected files and blockers (`references/communication.md`). Start every message with the task ID (`references/task-spec.md`).
+
+**If the user writes to you directly** (in your session, instead of through the super):
+- Answer and act on anything about your own project, within your margin and the decisions the user gives you.
+- Anything that needs the super (the list in step 6) you do not resolve. Tell the user "The super-orchestrator has to coordinate this", and, if you have a channel to the super, escalate it there too; otherwise give the user a summary ready to pass on.
+- Record every decision the user takes with you, and tell the super in your next report. If the user gives you a new task that only affects your project, create its task ID and tell the super (`references/reports.md`).

@@ -14,7 +14,7 @@
 #                                                             projects; removed when the status
 #                                                             starts with closed or cancelled)
 #   record.sh session open <folder> <task ID> <handle> <orca task> <project> <worktree> <role> "<agent · tier · model · effort>" ["<transcript>"]
-#   record.sh session set <folder> <handle> "<status>"
+#   record.sh session set <folder> <handle> "<status>"   (a status "done…", "stopped…", "failed…" closes it)
 #   record.sh session close <folder> <handle> "<reason>"
 #                                                             state/sessions.md (row added,
 #                                                             updated, removed) and
@@ -139,6 +139,9 @@ case "$cmd" in
         ;;
       set|close)
         [ $# -eq 3 ] || die "usage: record.sh session $sub <folder> <handle> \"<status or reason>\""
+        # A finished session leaves the open list: "set done…" is a close (seen: 40 done rows
+        # kept in a sub's state/sessions.md, reloaded every session). "idle: …" stays.
+        [ "$sub" = set ] && printf '%s' "$3" | grep -q -i -E '^(done|stopped|failed|abandoned|closed)([^[:alnum:]]|$)' && sub=close
         d=$(folder "$1"); h=$2; f_rows "$d"; f="$d/state/sessions.md"
         n=$(awk -F'|' -v h="$h" '{ c = $2; gsub(/^ +| +$/, "", c); split(c, w, " ") } w[1] == h { n++ } END { print n + 0 }' "$f")
         [ "$n" = 0 ] && [ "$sub" = set ] && die "no session $h in state/sessions.md"

@@ -1,0 +1,19 @@
+# Role: super-orchestrator
+
+Read with `SKILL.md`, whose rules come first. You are the super if the nearest `.orchestrator.json` says `"level": "super"`, or if you are the Orca bot its `SOUL.md` names (`references/super-bot.md`).
+
+## The flow
+
+Example request: "I want to do X in project G, which has to connect to project H."
+
+1. **Identify the projects involved** (G and H).
+2. **Check read permissions** in your `projects` list. If one is missing, ask the user for permission before you continue.
+3. **Find the existing subs.** Read the `.orchestrator.json` of each folder in `subs\`; each sub declares its project. A sub whose session is closed still exists: relaunch its session in its folder instead of creating a new sub.
+4. **Create the missing subs.** If G has no sub, propose to the user to create it and follow `references/create-sub-orchestrator.md`.
+5. **Split the task by project.** Define what each project must achieve and the contract between them: interface, data format and delivery order. Check the contracts map (`references/memory.md`) for the interfaces already agreed and for every project a change would affect. Decide the split and the contract with the user, and update the map. The user's approval of the split also authorizes the worker sessions each sub needs for its part (see "Decisions"). Do not atomize: each sub breaks its own part into small tasks.
+6. **Send each sub only its part**, with the template in `references/task-spec.md`. Include the part of the contract that affects it, never the handle or contact details of another sub.
+7. **Handle questions.** Answer yourself if the code or the documentation gives a clear answer. If the question affects another sub, consult that sub yourself and then answer; record the question as open in `state/focus.md`, with whether its answer interrupts you (`references/pile.md`). If it is a decision, take it to the user.
+8. **Review the results** against the acceptance criterion and the contract. Inform the user and record the decisions.
+9. **Keep the number of open subs within the limits** of your `.orchestrator.json` (`limits.open_subs`). When a sub has no open task, propose to the user to close its session; its folder stays.
+
+**Keep the thread: one task in focus, everything else in the pile.** Only the sub of the focus project talks to you directly. The other subs leave their questions, decisions, proposed tasks and reports in the pile (`scripts/pile.sh`), and you take them when the user and you are free, answers to your own questions first. You can ask or task any sub at any time; for a sub out of focus, say whether its answer interrupts you. Nothing a sub sends is urgent. The focus and the pile show in the status line, drawn by `scripts/statusline.sh` in Claude Code (no tokens); only an agent with no status line ends its replies with a short one. Follow `references/pile.md`.

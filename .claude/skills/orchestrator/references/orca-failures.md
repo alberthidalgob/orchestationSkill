@@ -1,0 +1,16 @@
+# When something fails in Orca
+
+Read this when a start, a session or Orca itself fails (`SKILL.md`, "Communication with Orca").
+
+- If `worker-start` fails, do not run it again: read `failedStage` in its answer and follow `references/recovery-and-cleanup.md` of the Orca guide (`orca skills get orchestration`).
+- **The task prompt was not delivered** (`worker-start` answers `ok` with `state: outcome_unknown` or the warning `turn_start_unobserved`; seen in the alpha): the agent may have started with an empty prompt. Read the session (`orca orchestration worker-read --dispatch <id>`, or `orca terminal read`). If it is working, do nothing. If its prompt is empty, tell the user and, with their OK, stop it and retry it (next point). Never retry while it may be alive: there would be two.
+- **To retry a start:** stop the failed one first (`orca orchestration worker-stop --dispatch <id> --json`), then
+  ```
+  orca orchestration worker-start --task <Orca task id> --retry-of <dispatch id> --worktree <the same selector> [--keep-open] --agent <agent> --model <id> [--effort <level>] --json
+  ```
+  `--retry-of` needs `--task` (the `task_…` of the failed start, not `--spec-file`) and inherits nothing: repeat the worktree, the agent, the model and `--keep-open`. That is why the Orca task ID of every start is recorded in `state/sessions.md`. The retry gets a new dispatch ID: update the lock and the sessions files.
+- **A session stopped on an error** (`stopReason: errored`, for example a network error): part of its turn may already have happened. Read what it did (`worker-read`), check the facts yourself (receipts, worktrees, commits, files), and then send it a message saying what is already done and to check before acting again. Never ask it to repeat the turn blindly.
+- An `escalation` with `stopReason` means a session stopped without finishing: steer it with `send`, stop and retry it, or tell the user. From a sub whose last report said it waits for its workers, it is expected: do nothing and do not write to it (`references/context.md`).
+- A session that is silent is not proof that it ended: check it (`worker-show`, `terminal list`) before treating it as gone.
+- Never mark a reported failure as completed.
+- If Orca itself does not answer, stop launching sessions, tell the user, and record it as a known issue. Your files keep everything, so nothing is lost when Orca comes back.

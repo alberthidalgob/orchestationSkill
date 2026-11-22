@@ -10,6 +10,7 @@
 # and cwd fields. Its shell tool and apply_patch are covered by guard-records.sh.
 # The reload wraps reload.sh's text in Codex's SessionStart JSON.
 
+export PATH="/usr/bin:/bin:$PATH"   # a hook run through cmd /c may start bash without them
 here=$(cd "$(dirname "$0")" && pwd)
 what=$1; shift 2>/dev/null
 case "$what" in

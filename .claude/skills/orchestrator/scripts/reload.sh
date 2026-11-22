@@ -49,6 +49,10 @@ jget() { printf '%s' "$cfg" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\
 level=$(jget level); name=$(jget name)
 
 MAX_LINES=${RELOAD_MAX_LINES:-80}
+# Antigravity re-injects the block at every user turn: there it is compact (fewer lines,
+# no project map check); the rest stays in the files.
+compact=0; [ "$source" = "turn start" ] && compact=1
+cap() { if [ "$compact" = 1 ]; then echo "$2"; else echo "$1"; fi; }   # cap <full> <compact>
 
 section() { printf '\n## %s\n' "$1"; }
 
@@ -73,19 +77,19 @@ headers() { # only the ### entries of a file (issues, notes)
 
 echo "# Orchestrator memory, reloaded ($source)"
 echo
-echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. This is a copy of your own files, printed by your agent's hook (Claude Code: at session start and after a compaction; Antigravity: at the start of each turn) so that nothing is lost. The files are the source: write there, never only in the conversation."
+echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. A copy of your own files, printed by a hook. The files are the source: write there, never only in the conversation. Your role's flow: \`roles/$level.md\` of the skill."
 
-show "Configuration" .orchestrator.json 60
+show "Configuration" .orchestrator.json "$(cap 60 25)"
 show "Session lock" state/lock.md 20
-show "Focus" state/focus.md 40
+show "Focus" state/focus.md "$(cap 40 15)"
 
 if [ "$level" = super ]; then
   section "Pile (scripts/pile.sh count)"
   bash "$here/pile.sh" count . 2>/dev/null || echo "(pile.sh not available)"
 fi
 
-show "Open tasks" state/tasks.md
-show "Open sessions" state/sessions.md 40
+show "Open tasks" state/tasks.md "$(cap "$MAX_LINES" 30)"
+show "Open sessions" state/sessions.md "$(cap 40 20)"
 [ "$level" = sub ] && show "Prime branches" state/branches.md 30
 headers "Known issues" state/issues.md
 headers "Notes" state/notes.md
@@ -93,9 +97,10 @@ show "Lessons" memory/lessons.md 120
 [ "$level" = super ] && show "Contracts map" memory/contracts.md 60
 
 if [ "$level" = sub ]; then
-  show "Context" CONTEXT.md 40
+  show "Context" CONTEXT.md "$(cap 40 20)"
   # Fingerprints: which files of the project map changed since the map was built.
-  if [ -f PROJECT-MAP.md ]; then
+  if [ "$compact" = 1 ]; then :   # checked at session start; not again at every turn
+  elif [ -f PROJECT-MAP.md ]; then
     project=$(printf '%s' "$cfg" | tr -d '\n' | sed -n 's/.*"projects"[^]]*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | tr '\\' '/' | sed 's#//*#/#g')
     section "Project map fingerprints"
     if [ -z "$project" ] || [ ! -d "$project" ]; then
