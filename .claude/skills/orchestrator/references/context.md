@@ -25,9 +25,9 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
    - A worker past `hard` is not left running: its sub stops it at its next report, records where it got to, and starts a new worker on the rest. If one task needs more, split it (`sdd-cycle.md`).
 3. **Keep the context from growing:**
    - Never read bulk yourself (pages, logs, transcripts, long Orca answers): a `light` reader does, and gives back extracts (`SKILL.md`, "Read cheap, understand strong").
-   - Filter Orca's answers to the fields you need (`| grep -o '"state":"[^"]*"'`) instead of reading the whole JSON.
+   - Run Orca through `scripts/orca.sh`: an action gives back one line of key fields instead of the whole JSON, and its debug line is written in the same call.
    - Load `SKILL.md` and only the reference the current step needs; the reload block already gives your state.
-   - Do the bookkeeping of one event in one call: the decision, its index line, the debug line and the commit together, not one call each.
+   - Do the bookkeeping of one event in one call with `scripts/record.sh` (task, session, decision, debug), which also commits. A hook refuses hand edits of the records (`reports.md`, "Records").
 4. **Measure.** `scripts/tokens.sh <workspace> [--hours N] [--also <worktrees folder>]` prints one row per session (calls, context now and at most, tokens read, output) for the last N hours (default 5, the usage window). The super runs it at the end of each task and when the user asks, and adds it to `reports/token-usage.md` as a snapshot with what drove the cost. Antigravity and Codex sessions are not counted yet.
 
 ## Resetting yourself

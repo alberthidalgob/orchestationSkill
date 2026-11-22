@@ -132,10 +132,26 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 └── lock.md
 ```
 
+## Records
+
+The records are written only by `scripts/record.sh` and `scripts/orca.sh`, one call per event, never by hand. Each call writes the right file in the right format, with the clock's time, and commits only the files it wrote. Writing them by hand cost several calls on a large context and drifted from the formats (seen in the alpha: about 40 % of a sub's calls were bookkeeping, and `state/sessions.md` kept 16 closed sessions).
+
+| Event | One call |
+|---|---|
+| An Orca command | `bash <skill folder>/scripts/orca.sh <your folder> <orca arguments...>`: it runs it, writes the debug line, and gives back one line of key fields (an action) or the whole answer (a read: `check`, `worker-read`, `worker-show`, `list`...; or `--full`). The whole answer of an action is in the file it names. |
+| A task created, its status changed, closed or cancelled | `record.sh task <your folder> <task ID> "<status>" ["<title>" "<projects>"]`: the line in `reports/index.md` and the row in `state/tasks.md` (added with the title and projects, removed when the status starts with `closed` or `cancelled`). |
+| A session opened | `record.sh session open <your folder> <task ID> <handle> <orca task> <project> <worktree> <role> "<agent · tier · model · effort>" ["<transcript>"]` |
+| A session's status | `record.sh session set <your folder> <handle> "<active / idle / blocked ...>"` |
+| A session closed | `record.sh session close <your folder> <handle> "<reason>"`: the row is removed and the line goes to `reports/sessions-log.md`. |
+| A decision | `record.sh decision ...` (below). |
+| Any other change in your folder | `record.sh commit <your folder> "<task ID>: <what changed>"` |
+
+`--no-commit` as the first argument of `record.sh` skips the commit, for a burst of records that ends with `record.sh commit`. A hook, `scripts/guard-records.sh`, refuses a hand edit of these records (`Edit`, `Write`, or a shell command that writes into one) and names the call to use instead. Creating a missing file and reading the records are never refused.
+
 ## Times and encoding
 
 - **Every time comes from the clock** at the moment of writing, never typed or estimated: `bash <skill folder>/scripts/record.sh now` prints it (`YYYY-MM-DD HH:MM`). Times written by hand drifted up to 30 minutes in the alpha (SI-011).
-- **Decisions are written with `record.sh`:** `record.sh decision <your folder> <task ID> "<title>" "<decided by>" <yes|no>`, with the other fields on stdin (Context, Proposed, User chose, Decision, Reason...). It takes the next D-NNN, stamps the time, writes the entry and the line in `decisions.md` (with `· correction`), and prints the ID. The signal of a correction and the commit are still yours.
+- **Decisions are written with `record.sh`:** `record.sh decision <your folder> <task ID> "<title>" "<decided by>" <yes|no>`, with the other fields on stdin (Context, Proposed, User chose, Decision, Reason...). It takes the next D-NNN, stamps the time, writes the entry and the line in `decisions.md` (with `· correction`), prints the ID and commits. The signal of a correction is still yours.
 - **Files are UTF-8.** Append from bash or with the agent's file tools, never with Windows PowerShell 5.1 `Add-Content` or `Set-Content`, which write the ANSI code page (seen in the alpha: `·` written as one byte, SI-001).
 - `<skill folder>` is the folder of this skill's `SKILL.md` (for Claude Code, `~/.claude/skills/orchestrator`).
 
