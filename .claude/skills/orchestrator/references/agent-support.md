@@ -6,6 +6,7 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 
 - **An orchestrator (super or sub)** must run an agent that loads this skill and reads `AGENTS.md` (or its own instruction file). An agent that does not would not know its role.
 - **A worker** can run any agent enabled in Orca. Its task specification always names the project's rule files it must read, whatever its agent.
+- **A different endpoint per tier** (for example a base URL for a tier's sessions) would go in that tier's entry as `"env": { ... }`. It is not in the template and the skill does not read it: `worker-start` (Orca 1.4.272, checked 2026-11-23) has no option to pass environment variables to a session, so until it has, an endpoint is set in the agent's own settings, outside the skill.
 
 ## Per agent
 
