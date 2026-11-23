@@ -93,11 +93,13 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 Done by the super, at setup or later, always with the user's OK (it gives read permission).
 
 1. **Add it to `projects`** in the super's `.orchestrator.json`, and record the decision.
-2. **Register it in Orca as a git repository**, so Orca can create worktrees from it:
+2. **Select, stage and verify its icon** using [Icons at registration](#icons-at-registration). Check for an existing Orca entry first. Stage the selected PNG before the first registration when the super is creating the repository. For an existing checkout, use its existing artwork or the Orca settings path.
+
+   **Register the project as a git repository** so Orca can create worktrees:
    ```
    orca repo add --path <project path> --kind git --json
    ```
-   If it is already registered (`orca repo list --json`), skip this.
+   If it is already registered (`orca repo list --json`), reuse the entry. In either case, record the verified icon status in the onboarding decision.
 3. **Check where Orca creates worktrees.** With Orca's workspace directory set to the folder that holds the projects and nesting on, a new worktree lands inside the project's own folder (`<project>\<name>`) and shows up there as an untracked folder (seen in the alpha). Create one throwaway worktree and look at its path:
    ```
    orca worktree create --name location-check --repo path:<project> --setup skip --no-parent --json
@@ -116,15 +118,20 @@ When the user wants a project that does not exist yet, the super creates its emp
 
 1. `git init -b <default branch> <path>`, then an empty first commit (`git -C <path> commit --allow-empty -m "Initial commit"`), so the default branch exists for worktrees.
 2. A remote only if the user asks for one: `gh repo create <owner>/<name> --private --source <path> --push`. Secrets never go in it.
-3. **Its icon**, with the user's OK on the picture: copy one from `templates/gallery/` (pixel art, 256 px PNG) to `<path>/icon.png` and commit it, **before** `orca repo add`. Orca looks for a project's icon in its checkout (`icon.png`, `logo.png`, `favicon.png`, `public/…` and similar, PNG or WebP up to 256 KB) only when the repository is added; a repository with a GitHub upstream gets its GitHub avatar instead (Orca 1.4.266, seen by the super bot, SB-011).
-4. Add it as in "Adding a project", record the decision, and create its sub (`create-sub-orchestrator.md`). Its onboarding is that of an empty project (`project-onboarding.md`).
+3. Add it as in "Adding a project". For a selected file icon, copy it to the new root as `icon.png` and commit it locally before `orca repo add`. Record the icon status, then create its sub (`create-sub-orchestrator.md`). Its onboarding is that of an empty project (`project-onboarding.md`).
 
-## Project icons and colours
+## Icons at registration
 
-- **New project:** an icon from the gallery, as above.
-- **A project already in Orca:** the skill never writes in its repository, and Orca would not pick a new `icon.png` up anyway. The user picks the picture in the project's settings in Orca (a PNG up to 256 KB, kept in Orca's profile); offer the gallery's pictures for it. With a GitHub remote, Orca shows its GitHub avatar.
+- **Select the icon.** Preserve a user-selected icon, existing artwork or a GitHub avatar the user wants to keep. Offer the PNGs in `templates/gallery/` and confirm the picture with the user, using an approved standing choice in autonomous mode. Record an explicit decision to keep Orca's default if the user declines a picture. Select the sub's icon independently of the managed project's icon.
+- **Stage before the first add.** For a new project or sub folder with a selected file icon, copy the PNG (up to 256 KiB) to the exact registration root as `icon.png` and include it in the setup commit. Preserve any existing `icon.png`. For a GitHub avatar or default choice, omit the copy. For an existing checkout outside the super's workspace, preserve the checkout and use the settings path if needed. For an already registered entry, keep its icon and skip staging and re-registration.
+- **Verify after registration.** Run `orca repo show --repo id:<repo id> --json` and inspect `result.repo.repoIcon`. A staged root PNG should report `type: image`, `source: file` and `label: icon.png`. Other checkout images can take precedence. When preserving a GitHub avatar, check the project card if the field omits the automatically displayed avatar. Record the selection, repo ID and observed status in the onboarding decision. Include the actual source and label when present, or record the default choice, or mark the icon pending with the reason and next action. Missing, unexpected or unreadable metadata leaves the selected icon unverified.
+- **Use Orca's project settings when file detection is unavailable or the selected image was missed.** In the registered entry's settings, have the user choose the desired PNG (up to 256 KiB) using the project icon picker. Offer the gallery; keep any existing icon until the user approves a change. The desktop picker and repo update path are present in Orca 1.4.272. Re-run `repo show` afterwards and record the result. If the settings change or verification is still pending, carry that status in the onboarding decision.
+
+**Verified behavior:** SB-011 observed a root `icon.png` on Git registration in Orca 1.4.266. The installed Orca 1.4.272 registration implementation calls the same local file detector for both `--kind git` and `--kind folder` and reuses existing registrations before detection. The detector checks PNG and WebP candidates up to 256 KiB, including root `icon.png`. Detection can differ by execution host, so verify each registered entry.
+
+## Colours
+
 - **Colour:** Orca's entries take a colour in the app; no CLI sets it. The setup can suggest one per role from Orca's badge palette: grey `#737373`, red `#ef4444`, orange `#f97316`, yellow `#eab308`, green `#22c55e`, teal `#14b8a6`, violet `#8b5cf6`, pink `#ec4899` (for example red for the super, orange for the subs, the same as the status line).
-- `templates/gallery/` holds pixel-art icons with their SVG: chest, tie, flask, orchestrator, camera, car, plant, polaroids. Add new ones the same way: 16×16 pixel art, exported at 256 px.
 
 ## Later changes
 

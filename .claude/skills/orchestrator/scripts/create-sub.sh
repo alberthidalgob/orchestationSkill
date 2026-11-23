@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # create-sub.sh: build a sub-orchestrator's skeleton (references/create-sub-orchestrator.md, step 2 and 4).
 #
-#   create-sub.sh <workspace> <sub name> <project path> [<project name>] [--no-register]
+#   create-sub.sh <workspace> <sub name> <project path> [<project name>]
+#     [--icon <png path> | --no-icon] [--no-register]
 #
 # Re-runnable: it writes only what is missing, never overwrites a file, and says what it did.
 # Writes in <workspace>/subs/<sub name>/: .orchestrator.json (language, debug, limits and tiers
 # copied from the workspace's), CONTEXT.md, AGENTS.md, CLAUDE.md, .claude/settings.json,
 # .agents/hooks.json, .codex/hooks.json, .codex/config.toml, state/ reports/ memory/,
-# .gitignore, .gitattributes; then git init and a commit of the skeleton, and registers the
+# .gitignore, .gitattributes and the chosen icon.png; then git init and a commit of the skeleton, and registers the
 # folder in Orca as a folder workspace named "sub · <name>" (skip with --no-register).
 # The agent still confirms the project with the user first (step 1), fills CONTEXT.md's
 # purpose and launches the sub (step 5). Only bash, sed, awk, git (node, if present, checks
@@ -16,16 +17,38 @@
 export PATH="/usr/bin:/bin:$PATH"
 set -u
 die() { echo "create-sub.sh: $*" >&2; exit 1; }
-register=1; args=()
-for a in "$@"; do case "$a" in --no-register) register=0 ;; *) args+=("$a") ;; esac; done
-[ ${#args[@]} -ge 3 ] || die "usage: create-sub.sh <workspace> <sub name> <project path> [<project name>] [--no-register]"
+register=1; icon=""; no_icon=0; args=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --no-register) register=0 ;;
+    --no-icon) no_icon=1 ;;
+    --icon)
+      shift
+      [ -n "${1:-}" ] && [ -z "$icon" ] || die "--icon needs one PNG path"
+      icon=$1
+      ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+[ ${#args[@]} -ge 3 ] && [ ${#args[@]} -le 4 ] || die "usage: create-sub.sh <workspace> <sub name> <project path> [<project name>] [--icon <png path> | --no-icon] [--no-register]"
+[ -z "$icon" ] || [ "$no_icon" = 0 ] || die "choose either --icon or --no-icon"
 ws=${args[0]}; name=${args[1]}; proj=$(printf '%s' "${args[2]}" | tr '\\' '/'); pname=${args[3]:-$(basename "$proj")}
 here=$(cd "$(dirname "$0")" && pwd); skill=$(cd "$here/.." && (pwd -W 2>/dev/null || pwd)); t="$here/../templates"
 [ -f "$ws/.orchestrator.json" ] || die "no .orchestrator.json in $ws"
 printf '%s' "$name" | grep -q -E '^[a-z0-9]+(-[a-z0-9]+)*$' || die "the sub's name must be kebab-case: $name"
 [ -d "$proj" ] || die "project path not found: $proj"
 proj=$(cd "$proj" && (pwd -W 2>/dev/null || pwd))
-d="$ws/subs/$name"; mkdir -p "$d" || die "cannot create $d"
+d="$ws/subs/$name"
+if [ "$register" = 1 ] && [ -z "$icon" ] && [ "$no_icon" = 0 ] && [ ! -f "$d/icon.png" ]; then
+  die "choose --icon <png path> or explicitly pass --no-icon before registration"
+fi
+if [ -n "$icon" ] && [ ! -e "$d/icon.png" ] && [ ! -L "$d/icon.png" ]; then
+  [ -f "$icon" ] && [ "$(wc -c < "$icon")" -le 262144 ] &&
+    [ "$(od -An -tx1 -N8 < "$icon" | tr -d ' \n')" = 89504e470d0a1a0a ] ||
+    die "--icon must be a PNG of at most 256 KiB"
+fi
+mkdir -p "$d" || die "cannot create $d"
 done_=""; kept=""
 put() { # put <relative path>: content on stdin, written only if missing
   if [ -e "$d/$1" ]; then kept="$kept $1"; cat > /dev/null; return; fi
@@ -95,6 +118,12 @@ put .codex/config.toml < "$t/codex-config.toml"
 for k in state reports memory; do [ -d "$d/$k" ] || { mkdir -p "$d/$k"; : > "$d/$k/.keep"; done_="$done_ $k/"; }; done
 put .gitignore < <(printf 'views/\n')
 put .gitattributes < <(printf '* text=auto eol=lf\n')
+if [ -e "$d/icon.png" ] || [ -L "$d/icon.png" ]; then
+  kept="$kept icon.png"
+elif [ -n "$icon" ]; then
+  (set -C; cat < "$icon" > "$d/icon.png") || die "cannot stage $d/icon.png"
+  done_="$done_ icon.png"
+fi
 
 if command -v node >/dev/null 2>&1; then
   for j in .orchestrator.json .claude/settings.json .agents/hooks.json .codex/hooks.json; do
@@ -103,9 +132,10 @@ if command -v node >/dev/null 2>&1; then
 fi
 
 if [ ! -d "$d/.git" ]; then git -C "$d" init -q || die "git init failed"; done_="$done_ git"; fi
-git -C "$d" add -A >/dev/null 2>&1
+git -C "$d" add -A || die "cannot stage skeleton"
 if ! git -C "$d" diff --cached --quiet 2>/dev/null; then
-  git -C "$d" commit -q -m "skeleton of the sub $name (created by the super)" && done_="$done_ commit"
+  git -C "$d" commit -q -m "skeleton of the sub $name (created by the super)" || die "cannot commit skeleton"
+  done_="$done_ commit"
 fi
 
 echo "Sub $name in $d"
@@ -115,16 +145,32 @@ if [ "$register" = 1 ]; then
   if command -v orca >/dev/null 2>&1; then
     wd=$(cd "$d" && (pwd -W 2>/dev/null || pwd))
     ans=$(orca repo add --path "$wd" --kind folder --json 2>&1)
-    id=$(printf '%s' "$ans" | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+    id=$(printf '%s\n' "$ans" | awk -f "$here/json-fields.awk" |
+      awk -F '\t' '$1 == "/result/repo/id" && $2 == "string" {print $3}')
     if [ -n "$id" ]; then
       orca project setup-update --setup "$id" --display-name "sub · $name" --json >/dev/null 2>&1
       echo "- Orca: registered as \"sub · $name\" ($id)"
+      if show=$(orca repo show --repo "id:$id" --json 2>&1) &&
+        fields=$(printf '%s\n' "$show" | awk -f "$here/json-fields.awk"); then
+        status=$(printf '%s\n' "$fields" | awk -F '\t' '
+          $1 == "/result/repo/repoIcon/type" { type = $3 }
+          $1 == "/result/repo/repoIcon/source" { source = $3 }
+          $1 == "/result/repo/repoIcon/label" { label = $3 }
+          END { if (type != "") print type (source == "" ? "" : "/" source) (label == "" ? "" : " (" label ")") }')
+        echo "- Orca repoIcon: ${status:-absent}"
+      else
+        echo "- Orca repoIcon: unverified (repo show failed)"
+      fi
     else
       echo "- Orca: not registered: $(printf '%s' "$ans" | tr -d '\n' | cut -c1-200)"
+      echo "- Orca repoIcon: unverified (registration failed)"
     fi
   else
     echo "- Orca: orca not on the PATH, not registered"
+    echo "- Orca repoIcon: unverified (CLI unavailable)"
   fi
+else
+  echo "- Orca repoIcon: unverified (registration skipped)"
 fi
 echo "- Codex: the first Codex session in this folder asks the user to trust the folder and then its hooks (agent-support.md)."
-echo "Next: fill CONTEXT.md's purpose, record the decision, launch the sub (create-sub-orchestrator.md, step 5)."
+echo "Next: fill CONTEXT.md's purpose, record the decision and icon status, then launch the sub (create-sub-orchestrator.md)."

@@ -4,6 +4,7 @@
 
 ### Changed
 - A timed-out launch leaves the current owner's lock in place. Resume replay saves progress per command and retains an unconfirmed dispatch for reconciliation before continuing.
+- Project and sub folder onboarding now selects and stages icons before Orca registration, then records the verified icon or the pending settings change (SB-011).
 
 ## 0.3.0-alpha.6 · 2026-11-22
 

@@ -7,14 +7,15 @@ Only the super-orchestrator does this.
 1. **Confirm with the user:**
    - the project it manages and its path (one sub per project),
    - the sub's name: the project's name in kebab-case,
-   - read permission for that project.
+   - read permission for that project,
+   - the sub folder's own icon from `templates/gallery/` or a PNG the user chose, following [Icons at registration](workspace-setup.md#icons-at-registration).
 
    In autonomous mode you may create a sub without asking **only if its project is already in your `projects` list**. Reading a project that is not in the list always needs the user's OK (critical rule 5), even in autonomous mode.
 2. **Create the sub's folder** with one call, which also does step 4:
    ```
-   bash <skill folder>/scripts/create-sub.sh <workspace> <sub name> <project path> [<project name>]
+   bash <skill folder>/scripts/create-sub.sh <workspace> <sub name> <project path> [<project name>] --icon <absolute PNG path>
    ```
-   It is re-runnable: it writes only what is missing, never overwrites, commits the skeleton and lists what it wrote and what it kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, the `agents` block. The list below is what it builds, for checking it or doing it by hand. `<workspace>\subs\<name>\` with:
+   Pass `--no-icon` when the user explicitly chooses the default or defers selection. An already staged `icon.png` is reused. Use `--no-register` if registration must wait, and complete step 4 before launch. The script writes missing skeleton files, commits the skeleton and lists what it wrote and kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, the `agents` block. For a manual setup, create the same files in `<workspace>\subs\<name>\`:
    - `.orchestrator.json` (template below). Write Windows paths with forward slashes or doubled backslashes, and check that the file parses after writing it (`workspace-setup.md`, step 7),
    - `CONTEXT.md` (template below),
    - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it; the import is inside the sub's folder, so it asks nothing). The sub needs its own copies: as its own git repository, some agents stop looking at its root, and Claude Code does not follow the workspace's import from it (`agent-support.md`),
@@ -23,10 +24,11 @@ Only the super-orchestrator does this.
    - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`),
    - `.gitignore` with `views/`,
    - `.gitattributes` with `* text=auto eol=lf`,
+   - the selected `icon.png` at the folder root, included in the skeleton commit before registration,
    - its own local git repository: `git init`, with no remote, and a first commit of the skeleton. This commit is part of the skeleton, the only thing the super writes in a sub's folder; after it, only the sub commits there. The super's repository ignores `subs/`, so the two never mix, and each keeps its own Claude Code memory space (`memory.md`).
 
-   If `subs\<name>\` already exists, the sub exists: do not create it again, relaunch its session (step 5).
-3. **Record the decision** in your report.
+   If `subs\<name>\` already exists, reuse its folder and icon. Check its existing Orca entry in step 4, then relaunch its session in step 5.
+3. **Record the decision** in your report, including the selected image or explicit default/deferred choice. Complete the icon status after step 4 and before launch.
 4. **Register the sub's folder in Orca as a folder workspace.** Orca only knows the folders registered in it: a folder inside a registered workspace is not one (`--worktree path:<folder>` answers `selector_not_found`).
    ```
    orca repo add --path <sub folder path> --kind folder --json
@@ -35,6 +37,7 @@ Only the super-orchestrator does this.
    ```
    orca project setup-update --setup <repo id from the answer> --display-name "sub · <name>" --json
    ```
+   Check the script's `Orca repoIcon` line, or run `orca repo show --repo id:<repo id> --json` for a manual setup or an existing registration. Record the result in the decision, including any pending fallback, using [Icons at registration](workspace-setup.md#icons-at-registration). Resolve registration failures before launch. Keep the workspace registered as a folder even if the icon needs the settings picker.
 5. **Launch the sub's session** in that folder, so it starts there and finds its own `.orchestrator.json` first:
    ```
    orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --keep-open --agent <agent> --model <model of its tier> [--effort <level>] --json
