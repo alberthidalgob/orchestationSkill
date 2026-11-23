@@ -70,11 +70,14 @@ done
 prov=${prov:-${agent:-claude}}
 
 lock="$ws/state/.launch.lock"; mkdir -p "$ws/state"
-# a lock older than 10 minutes is a crashed start's: take it
-find "$ws/state" -maxdepth 1 -name .launch.lock -mmin +10 -exec rmdir {} + 2>/dev/null
-for _ in $(seq 1 60); do mkdir "$lock" 2>/dev/null && break; sleep 1; done
-[ -d "$lock" ] || { echo "launch.sh: another start holds $lock for over a minute" >&2; exit 1; }
+acquired=0
+for _ in $(seq 1 60); do
+  if mkdir "$lock" 2>/dev/null; then acquired=1; break; fi
+  sleep 1
+done
+[ "$acquired" = 1 ] || { echo "launch.sh: timed out acquiring $lock" >&2; exit 1; }
 trap 'rmdir "$lock" 2>/dev/null' EXIT
+trap 'exit 1' HUP INT TERM
 
 verdict() { # verdict <what> <percent>: 0 go, 3 refused
   local what=$1 p=$2
@@ -88,10 +91,13 @@ verdict() { # verdict <what> <percent>: 0 go, 3 refused
 
 refused() { # refused <resume epoch>: print the resume time, queue this start for it, exit 3
   local iso; iso=$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ)
-  if [ "$noresume" = 1 ]; then echo "resume-at: $iso"
+  if [ -n "${ORCHESTRATOR_RESUME_QUOTA:-}" ]; then
+    printf '%s\n' "$iso" > "$ORCHESTRATOR_RESUME_QUOTA" || exit 1
+    echo "resume-at: $iso"
+  elif [ "$noresume" = 1 ]; then echo "resume-at: $iso"
   else
     local again=(bash "$here/launch.sh" "$dir"); [ "$essential" = 1 ] && again+=(--essential)
-    [ -z "$agent" ] && [ "$prov" != claude ] && again+=(--provider "$prov")
+    [ "$prov" = "${agent:-claude}" ] || again+=(--provider "$prov")
     bash "$here/resume.sh" "$ws" --provider "$prov" "$iso" "${again[@]}" "${start[@]}" || echo "resume-at: $iso"
   fi
   exit 3

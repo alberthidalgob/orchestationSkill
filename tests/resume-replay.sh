@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Run with bash tests/resume-replay.sh. Uses scratch state and a stubbed Orca.
+set -eu
+scripts=$(cd "$(dirname "$0")/../.claude/skills/orchestrator/scripts" && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+export TMPDIR="$scratch/tmp" HOME="$scratch/home"
+export REPLAY_LOG="$scratch/commands" ORCA_LOG="$scratch/orca"
+export PATH="$scratch/bin:$PATH"
+mkdir -p "$scratch/bin" "$TMPDIR" "$HOME/.claude"
+
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$scratch/bin/sleep"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$1 $2" >> "$ORCA_LOG"' \
+  'case "$1 $2" in' \
+  '  "orchestration worker-start") exit "${START_EXIT:-0}" ;;' \
+  '  "automations create") echo '\''{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","result":{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}}'\'' ;;' \
+  '  "automations remove"|"automations list") exit 0 ;;' \
+  '  *) exit 99 ;;' 'esac' > "$scratch/bin/orca"
+chmod +x "$scratch/bin/sleep" "$scratch/bin/orca"
+
+workspace() {
+  ws="$scratch/$1"
+  mkdir -p "$ws/state"
+  printf '%s\n' '{"level":"super","bot":"stub"}' > "$ws/.orchestrator.json"
+  queue="$ws/state/resume-queue.sh"
+  : > "$ORCA_LOG"
+  : > "$REPLAY_LOG"
+}
+enqueue() { bash "$scripts/resume.sh" "$ws" '2099-01-01T00:00:00Z' "$@"; }
+replay() { bash "$scripts/resume.sh" "$ws" --run; }
+expect_exit() {
+  local expected=$1 actual=0
+  shift
+  "$@" || actual=$?
+  if [ "$actual" != "$expected" ]; then
+    echo "Expected exit $expected, got $actual" >&2
+    exit 1
+  fi
+}
+
+workspace held-lock
+mkdir "$ws/state/.launch.lock"
+touch -d '20 minutes ago' "$ws/state/.launch.lock"
+expect_exit 1 bash "$scripts/launch.sh" "$ws" --agent example --spec test
+[ -d "$ws/state/.launch.lock" ] && [ ! -s "$ORCA_LOG" ] || exit 1
+rmdir "$ws/state/.launch.lock"
+bash "$scripts/launch.sh" "$ws" --agent example --spec test
+[ ! -d "$ws/state/.launch.lock" ] && grep -qx 'orchestration worker-start' "$ORCA_LOG" || exit 1
+
+workspace interrupted
+enqueue bash -c 'echo first >> "$REPLAY_LOG"'
+enqueue bash -c 'echo interrupted >> "$REPLAY_LOG"; kill -TERM "$REPLAY_PID"'
+enqueue bash -c 'echo tail >> "$REPLAY_LOG"'
+expect_exit 1 bash -c 'export REPLAY_PID=$$; exec bash "$@"' replay "$scripts/resume.sh" "$ws" --run
+[ "$(wc -l < "$queue")" -eq 2 ]
+grep -q '^# resume-in-flight: .*interrupted' "$queue"
+expect_exit 1 replay
+[ "$(cat "$REPLAY_LOG")" = "$(printf 'first\ninterrupted')" ]
+sed -i '1d' "$queue"
+replay
+[ "$(cat "$REPLAY_LOG")" = "$(printf 'first\ninterrupted\ntail')" ] && [ ! -s "$queue" ] || exit 1
+
+workspace legacy
+printf '%s\n' 'echo legacy >> "$REPLAY_LOG"' > "$queue.running"
+enqueue bash -c 'echo tail >> "$REPLAY_LOG"'
+expect_exit 1 replay
+[ -s "$queue.running" ] && [ -s "$queue" ] && [ ! -s "$REPLAY_LOG" ] || exit 1
+
+workspace non-quota
+enqueue bash "$scripts/launch.sh" "$ws" --agent example --spec test
+enqueue bash -c 'echo tail >> "$REPLAY_LOG"'
+START_EXIT=3 expect_exit 3 replay
+grep -q '^# resume-in-flight: .*launch.sh' "$queue"
+[ "$(wc -l < "$queue")" -eq 2 ] && [ ! -s "$REPLAY_LOG" ] || exit 1
+expect_exit 1 replay
+[ "$(grep -cx 'orchestration worker-start' "$ORCA_LOG")" -eq 1 ]
+
+workspace quota
+printf 'weekly 99 %s\n' "$(date -d '+2 hours' +%s)" > "$HOME/.claude/orchestrator-claude-limits"
+enqueue bash "$scripts/launch.sh" "$ws" --spec test
+enqueue bash -c 'echo tail >> "$REPLAY_LOG"'
+replay
+[ "$(wc -l < "$queue")" -eq 2 ] && [ ! -s "$REPLAY_LOG" ] || exit 1
+if grep -q '^# resume-in-flight:\|orchestration worker-start' "$queue" "$ORCA_LOG"; then exit 1; fi
+[ "$(grep -cx 'automations create' "$ORCA_LOG")" -eq 3 ]
+rm "$HOME/.claude/orchestrator-claude-limits"
+replay
+[ ! -s "$queue" ] && grep -qx tail "$REPLAY_LOG" || exit 1
+echo 'Resume replay regressions passed'

@@ -18,8 +18,8 @@
 # .orchestrator.json names it ("bot": "<name>"; --once --by), otherwise a new super session in
 # the workspace (default standard tier; a cron with the day and month, as --once is for bots only).
 # Its prompt runs `resume.sh <workspace> --run P`, which removes the automation,
-# reruns every queued command of P (each through launch.sh, which queues it again if it is
-# still refused), and prints what it did; the session then resumes the workspace as context.md says.
+# reruns queued commands in order, and schedules another run if launch.sh refuses on quota.
+# An unconfirmed dispatch stays in the queue for explicit reconciliation.
 # Prints "resume-at: <ISO time>" and "resume-automation: <id>". Exit 1 if Orca refused.
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -38,19 +38,85 @@ cfg=$(awk -f "$here/json-fields.awk" "$ws/.orchestrator.json") || exit 1
 field() { printf '%s\n' "$cfg" | awk -F '\t' -v path="$1" '$1 == path && $2 == "string" { print $3 }'; }
 orca_() { bash "$here/orca.sh" "$ws" "$@"; }
 
+lock="$queue.lock"
+locked=0
+unlock() {
+  if [ "$locked" = 1 ]; then rmdir "$lock" || return 1; locked=0; fi
+}
+trap unlock EXIT
+trap 'exit 1' HUP INT TERM
+acquire() {
+  local i
+  for ((i=0; i<60; i++)); do
+    if mkdir "$lock" 2>/dev/null; then locked=1; return 0; fi
+    sleep 1
+  done
+  echo "resume.sh: timed out acquiring $lock" >&2
+  return 1
+}
+
+inflight='# resume-in-flight: '
+quota="$queue.quota"
+# Replace the head and preserve the tail in one rename. Call with the queue lock held.
+replace_head() {
+  local tmp rc
+  tmp=$(mktemp "$queue.XXXXXX") || return 1
+  {
+    if [ $# -gt 0 ]; then printf '%s\n' "$1"; fi &&
+    tail -n +2 "$queue"
+  } > "$tmp" && mv -f "$tmp" "$queue"
+  rc=$?
+  [ "$rc" = 0 ] || rm -f "$tmp"
+  return "$rc"
+}
+
+read_head() {
+  if [ -s "$queue.running" ]; then
+    echo "resume.sh: reconcile the interrupted legacy batch in $queue.running before replay" >&2
+    return 1
+  fi
+  line=
+  if [ -s "$queue" ]; then IFS= read -r line < "$queue" || [ -n "$line" ]; fi
+  if [[ "$line" == "$inflight"* ]]; then
+    echo "resume.sh: reconcile the in-flight entry in $queue before replay" >&2
+    return 1
+  fi
+}
+
 if [ "$run" = 1 ]; then
+  acquire || exit 1
+  read_head || exit 1
   echo "provider: $prov"
   if [ -f "$idf" ]; then
     read -r id _ < "$idf"; [ -n "$id" ] && orca_ automations remove "$id" >/dev/null 2>&1
     rm -f "$idf"; echo "removed the resume automation ${id:-?}"
   fi
-  [ -s "$queue" ] || { echo "queue empty: resume the workspace (context.md, 'After a crash or restart, resume')"; exit 0; }
-  rf="$queue.running"; mv "$queue" "$rf"
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    echo "rerun: $line"; bash -c "$line"; echo "exit: $?"
-  done < "$rf"
-  rm -f "$rf"
+  while [ -s "$queue" ]; do
+    if [ -z "$line" ]; then replace_head || exit 1; read_head || exit 1; continue; fi
+    rm -f "$quota" || exit 1
+    replace_head "$inflight$line" || exit 1
+    unlock || exit 1
+    echo "rerun: $line"
+    ORCHESTRATOR_RESUME_QUOTA="$quota" bash -c "$line"
+    rc=$?
+    echo "exit: $rc"
+    acquire || exit 1
+    if [ "$rc" = 0 ]; then
+      replace_head || exit 1
+    elif [ "$rc" = 3 ] && [ -s "$quota" ]; then
+      IFS= read -r next < "$quota" || exit 1
+      replace_head "$line" || exit 1
+      rm -f "$quota" || exit 1
+      unlock || exit 1
+      bash "$here/resume.sh" "$ws" --provider "$prov" "$next"
+      exit $?
+    else
+      echo "resume.sh: replay failed; reconcile the in-flight entry in $queue before replay" >&2
+      exit "$rc"
+    fi
+    read_head || exit 1
+  done
+  echo "queue empty: resume the workspace (context.md, 'After a crash or restart, resume')"
   exit 0
 fi
 
@@ -59,9 +125,16 @@ epoch=$(date -d "$at" +%s 2>/dev/null) || { echo "resume.sh: not a time: $at" >&
 now=$(date +%s); [ "$epoch" -lt $((now + 60)) ] && epoch=$((now + 60))
 iso=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)
 
+acquire || exit 1
 if [ $# -gt 0 ]; then
   line=$(printf '%q ' "$@"); line=${line% }
-  grep -qxF -- "$line" "$queue" 2>/dev/null || printf '%s\n' "$line" >> "$queue"
+  if ! grep -qxF -e "$line" -e "$inflight$line" -- "$queue" 2>/dev/null; then
+    tmp=$(mktemp "$queue.XXXXXX") || exit 1
+    {
+      { [ ! -f "$queue" ] || cat "$queue"; } &&
+      printf '%s\n' "$line"
+    } > "$tmp" && mv -f "$tmp" "$queue" || { rm -f "$tmp"; exit 1; }
+  fi
 fi
 
 if [ -f "$idf" ]; then
@@ -75,7 +148,7 @@ if [ -f "$idf" ]; then
 fi
 
 bot=$(field /bot)
-prompt="The $prov usage window turned. Run: bash ~/.claude/skills/orchestrator/scripts/resume.sh $ws --run $prov (it removes this automation and reruns the queued starts through launch.sh). Then resume the workspace as references/context.md says ('After a crash or restart, resume'): relaunch only what is gone, never a second session of a live sub. Tell the user what was relaunched and what was refused again."
+prompt="The $prov usage window turned. Run: bash ~/.claude/skills/orchestrator/scripts/resume.sh $(printf '%q' "$ws") --run $prov. If replay reports an in-flight entry, reconcile it as described in references/context.md before relaunching work. After a successful run, resume the workspace as described in 'After a crash or restart, resume'. Tell the user what was relaunched and what was refused again."
 name="orchestrator: resume after the $prov usage limit"
 if [ -n "$bot" ]; then
   out=$(orca_ automations create --name "$name" --bot "$bot" --runs-in chat --once --by "$iso" --prompt "$prompt" --json 2>&1)
