@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Changed
+- A task stopped mid-work by its agent's usage limit is continued on its own: `scripts/continuation.sh` saves the task, its session and a checkpoint in the orchestrator's `state/continuation/`, and queues one wake through `resume.sh` at the real reset plus 5 minutes (Claude's status-line limits, Codex's rollout `resets_at`, Antigravity's `/usage`), or records why the reset is unknown. The wake resumes the same session with `Sigue` when it is alive, or starts one from the checkpoint; it cleans up a completed task and rearms once when the limit is still exhausted. Tested by fixture only (`tests/quota-continuation.sh`, run with `tests/run.sh`); not verified live.
+- Every agent's own limit is read by `scripts/quota.sh`, which `launch.sh` now uses.
+- The resume automation's message is only `Sigue`; the reload prints a "Usage limit" section with what to run. `resume.sh --drop` unqueues one command.
 - A timed-out launch leaves the current owner's lock in place. Resume replay saves progress per command and retains an unconfirmed dispatch for reconciliation before continuing.
 - Project and sub folder onboarding now selects and stages icons before Orca registration, then records the verified icon or the pending settings change (SB-011).
 

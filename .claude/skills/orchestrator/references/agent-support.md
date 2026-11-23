@@ -31,6 +31,18 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 
 `—` means not known yet. Fill it in when it is verified, and say how.
 
+### Mid-task quota continuation
+
+A task stopped mid-work by its agent's usage limit is saved and woken by `scripts/continuation.sh` (`context.md`, "When the usage limit stops everything", step 2, and "Resuming on its own"). The reset is read only by `scripts/quota.sh`. **Implemented** = in the scripts; **tested by fixture** = `tests/quota-continuation.sh` with a stubbed Orca and fake sources; **verified live** = seen in a real session. None is verified live yet.
+
+| Agent | Reset source | Where the woken session finds the wake ("Sigue") | Implemented | Tested by fixture | Verified live |
+|---|---|---|---|---|---|
+| Claude (terminal) | status-line `rate_limits`, `~/.claude/orchestrator-claude-limits` | SessionStart hook, `reload.sh`, "Usage limit" | yes | yes | no |
+| Claude bot | the same file, written by the bot's status line | the bot's chat: its reload at chat start, or `reload.sh <workspace>` run on `Sigue` (`super-bot.md`, step 10) | yes | yes (the reload and the wake; not the chat) | no |
+| Codex | `rate_limits.primary.resets_at`, newest rollout of the last 5 hours | `codex-hook.sh reload` at session start (hooks unchanged: no new trust) | yes | yes (the source; not the hook) | no |
+| Antigravity | `agy -p /usage`, the group of the task's model | PreInvocation hook, compact reload at each user turn | yes | yes (a stubbed `agy`, with and without a reset) | no |
+| Any other agent | none | — | the reset is always recorded unknown: woken by the next start or the user | yes (`quota.sh`) | no |
+
 ### Verified facts about Claude Code
 
 - A session loads the `CLAUDE.md` of every parent folder, with or without git. But an `@import` inside a parent's `CLAUDE.md` that points outside the session's own git repository is not loaded silently: Claude Code 2.1.319 skipped it; 2.1.328 stops at start with "Allow external CLAUDE.md file imports?" (seen 2026-11-19), which blocks a sub launched by Orca. So the workspace's `CLAUDE.md` has no import (a full copy of the rules), and each sub has its own `AGENTS.md` and `CLAUDE.md`. That is why every orchestrator folder has its own `AGENTS.md` and its own `CLAUDE.md` importing it.
