@@ -3,6 +3,7 @@
 #
 #   resume.sh <workspace> [--provider P] <resume time, ISO> [<command>...]   queue, schedule
 #   resume.sh <workspace> --run [P]                                          what the run does
+#   resume.sh <workspace> [--provider P] --drop <command>...                 unqueue one command
 #
 # P is the agent whose limit stopped the work: claude (the default), codex or antigravity.
 # Each provider has its own limit and its own reset, so each has its own queue and its own
@@ -17,19 +18,24 @@
 # The automation is one Orca run at the resume time: in the super bot's chat when
 # .orchestrator.json names it ("bot": "<name>"; --once --by), otherwise a new super session in
 # the workspace (default standard tier; a cron with the day and month, as --once is for bots only).
-# Its prompt runs `resume.sh <workspace> --run P`, which removes the automation,
-# reruns queued commands in order, and schedules another run if launch.sh refuses on quota.
+# Its prompt is only "Sigue": the session it wakes finds what to run in its memory reload
+# (reload.sh, "Usage limit"): `resume.sh <workspace> --run P`, which removes the automation,
+# reruns queued commands in order, and schedules another run if a command refuses on quota
+# (exit 3 with the new time in $ORCHESTRATOR_RESUME_QUOTA, as launch.sh and continuation.sh do).
 # An unconfirmed dispatch stays in the queue for explicit reconciliation.
+# --drop removes a queued command that is not in flight (continuation.sh done, or a wake run by
+# hand), and the automation with it when the queue is left empty.
 # Prints "resume-at: <ISO time>" and "resume-automation: <id>". Exit 1 if Orca refused.
 
 here=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
+usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> [--provider P] --drop <command>... | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 ws=$(printf '%s' "$1" | tr '\\' '/'); shift
 [ -f "$ws/.orchestrator.json" ] || { echo "resume.sh: no .orchestrator.json in $ws" >&2; exit 1; }
-prov=claude; run=0
+prov=claude; run=0; drop=0
 if [ "$1" = "--run" ]; then run=1; prov=${2:-claude}
 elif [ "$1" = "--provider" ]; then [ $# -ge 3 ] || usage; prov=$2; shift 2; fi
+if [ "$run" = 0 ] && [ "${1:-}" = "--drop" ]; then drop=1; shift; fi
 case "$prov" in claude|codex|antigravity) ;; *) usage ;; esac
 sfx=""; [ "$prov" = claude ] || sfx="-$prov"
 mkdir -p "$ws/state"
@@ -120,6 +126,23 @@ if [ "$run" = 1 ]; then
   exit 0
 fi
 
+if [ "$drop" = 1 ]; then
+  [ $# -ge 1 ] || usage
+  line=$(printf '%q ' "$@"); line=${line% }
+  acquire || exit 1
+  if [ -f "$queue" ] && grep -qxF -- "$line" "$queue"; then
+    tmp=$(mktemp "$queue.XXXXXX") || exit 1
+    { grep -vxF -- "$line" "$queue" || [ $? = 1 ]; } > "$tmp" && mv -f "$tmp" "$queue" || { rm -f "$tmp"; exit 1; }
+    echo "dropped: $line"
+  fi
+  if [ ! -s "$queue" ] && [ -f "$idf" ]; then
+    read -r id _ < "$idf"
+    if [ -n "$id" ]; then orca_ automations remove "$id" >/dev/null || { echo "resume.sh: Orca did not remove the automation $id" >&2; exit 1; }; fi
+    rm -f "$idf"; echo "removed the resume automation ${id:-?} (queue empty)"
+  fi
+  exit 0
+fi
+
 [ $# -ge 1 ] || usage; at=$1; shift
 epoch=$(date -d "$at" +%s 2>/dev/null) || { echo "resume.sh: not a time: $at" >&2; exit 2; }
 now=$(date +%s); [ "$epoch" -lt $((now + 60)) ] && epoch=$((now + 60))
@@ -148,7 +171,7 @@ if [ -f "$idf" ]; then
 fi
 
 bot=$(field /bot)
-prompt="The $prov usage window turned. Run: bash ~/.claude/skills/orchestrator/scripts/resume.sh $(printf '%q' "$ws") --run $prov. If replay reports an in-flight entry, reconcile it as described in references/context.md before relaunching work. After a successful run, resume the workspace as described in 'After a crash or restart, resume'. Tell the user what was relaunched and what was refused again."
+prompt="Sigue"   # what to run is in the woken session's reload (reload.sh, "Usage limit")
 name="orchestrator: resume after the $prov usage limit"
 if [ -n "$bot" ]; then
   out=$(orca_ automations create --name "$name" --bot "$bot" --runs-in chat --once --by "$iso" --prompt "$prompt" --json 2>&1)
