@@ -102,7 +102,7 @@ Only these wake the super with content:
 
 ## Status line
 
-**In Claude Code, the status line is not written in replies.** `scripts/statusline.sh` draws it under the prompt, in color, from the orchestrator's files: Claude Code runs it (`statusLine` in `.claude/settings.json`, from `templates/claude-settings.json`), so it costs no tokens and is always current. Keep `state/focus.md` in its format (`- Task: <task ID> · projects: <a, b> · since ...` and `- Out of focus (pile): <subs> ...`), which the script reads:
+**In Claude Code, the status line is not written in replies**, a Claude bot in Orca's chat included (Orca shows it as a box under the replies; `super-bot.md`, rule 8). `scripts/statusline.sh` draws it under the prompt, in color, from the orchestrator's files: Claude Code runs it (`statusLine` in `.claude/settings.json`, from `templates/claude-settings.json`), so it costs no tokens and is always current. Keep `state/focus.md` in its format (`- Task: <task ID> · projects: <a, b> · since ...` and `- Out of focus (pile): <subs> ...`), which the script reads:
 
 ```
 super │ ● login-sso (A, B) │ pile: 1 answer · 2 questions (1 waiting) │ off: C, D │ ctx 84k

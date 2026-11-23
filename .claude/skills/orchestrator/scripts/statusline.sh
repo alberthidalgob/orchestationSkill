@@ -14,6 +14,13 @@
 input=""
 [ -t 0 ] || input=$(cat 2>/dev/null || true)
 
+# This statusLine replaces Orca's own (claude-statusline.cmd in the user's settings), which
+# forwards the rate limits to Orca and prints nothing. Pass it the same input, so both work.
+orca_sl="${USERPROFILE:-$HOME}/.orca/agent-hooks/claude-statusline.cmd"
+if [ -n "$input" ] && [ -n "${ORCA_PANE_KEY:-}" ] && [ -f "$orca_sl" ] && command -v cmd.exe >/dev/null 2>&1; then
+  ( printf '%s' "$input" | cmd.exe //c "$(cygpath -w "$orca_sl" 2>/dev/null || printf '%s' "$orca_sl")" >/dev/null 2>&1 & )
+fi
+
 field() { # value of a "key":"value" pair in the JSON input
   printf '%s' "$input" | tr -d '\n' | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1
 }
