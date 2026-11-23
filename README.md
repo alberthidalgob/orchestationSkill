@@ -43,11 +43,14 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 │   ├── AGENTS.md                  copied into every orchestrator folder: the role rules
 │   ├── CLAUDE.md                  copied too: imports AGENTS.md for Claude Code
 │   ├── claude-settings.json       copied too: Claude Code's automatic memory off, and the reload hook
-│   └── orchestrator.example.json  template for the super's .orchestrator.json
+│   ├── orchestrator.example.json  template for the super's .orchestrator.json
+│   └── specs/                     task sections for spec, tests, code, verify, review and generic
 ├── scripts/
 │   ├── pile.sh                    the pile: subs add items, the super lists, shows and closes them
 │   ├── precompact.sh              run by the PreCompact hook: writes the records queued during a task, in one commit
 │   ├── reload.sh                  run by the SessionStart hook: prints the memory into the session, with health warnings
+│   ├── json-fields.awk            JSON fields for the shell scripts
+│   ├── spec.sh                    fills the fixed parts of worker specifications
 │   └── squeeze.sh                 shortens a long log or diff before it enters a context; saves the whole
 └── references/
     ├── agent-support.md           what differs between Claude Code, Antigravity, Codex

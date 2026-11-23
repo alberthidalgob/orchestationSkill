@@ -59,6 +59,8 @@ The sub-orchestrator does not edit the project. Worker sessions write, each one 
 
 Each session runs the agent of its role (`spec`, `test`, `code`, `review`), chosen with the rules in "Choosing the agent and the model" (`SKILL.md`). Different agents for the test and code sessions make the blind tests more independent.
 
+Before dispatching each phase, run `spec.sh` with the matching kind and fill only the marked task section (`task-spec.md`). Use `generic` for work outside the standard kinds and add sections as needed.
+
 ## Phases
 
 | Phase | Artifact | Content | Approved by |

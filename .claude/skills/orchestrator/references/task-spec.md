@@ -1,54 +1,15 @@
 # Task specification
 
-Template for every message that goes down a level: from the super to a sub, or from a sub to a worker session. Each specification must stand on its own, without context from other sessions.
+Every message down a level is a self-contained specification. Generate it with:
 
-## Template
-
-```markdown
-## Task: <short title>
-**Task ID:** <YYYY-MM-DD-short-name>
-**From:** <sending orchestrator>
-**To:** <receiving sub or session>
-
-### Goal
-The concrete result to produce.
-
-### Context
-Only what is needed to do the task.
-
-### Scope
-Affected files, components or environment.
-
-### Constraints
-Invariants, compatibility, project rules that apply, and what must not be touched.
-
-### Contract with other projects
-Only if it applies: the agreed interface, data format and delivery order, citing the contract and its revision (`C-001 r2`, `memory.md`).
-
-### Contributing
-For a worker that commits: the project's rules from the **Contributing** section of `PROJECT-MAP.md` that apply to this task, written out, not linked: branch name, commit format and scope, the tests to run before committing, what must never be committed, and whether this worker opens a pull request (and to which branch) or leaves the commits for the sub. In blind mode, only what this worker may see: a code session never gets the commands to run the tests, even when the project asks for tests before every commit; that clash is a conflict with the cycle, settled with the user (`project-onboarding.md`, "Conflicts with the cycle").
-
-### Ownership
-What the receiver may edit, and nothing else.
-
-### Acceptance criterion
-The test, output or evidence that proves the task is done.
-
-### How to report
-Start every message you send up (reports, questions, escalations) with the task ID: `[<task ID>]`. One message per task. Routine reports are compact and start with their status (`done.`, `blocked.`, `ambiguous.`...); questions and anything to decide go in full sentences (`communication.md`).
-- Three-sentence summary.
-- Evidence (tests, outputs, paths).
-- Modified files.
-- Blockers or open questions.
+```bash
+bash <skill folder>/scripts/spec.sh <kind> <your folder> <task ID> --out <file>
 ```
 
-## Rules
+Use `spec`, `tests`, `code`, `verify` or `review` for the standard phases. Use `generic` for a super-to-sub assignment or rare work such as toolchain setup, investigation or data deletion. Add sections inside the marked task section as needed. Without `--out`, the script prints to stdout.
 
-- Write the specification in complete sentences: it is the receiver's prompt, and a compressed prompt gives a worse result (`communication.md`).
-- Do not include handles or contact details of other sessions on the same level.
-- If the task depends on another project, describe the contract, not the other team.
-- Questions always go up to the orchestrator that sent the task.
-- Cite only rules of the receiver's project. Never carry over rules from another project.
-- Every message going up starts with its task ID, so the super can tell which task it belongs to (`pile.md`).
-- For a session that writes code (the `code` role), and a review of code, add to Constraints: "Follow `<skill folder>/references/code-rules.md`." Name the file; do not copy it. Its floor (validation at trust boundaries, data-loss handling, security) is never cleaned away.
-- For a worker that runs builds or tests, add to Constraints: "Run long builds, test runs and diffs through `bash <skill folder>/scripts/squeeze.sh` (`context.md`, rule 3), and read the full output it saves only where its excerpt is not enough." Give logs as paths and short excerpts, never pasted whole.
+The script fills the reporting rules, branch conventions and blind limits from the task ID and project configuration. Edit only the marked task section. Supply the goal, permitted context paths, scope and ownership, project constraints, and evidence required for acceptance. For cross-project dependencies, give the agreed interface, format and order with the contract revision (such as `C-001 r2`). Omit peer contact details and give questions to the sender.
+
+For workers that commit, write out the applicable **Contributing** rules from `PROJECT-MAP.md`. Give the actual branch, commit format and scope, required checks, files never to commit, and PR destination or handoff. Blind limits apply to these instructions. Resolve a conflict between blind mode and required pre-commit tests with the user during onboarding (`project-onboarding.md`, “Conflicts with the cycle”). Give a code worker only the behavior extracts from mixed documents. Give log paths and short excerpts.
+
+Write in complete sentences. The specification is the receiver's prompt. On 2026-11-23, one sub made 13 Write calls for specifications (`reports/setup/2026-11-23-sub-calls.md` in the workspace). Generate the fixed parts and fill the task section once.
