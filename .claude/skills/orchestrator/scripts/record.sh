@@ -20,6 +20,19 @@
 #                                                             updated, removed) and
 #                                                             reports/sessions-log.md
 #   record.sh commit <folder> "<message>"                     commit everything in the folder
+#   record.sh --queue <debug|decision|task|session> ...       the same record, queued: one line in
+#                                                             state/pending-records, nothing else
+#                                                             written or committed yet (a decision
+#                                                             still prints its D-NNN, to cite now)
+#   record.sh flush <folder>                                  write every queued record where it
+#                                                             belongs, with its queue time, in one
+#                                                             commit; a record that fails stays
+#                                                             queued and is shown (exit 1)
+#   record.sh pending <folder>                                how many records are queued
+#
+# During a task, queue the records (one cheap line each, and the file survives a crash) and flush
+# once at the task's end, before /compact (references/context.md, "Resetting yourself"). Claude
+# Code's PreCompact hook (scripts/precompact.sh) flushes too, so a compact never strands one.
 #
 # Every command that writes also commits the files it wrote (only those), so the bookkeeping of one
 # event is one call. --no-commit as the first argument skips it, for a burst of records that
@@ -31,10 +44,10 @@
 export PATH="/usr/bin:/bin:$PATH"
 
 die() { echo "record.sh: $*" >&2; exit 2; }
-now() { date '+%Y-%m-%d %H:%M'; }
+now() { if [ -n "${RECORD_AT:-}" ]; then printf '%s\n' "$RECORD_AT"; else date '+%Y-%m-%d %H:%M'; fi; }
 
-commit=1
-[ "${1:-}" = --no-commit ] && { commit=0; shift; }
+commit=1; queue=0
+case "${1:-}" in --no-commit) commit=0; shift ;; --queue) queue=1; shift ;; esac
 cmd=${1:-}; [ -n "$cmd" ] || die "usage: see the head of record.sh (now | debug | decision | task | session | commit)"
 shift
 
@@ -47,7 +60,10 @@ cell() { printf '%s' "$1" | tr '|\r\n' '/  '; }
 taskid() { case "$1" in ''|*/*|*\\*|*' '*) die "bad task ID: '$1'" ;; esac; }
 save() { # save <folder> <message> [<file>...]: commit only those files (paths in the folder), or
   # everything when none is given (record.sh commit); quiet; a failed commit is reported, not fatal
-  [ "$commit" = 1 ] || return 0
+  if [ "$commit" != 1 ]; then   # a flush's replay: note the files, the flush commits them
+    [ -n "${RECORD_TOUCHED:-}" ] && [ $# -gt 2 ] && printf '%s\n' "${@:3}" >> "$RECORD_TOUCHED"
+    return 0
+  fi
   local d=$1 m=$2; shift 2
   git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || return 0
   if [ $# -eq 0 ]; then
@@ -61,8 +77,78 @@ save() { # save <folder> <message> [<file>...]: commit only those files (paths i
   fi
 }
 
+next_id() { # the next D-NNN of a folder, counting the decisions still queued
+  # Only entry headers count: a citation such as super/D-015 in a text is not this folder's number.
+  local last
+  last=$( { grep -h '^- D-[0-9]' "$1/reports/decisions.md"; grep -h '^### D-[0-9]' "$1"/reports/tasks/*/decisions.md
+    cut -f2 "$1/state/pending-records"; } 2>/dev/null \
+    | grep -o '^\(- \|### \)\?D-[0-9][0-9]*' | grep -o 'D-[0-9]*' | sed 's/D-0*//' | sort -n | tail -1)
+  printf 'D-%03d' $(( ${last:-0} + 1 ))
+}
+
+if [ "$queue" = 1 ]; then
+  case "$cmd" in
+    debug|decision|task) fa=${1:-} ;;
+    session) fa=${2:-} ;;
+    *) die "--queue takes debug, decision, task or session, not '$cmd'" ;;
+  esac
+  d=$(folder "$fa"); mkdir -p "$d/state"
+  q="$d/state/pending-records"; id=-
+  if [ "$cmd" = decision ]; then
+    [ $# -eq 5 ] || die "usage: record.sh --queue decision <folder> <task ID> \"<title>\" \"<decided by>\" <yes|no>  (body on stdin)"
+    case "$5" in yes|no) ;; *) die "correction must be yes or no, not '$5'" ;; esac
+    taskid "$2"
+    [ -t 0 ] && die "write the decision's fields on stdin (Context, Proposed, User chose, Decision, Reason...)"
+    body=$(cat | tr -d '\r'); [ -n "$body" ] || die "empty decision body"
+    printf '%s\n' "$body" | grep -q '^- Correction:' && die "do not put '- Correction:' in the body: it comes from the argument"
+    id=$(next_id "$d"); mkdir -p "$d/state/pending-records.d"
+    printf '%s\n' "$body" > "$d/state/pending-records.d/$id.body"
+  fi
+  case "$cmd" in task) [ -n "${2:-}" ] && taskid "$2" ;; esac
+  printf '%s\t%s\t%s\t' "$(now)" "$id" "$cmd" >> "$q"
+  printf '%q ' "$@" >> "$q"; echo >> "$q"
+  [ "$id" != - ] && echo "$id"
+  exit 0
+fi
+
 case "$cmd" in
   now) now ;;
+
+  pending)
+    [ $# -eq 1 ] || die "usage: record.sh pending <folder>"
+    d=$(folder "$1"); n=0
+    [ -s "$d/state/pending-records" ] && n=$(grep -c . "$d/state/pending-records")
+    echo "$n"
+    ;;
+
+  flush)
+    [ $# -eq 1 ] || die "usage: record.sh flush <folder>"
+    d=$(folder "$1"); q="$d/state/pending-records"
+    [ -s "$q" ] || { echo "record.sh: nothing queued"; exit 0; }
+    work="$q.flushing.$$"; mv "$q" "$work" || die "cannot take $q"
+    touched="$work.files"; : > "$touched"
+    ok=0; bad=0
+    while IFS=$'\t' read -r at id c args; do
+      [ -n "$c" ] || continue
+      eval "set -- $args"
+      body=/dev/null; [ "$id" != - ] && body="$d/state/pending-records.d/$id.body"
+      if err=$(RECORD_AT="$at" RECORD_ID=$([ "$id" != - ] && echo "$id") RECORD_TOUCHED="$touched" \
+               bash "$0" --no-commit "$c" "$@" < "$body" 2>&1 >/dev/null); then
+        ok=$((ok + 1)); [ "$id" != - ] && rm -f "$body"
+      else
+        bad=$((bad + 1)); printf '%s\t%s\t%s\t%s\n' "$at" "$id" "$c" "$args" >> "$q"
+        echo "record.sh: not written, still queued: $c $args: $err" >&2
+      fi
+    done < "$work"
+    rm -f "$work"; rmdir "$d/state/pending-records.d" 2>/dev/null
+    if [ "$ok" -gt 0 ]; then
+      mapfile -t files < <(sort -u "$touched")
+      save "$d" "records: $ok flushed" "${files[@]}"
+    fi
+    rm -f "$touched"
+    echo "record.sh: $ok record(s) written in one commit${bad:+, $bad still queued}" | sed 's/, 0 still queued//'
+    [ "$bad" = 0 ] || exit 1
+    ;;
 
   debug)
     [ $# -eq 3 ] || die "usage: record.sh debug <folder> \"<command>\" \"<answer fields>\""
@@ -81,9 +167,7 @@ case "$cmd" in
     [ -n "$body" ] || die "empty decision body"
     printf '%s\n' "$body" | grep -q '^- Correction:' && die "do not put '- Correction:' in the body: it comes from the argument"
     # Only entry headers count: a citation such as super/D-015 in a text is not this folder's number.
-    last=$( { grep -h '^- D-[0-9]' "$d/reports/decisions.md"; grep -h '^### D-[0-9]' "$d"/reports/tasks/*/decisions.md; } 2>/dev/null \
-      | grep -o 'D-[0-9][0-9]*' | sed 's/D-0*//' | sort -n | tail -1)
-    id=$(printf 'D-%03d' $(( ${last:-0} + 1 )))
+    id=${RECORD_ID:-$(next_id "$d")}
     t=$(now)
     mkdir -p "$d/reports/tasks/$task"
     [ -f "$d/reports/decisions.md" ] || printf '# Decisions\n\n' > "$d/reports/decisions.md"

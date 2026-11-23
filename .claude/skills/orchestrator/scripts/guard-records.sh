@@ -10,7 +10,8 @@
 #
 # Guarded, in a folder with .orchestrator.json: reports/debug.log, reports/decisions.md,
 # reports/tasks/<task>/decisions.md, reports/index.md, reports/sessions-log.md,
-# state/sessions.md, state/tasks.md.
+# state/sessions.md, state/tasks.md, and the queue state/pending-records (with its decision
+# bodies in state/pending-records.d/).
 #   - Edit / Write / MultiEdit of one of them: refused, unless Write creates a file that is missing.
 #   - A shell command that names one of them and writes (>, >>, tee, sed -i, perl -i,
 #     Add-Content, Set-Content, Out-File, Clear-Content, mv): refused, unless it runs
@@ -29,7 +30,7 @@ jstr() { # JSON string value of a key, unescaped (\" and \\)
     | sed 's/\\"/"/g; s/\\\\/\\/g'
 }
 
-rec='(reports/(debug\.log|decisions\.md|tasks/[^/[:space:]"'\'']+/decisions\.md|index\.md|sessions-log\.md)|state/(sessions|tasks)\.md)'
+rec='(reports/(debug\.log|decisions\.md|tasks/[^/[:space:]"'\'']+/decisions\.md|index\.md|sessions-log\.md)|state/((sessions|tasks)\.md|pending-records(\.d/[^/[:space:]"'\'']+)?))'
 
 use() { # the record.sh command for a record path
   case "$1" in
@@ -37,6 +38,7 @@ use() { # the record.sh command for a record path
     *decisions.md) echo 'record.sh decision <folder> <task ID> "<title>" "<decided by>" <yes|no>, with the body on stdin' ;;
     *index.md|*tasks.md) echo 'record.sh task <folder> <task ID> "<status>" ["<title>" "<projects>"]' ;;
     *sessions-log.md|*sessions.md) echo 'record.sh session open|set|close <folder> ...' ;;
+    *pending-records*) echo 'record.sh --queue <debug|decision|task|session> ... to queue one, record.sh flush <folder> to write them' ;;
   esac
 }
 refuse() {

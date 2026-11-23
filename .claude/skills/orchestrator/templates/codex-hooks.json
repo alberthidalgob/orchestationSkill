@@ -13,6 +13,18 @@
         ]
       }
     ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"<skill folder>/scripts/codex-hook.sh\" precompact <workspace, only for a super bot>",
+            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" precompact <workspace, only for a super bot>",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash|PowerShell|exec|shell|shell_command|local_shell|apply_patch",

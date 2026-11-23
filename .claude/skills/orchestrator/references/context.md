@@ -27,13 +27,19 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
    - Never read bulk yourself (pages, logs, transcripts, long Orca answers): a `light` reader does, and gives back extracts (`SKILL.md`, "Read cheap, understand strong").
    - Run Orca through `scripts/orca.sh`: an action gives back one line of key fields instead of the whole JSON, and its debug line is written in the same call.
    - Load `SKILL.md` and only the reference the current step needs; the reload block already gives your state.
-   - Do the bookkeeping of one event in one call with `scripts/record.sh` (task, session, decision, debug), which also commits. A hook refuses hand edits of the records (`reports.md`, "Records").
+   - **Bookkeeping in one call.** During a task, queue each record with `record.sh --queue` (task, session, decision, debug): one line in `state/pending-records`, nothing else written, no commit, and the file survives a crash. A queued decision still prints its D-NNN, to cite at once. At the task's end, `record.sh flush <folder>` writes them all where they belong, with the time each was queued, in one commit. A record that must be seen at once by someone else (a session the super reads, a decision the user asked for now) is written directly with `record.sh <command>`, which also commits. A hook refuses hand edits of the records and of the queue (`reports.md`, "Records"). Measured (2026-11-23, `reports/setup/2026-11-23-sub-calls.md` in the workspace): 8–11 separate `record.sh` calls per sub per task, each one a turn that re-reads the whole context.
+   - **Read in one call.** When a step needs several files, read them all in one call (`cat a b c`, or one `sed -n` per file in one command), not one call each.
    - **Long output** (idea from Headroom). Pipe a long build, test run or diff through `scripts/squeeze.sh` (`<command> 2>&1 | bash <skill folder>/scripts/squeeze.sh [--diff]; echo "exit: ${PIPESTATUS[0]}"`): it keeps the errors, failures, stack traces, summary lines and each warning once, saves the whole output and prints its path, so you read more only where the excerpt is not enough. Output of 80 lines or fewer passes through. Never squeeze search output (`grep`, `find`): every line is a result. Squeeze only new output, never what is already in your context: changing what is there breaks the prompt cache, which costs more than it saves. A specification gives paths and excerpts, never a pasted log.
 4. **Measure.** `scripts/tokens.sh <workspace> [--hours N] [--also <worktrees folder>]` prints one row per session (calls, context now and at most, tokens read, the share read from the cache, output) for the last N hours (default 5, the usage window), Claude Code, Codex and Antigravity sessions alike (Antigravity only where `history.jsonl` ties the conversation to its folder; "Gaps" below). The super runs it at the end of each task and when the user asks, and adds it to `reports/token-usage.md` as a snapshot with what drove the cost. A low cache share means the context keeps changing at its start, which costs more than its size says.
 
 ## Resetting yourself
 
-**Automatic, in Claude Code.** The skill's settings (`templates/claude-settings.json`, `templates/bot-claude-settings.json`) set `"autoCompactWindow": 160000`: Claude Code compacts the conversation by itself as the context nears that size, in terminals and in a bot's chat alike, and the `SessionStart` hook reloads the memory after it. Nobody has to remember it. Verified (Claude Code 2.1.330, 2026-11-22): a session with the window at 100000 compacted itself three times while reading files (`compact_boundary`, `trigger: auto`, at 66k–140k). The minimum is 100000; it only lowers a larger window. It is a ceiling: the `/clear` at a task boundary below still saves more, since a summary is kept.
+**Automatic, in Claude Code.** The skill's settings (`templates/claude-settings.json`, `templates/bot-claude-settings.json`) set `"autoCompactWindow": 160000`: Claude Code compacts the conversation by itself as the context nears that size, in terminals and in a bot's chat alike, and the `SessionStart` hook reloads the memory after it. Nobody has to remember it. Verified (Claude Code 2.1.330, 2026-11-22): a session with the window at 100000 compacted itself three times while reading files (`compact_boundary`, `trigger: auto`, at 66k–140k). The minimum is 100000; it only lowers a larger window. It is a ceiling, not the rule: the compact at each task's end below keeps the context far lower.
+
+**At each task's end: flush, then compact.** This is the rule, not an option. Measured (2026-11-23, `reports/setup/2026-11-23-sub-calls.md`): two subs ran at 80–126k for a whole working day, about 110 calls each, because nobody compacted between tasks; every call re-reads the whole context, so the bill is calls × context. A fresh session costs ~50k to reload, so the user chose `/compact` at each task's end over a reset by size.
+1. Close the task: report it, then `record.sh flush <folder>` (one call, one commit; it names any record it could not write).
+2. `/compact`, scheduled as in "How to type it" below. The `PreCompact` hook (`scripts/precompact.sh`, in the skill's settings) flushes again first, so a compact that Claude Code starts on its own mid-task, or a flush you forgot, loses no record.
+3. After the compact, the reload block gives your state. Read everything the next step needs in **one** call, not file by file.
 
 **Other agents:**
 - Antigravity (agy 1.5.12) compacts by itself too, has `/compact`, and lets you choose the size of the context window. Its program reads an environment variable `AGY_CLI_AUTO_COMPACT_OVERRIDE` (found in the program on 2026-11-22). Its format is not known yet, and a test is pending until the Gemini quota is back.
@@ -41,25 +47,27 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
 
 Memory is in files, so a reset loses nothing that was written down. In Claude Code, `/clear` empties the conversation and `/compact` replaces it with a summary; both run the `SessionStart` hook, which prints the memory back (`memory.md`).
 
-- **`/clear`** at a task boundary: the task is closed and recorded, nothing of the conversation is needed. The session goes back to ~50k.
-- **`/compact`** in the middle of a task, past `hard`: the summary keeps the thread of the conversation.
+- **`/compact`** at each task's end (above), and in the middle of a task past `hard`: the summary keeps the thread of the conversation.
+- **`/clear`** only when the user asks for it or the summary itself has gone wrong: it reloads from the files alone (~50k).
 
-Only the session itself can type into its own pane, and only while it is idle (Orca: "never type into another agent's input"). So the session schedules the command and ends its turn (verified 2026-11-19, Claude Code 2.1.328, SW-008):
+**How to type it.** Only the session itself can type into its own pane, and only while it is idle (Orca: "never type into another agent's input"). So the session schedules the command and ends its turn (verified 2026-11-19, Claude Code 2.1.328, SW-008):
 
-1. Write everything down: state, the task's next step, open questions. Commit.
+1. Write everything down: state, the task's next step, open questions. `record.sh flush <folder>`, then commit anything else.
 2. Find your terminal: `orca terminal show --json` (`term_…`).
 3. Start in the background, then end your turn at once with one line ("Resetting my context: everything is in my files."):
 
    ```bash
-   sleep 25; MSYS_NO_PATHCONV=1 orca terminal send --terminal <your term_…> --text "/clear" --enter --wait-submit 20 --json
+   sleep 25; MSYS_NO_PATHCONV=1 orca terminal send --terminal <your term_…> --text "/compact" --enter --wait-submit 20 --json
    ```
 
-   - `MSYS_NO_PATHCONV=1` is needed in Git Bash: without it `/clear` becomes `C:/Program Files/Git/clear` (SI-015).
+   - `MSYS_NO_PATHCONV=1` is needed in Git Bash: without it `/compact` becomes `C:/Program Files/Git/compact` (SI-015, seen with `/clear`).
    - The delay must outlast the end of your turn: a command typed while the turn runs arrives as a message, not as a command.
-   - Orca answers `input_accepted` with "no turn start was observed": a local command starts no model turn. That is expected, not a failure.
+   - For `/clear`, Orca answers `input_accepted` with "no turn start was observed": a local command starts no model turn. That is expected, not a failure.
 4. After the reset the session is idle: the next message (the user's, the super's) wakes it with its memory reloaded. A sub resets itself only when its task is reported and it has nothing running, so nothing waits on it.
 
-Other agents: Antigravity has no `/clear` verified yet. End its session and start a new one in the same folder (`create-sub-orchestrator.md`, step 5).
+Other agents:
+- Codex has `/compact` and a `PreCompact` hook event in its program; `templates/codex-hooks.json` runs the same flush through `codex-hook.sh precompact`. Not yet seen to fire in a session: flush by hand before `/compact` until it is.
+- Antigravity has `/compact` but no compact hook event (agy 1.5.12 lists PreInvocation, PostInvocation, PreToolUse, PostToolUse, SessionStart, Stop). Always run `record.sh flush <folder>` yourself before `/compact`; after an automatic compact, the reload block's Health names any record still queued. It has no `/clear` verified yet: end its session and start a new one in the same folder (`create-sub-orchestrator.md`, step 5).
 
 ## Giving a sub its next task
 

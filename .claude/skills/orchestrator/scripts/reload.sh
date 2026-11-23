@@ -174,9 +174,13 @@ fi
 if [ -f memory/signals.md ] && [ -f memory/lessons.md ] && [ memory/signals.md -nt memory/lessons.md ]; then
   echo "- memory/signals.md is newer than memory/lessons.md: rebuild the lessons."; warn=1
 fi
+if [ -s state/pending-records ]; then
+  # queued by record.sh --queue and not yet written (a crash, or a flush that left one: see why)
+  echo "- $(grep -c . state/pending-records) queued record(s) in state/pending-records: run \`record.sh flush <this folder>\`."; warn=1
+fi
 if [ -d .git ]; then
   # reports/debug.log alone is not a warning: whoever launched this session logs it right after.
-  dirty=$(git status --porcelain 2>/dev/null | grep -v ' reports/debug.log$' | grep -c '' || true)
+  dirty=$(git status --porcelain 2>/dev/null | grep -v -E ' (reports/debug.log|state/pending-records(.d/)?)$' | grep -c '' || true)
   [ "$dirty" -gt 0 ] && { echo "- $dirty uncommitted change(s) in this folder: commit them."; warn=1; }
 fi
 [ "$warn" -eq 0 ] && echo "OK"

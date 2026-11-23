@@ -46,6 +46,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 │   └── orchestrator.example.json  template for the super's .orchestrator.json
 ├── scripts/
 │   ├── pile.sh                    the pile: subs add items, the super lists, shows and closes them
+│   ├── precompact.sh              run by the PreCompact hook: writes the records queued during a task, in one commit
 │   ├── reload.sh                  run by the SessionStart hook: prints the memory into the session, with health warnings
 │   └── squeeze.sh                 shortens a long log or diff before it enters a context; saves the whole
 └── references/

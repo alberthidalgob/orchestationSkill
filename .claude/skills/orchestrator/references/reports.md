@@ -146,6 +146,8 @@ The records are written only by `scripts/record.sh` and `scripts/orca.sh`, one c
 | A decision | `record.sh decision ...` (below). |
 | Any other change in your folder | `record.sh commit <your folder> "<task ID>: <what changed>"` |
 
+**Queue them during a task.** `--queue` as the first argument (`record.sh --queue task …`, `--queue session …`, `--queue decision …` with the body on stdin, `--queue debug …`) appends the record to `state/pending-records` and writes nothing else: one cheap call, no commit, and the queue survives a crash. A queued decision prints its D-NNN at once. At the task's end, `record.sh flush <your folder>` writes every queued record where it belongs, with the time it was queued, in one commit; a record that cannot be written (a session that is not open, say) stays queued, is named, and the flush exits 1. `record.sh pending <your folder>` counts them. The `PreCompact` hook flushes before every compact, and the reload block's Health names a queue left behind (`context.md`, "Resetting yourself"). Write directly, without `--queue`, what another session must see now: a session row the super reads, a decision the user is waiting on.
+
 `--no-commit` as the first argument of `record.sh` skips the commit, for a burst of records that ends with `record.sh commit`. A hook, `scripts/guard-records.sh`, refuses a hand edit of these records (`Edit`, `Write`, or a shell command that writes into one) and names the call to use instead. Creating a missing file and reading the records are never refused.
 
 ## Times and encoding
