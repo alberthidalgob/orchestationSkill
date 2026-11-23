@@ -2,16 +2,21 @@
 # cleanup.sh: review a sub's finished work at a task boundary (roles/sub.md).
 #
 #   cleanup.sh <folder> [--apply]
+#   cleanup.sh <folder> [--apply] --retain <worktree-path> -- <candidate-path>...
 #
-# Dry run by default. Apply uses reviewed local worker identities, no force,
-# and never removes files with changes or branches with unmerged commits.
+# Dry run by default. The explicit worktree mode preserves candidate branches.
 
 set -euo pipefail
 die() { printf 'cleanup.sh: %s\n' "$*" >&2; exit 1; }
-[ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ "$2" = --apply ]; } ||
-  die "usage: cleanup.sh <folder> [--apply]"
-apply=${2:-}
+[ "$#" -ge 1 ] || die "usage: cleanup.sh <folder> [--apply] [--retain <path> -- <candidate-path>...]"
 folder=$(cd "$1" && pwd)
+shift
+apply=''
+if [ "${1:-}" = --apply ]; then apply=$1; shift; fi
+if [ "$#" -gt 0 ]; then
+  [[ "$#" -ge 4 && "$1" == --retain && "$3" == -- ]] ||
+    die "usage: cleanup.sh <folder> [--apply] [--retain <path> -- <candidate-path>...]"
+fi
 here=$(cd "$(dirname "$0")" && pwd)
 safe=(); approval=(); releases=(); worktrees=(); sessions=(); tasks=()
 
@@ -31,6 +36,7 @@ field() { printf '%s\n' "$1" | awk -F '\t' -v path="$2" '$1 == path { print $3 }
 # in filesystem paths, since interpreting them as a different path is unsafe.
 local_path() {
   local path
+  if [[ "$1" != *\\* && "$1" != *\"* ]]; then printf '%s\n' "$1"; return; fi
   path=$(printf '%s\n' "$1" | sed 's/\\\\/\//g; s/\\\//\//g')
   [[ "$path" != *\\* && "$path" != *\"* ]] || return 1
   printf '%s\n' "$path"
@@ -92,6 +98,220 @@ integration_ref() {
   fi
 }
 
+# The explicit mode relies on the local host's advertised keep-branch policy,
+# not on the CLI version or its help output (the CLI can talk to older hosts).
+branch_policy_host() {
+  local status
+  status=$(read_orca status) || return
+  [ "$(field "$status" /result/target/kind)" = local ] &&
+    [ "$(field "$status" /result/runtime/reachable)" = true ] &&
+    printf '%s\n' "$status" | awk -F '\t' '
+      $1 ~ /^\/result\/runtime\/capabilities\/[0-9]+$/ &&
+      $3 == "worktree.remove-branch-policy.v1" { found = 1 }
+      END { exit !found }' || return 1
+  field "$status" /result/runtime/runtimeId
+}
+
+workspace_fields() {
+  read_orca worktree show --worktree "$1" | awk -F '\t' '
+    $1 ~ /^\/result\/worktree\// { sub(/^\/result\/worktree/, "", $1); OFS = "\t"; $2 = $2; print }'
+}
+
+git_path() {
+  local top
+  top=$(git -C "$1" rev-parse --show-toplevel) || return
+  [ "$(cd "$1" && pwd -P)" = "$(cd "$top" && pwd -P)" ] || return 1
+  printf '%s\n' "$top"
+}
+
+settled_task() {
+  local run=$1 task=$2 listing status
+  [[ "$run" =~ ^run_[a-zA-Z0-9]+$ && "$task" =~ ^task_[a-zA-Z0-9]+$ ]] || return 1
+  listing=$(read_orca orchestration task-list --run "$run") || return
+  [ "$(field "$listing" /result/runId)" = "$run" ] || return 1
+  status=$(printf '%s\n' "$listing" | awk -F '\t' -v task="$task" '
+    $1 ~ /^\/result\/tasks\/[0-9]+\/(id|status)$/ {
+      split($1, p, "/"); rows[p[4],p[5]] = $3; seen[p[4]] = 1
+    }
+    END { for (i in seen) if (rows[i,"id"] == task) print rows[i,"status"] }')
+  case "$status" in completed|cancelled|canceled) return 0 ;; *) return 1 ;; esac
+}
+
+no_pending_work() {
+  local id=$1 path=$2 cursor='' page rows run task terminal liveness workspace more worker_path
+  local args
+  while :; do
+    args=()
+    [ -z "$cursor" ] || args+=(--cursor "$cursor")
+    # A bound caller only sees its own Run. Ask for the host-wide inventory.
+    page=$(unset ORCA_TERMINAL_HANDLE ORCA_AGENT_SESSION_ID ORCA_STRUCTURED_SESSION
+      read_orca orchestration worker-list --full --limit 100 "${args[@]}") || return
+    [ "$(field "$page" /result/scope/source)" = all ] &&
+      printf '%s\n' "$page" | grep -q $'^/result/workers\t\\[\t$' || return 1
+    rows=$(printf '%s\n' "$page" | awk -F '\t' '
+      $1 ~ /^\/result\/workers\/[0-9]+\// {
+        split($1, p, "/"); seen[p[4]] = 1; sub(/^\/result\/workers\/[0-9]+\//, "", $1)
+        rows[p[4],$1] = $3
+      }
+      END { for (i in seen) printf "%s|%s|%s|%s|%s\n", rows[i,"runId"], rows[i,"taskId"],
+        rows[i,"terminalState"], rows[i,"projection/liveness/verdict"],
+        rows[i,"projection/workspace/id"] }')
+    while IFS='|' read -r run task terminal liveness workspace; do
+      [ -n "$rows" ] || break
+      [[ -n "$workspace" && "$workspace" != null ]] || return 1
+      if [ "$workspace" != "$id" ]; then
+        [[ "$workspace" == *::* ]] || continue
+        worker_path=${workspace#*::}
+        if [[ "$worker_path" == *\\* || "$worker_path" == *\"* ]]; then
+          worker_path=$(local_path "$worker_path") || return 1
+        fi
+        [[ "$worker_path" -ef "$path" ]] || continue
+      fi
+      [ "$terminal" = released ] && [ "$liveness" = exited ] &&
+        settled_task "$run" "$task" || return 1
+    done <<< "$rows"
+    more=$(field "$page" /result/page/hasMore)
+    [ "$more" != false ] || return 0
+    page=$(field "$page" /result/page/nextCursor)
+    [[ "$more" == true && "$page" =~ ^[a-zA-Z0-9_=/+-]+$ && "$page" != "$cursor" ]] || return 1
+    cursor=$page
+  done
+}
+
+registered_checkout() {
+  local path=$1 ref=$2 head=$3
+  local entry count=0 found=0 matching=0 saw_ref=0 saw_head=0 blocked=0
+  git -C "$path" worktree list --porcelain -z | {
+    while IFS= read -r -d '' entry; do
+      case "$entry" in
+        'worktree '*) count=$((count + 1)); [ "$entry" != "worktree $path" ] || matching=1 ;;
+        "HEAD $head") saw_head=1 ;;
+        "branch $ref") saw_ref=1 ;;
+        locked|locked\ *|prunable|prunable\ *) blocked=1 ;;
+        '')
+          if (( count > 1 && matching && saw_head && saw_ref && !blocked )); then
+            found=$((found + 1))
+          fi
+          matching=0; saw_ref=0; saw_head=0; blocked=0
+          ;;
+      esac
+    done
+    [ "$found" -eq 1 ]
+  }
+}
+
+redundant_candidate() {
+  local path=$1 candidate id selector role protected run task terminals agents head ref changes retained git_dir marker
+  candidate=$(workspace_fields "path:$path") || return
+  id=$(field "$candidate" /id)
+  selector=$(field "$candidate" /address/worktree)
+  [[ "$id" == "$keeper_repo::$path" && "$selector" =~ ^identity:wt2:local:[a-zA-Z0-9-]+$ ]] &&
+    [ "$(field "$candidate" /path)" = "$path" ] &&
+    [ "$(field "$candidate" /hostId)" = local ] &&
+    [ "$(field "$candidate" /isMainWorktree)" = false ] || return 1
+  for role in current active; do
+    protected=$(workspace_fields "$role") || return
+    [ -n "$(field "$protected" /id)" ] && [ "$(field "$protected" /id)" != "$id" ] || return 1
+    protected=$(local_path "$(field "$protected" /path)") || return
+    [[ -n "$protected" && ! "$protected" -ef "$path" ]] || return 1
+  done
+  run=$(field "$candidate" /workspaceLineage/orchestrationRunId)
+  task=$(field "$candidate" /workspaceLineage/taskId)
+  if [[ -n "${run#null}${task#null}" ]]; then settled_task "$run" "$task" || return 1; fi
+  no_pending_work "$id" "$path" || return 1
+  terminals=$(read_orca terminal list --worktree "$selector") || return
+  agents=$(read_orca agent list --worktree "$selector") || return
+  [ "$(field "$terminals" /result/truncated)" = false ] &&
+    [ "$(field "$terminals" /result/totalCount)" = 0 ] &&
+    [ "$(field "$agents" /result/truncated)" = false ] &&
+    [ "$(field "$agents" /result/hostScope/hostIds/0)" = local ] &&
+    [ "$(field "$terminals" /result/hostScope/hostIds/0)" = local ] || return 1
+  # Even a done chat can still be open, so keep any workspace with an agent row.
+  printf '%s\n' "$agents" | awk -F '\t' '
+    $1 == "/result/agents" && $2 == "[" { array = 1 }
+    $1 ~ /^\/result\/agents\// { busy = 1 }
+    END { exit !(array && !busy) }' || return 1
+  [ "$(git -C "$path" rev-parse --path-format=absolute --git-common-dir)" = "$common_dir" ] || return 1
+  ref=$(git -C "$path" symbolic-ref -q HEAD) || return
+  head=$(git -C "$path" rev-parse --verify HEAD) || return
+  [[ "$ref" == refs/heads/* ]] &&
+    [ "$head" = "$(field "$candidate" /head)" ] &&
+    [ "$ref" = "$(field "$candidate" /branch)" ] &&
+    registered_checkout "$path" "$ref" "$head" || return 1
+  retained=$(workspace_fields "path:$keeper") || return
+  git_dir=$(git -C "$path" rev-parse --absolute-git-dir) || return
+  for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD REBASE_HEAD rebase-apply rebase-merge sequencer BISECT_START; do
+    [ ! -e "$git_dir/$marker" ] || return 1
+  done
+  # Git status can omit tracked files marked assume-unchanged or skip-worktree.
+  git -C "$path" ls-files -v | awk '/^[a-zS] / { hidden=1 } END { exit hidden }' || return 1
+  changes=$(git -c core.fsmonitor=false -C "$path" status --porcelain=v1 --untracked-files=all --ignored --ignore-submodules=none) || return
+  [ -z "$changes" ] &&
+    [ "$(field "$retained" /id)" = "$keeper_repo::$keeper" ] &&
+    [ "$(field "$retained" /address/worktree)" = "$keeper_selector" ] &&
+    [ "$(field "$retained" /head)" = "$keeper_head" ] &&
+    [ "$(git -C "$keeper" rev-parse --verify HEAD)" = "$keeper_head" ] &&
+    GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null git -c advice.graftFileDeprecated=false -C "$path" merge-base --is-ancestor "$head" "$keeper_head" || return 1
+  printf '%s\n' "$selector" "$ref" "$head"
+}
+
+redundant_cleanup() {
+  local keeper keeper_fields keeper_head keeper_repo keeper_selector common_dir runtime caller path candidate proof ref head i receipt
+  local paths=() proofs=()
+  caller=$(git rev-parse --show-toplevel 2>/dev/null || :)
+  keeper=$(git_path "$1") || die "retained path must be a Git worktree root"
+  shift
+  keeper_fields=$(workspace_fields "path:$keeper") || die "Orca could not verify $keeper"
+  keeper_repo=$(field "$keeper_fields" /repoId)
+  keeper_selector=$(field "$keeper_fields" /address/worktree)
+  keeper_head=$(git -C "$keeper" rev-parse --verify HEAD)
+  common_dir=$(git -C "$keeper" rev-parse --path-format=absolute --git-common-dir)
+  [[ -n "$keeper_repo" && "$keeper_selector" =~ ^identity:wt2:local:[a-zA-Z0-9-]+$ ]] &&
+    [ "$(field "$keeper_fields" /hostId)" = local ] &&
+    [ "$(field "$keeper_fields" /id)" = "$keeper_repo::$keeper" ] &&
+    [ "$(field "$keeper_fields" /head)" = "$keeper_head" ] || die "Orca could not verify $keeper"
+  runtime=$(branch_policy_host) && [ -n "$runtime" ] || die "local Orca host has no verified keep-branch policy"
+  no_open_records
+  for candidate in "$@"; do
+    if path=$(git_path "$candidate") &&
+      [[ ! "$path" -ef "$keeper" && ! "$path" -ef "$caller" ]] &&
+      proof=$(redundant_candidate "$path"); then
+      if printf '%s\n' "${paths[@]}" | grep -Fxq -- "$path"; then continue; fi
+      ref=$(printf '%s\n' "$proof" | sed -n '2p')
+      printf 'Would remove %s (keep branch %s)\n' "$path" "${ref#refs/heads/}"
+      paths+=("$path"); proofs+=("$proof")
+    else
+      printf 'Keeping %s (not verified as idle, clean and redundant)\n' "$candidate"
+    fi
+  done
+  [ "$apply" = --apply ] || return 0
+  for i in "${!paths[@]}"; do
+    path=${paths[i]}
+    no_open_records
+    [ "$(branch_policy_host)" = "$runtime" ] &&
+      proof=$(redundant_candidate "$path") &&
+      [ "$proof" = "${proofs[i]}" ] || die "worktree or host changed; preview again: $path"
+    ref=$(printf '%s\n' "$proof" | sed -n '2p')
+    head=$(printf '%s\n' "$proof" | sed -n '3p')
+    receipt=$(change_orca --full worktree rm --worktree "${proof%%$'\n'*}" | json_fields) ||
+      die "Orca removal failed for $path"
+    [ "$(field "$receipt" /ok)" = true ] && [ ! -e "$path" ] ||
+      die "could not confirm removal of $path"
+    [ "$(git -C "$keeper" rev-parse --verify "$ref")" = "$head" ] ||
+      die "could not verify retained branch $ref after removing $path"
+    printf 'Removed %s; retained branch %s at %s\n' "$path" "${ref#refs/heads/}" "$head"
+  done
+}
+
+no_open_records() {
+  [ ! -s "$folder/state/pending-records" ] || die "flush records before cleanup"
+  [ ! -f "$folder/state/tasks.md" ] || awk -F '|' '
+    /^\|/ && $2 !~ /^[[:space:]]*(ID|-+)[[:space:]]*$/ &&
+      $5 !~ /^[[:space:]]*(closed|cancelled)([^[:alnum:]]|$)/ { pending = 1 }
+    END { exit pending }' "$folder/state/tasks.md" ||
+    die "open task records prevent redundant worktree cleanup"
+}
+
 review_worktree() {
   local path=$1 ref=$2 repo=$3 workers=$4
   local changes commit base branch workspace
@@ -142,6 +362,12 @@ review_project() {
 
 config=$(json_fields < "$folder/.orchestrator.json")
 [ "$(field "$config" /level)" = sub ] || die "expected a sub's .orchestrator.json"
+if [ "$#" -gt 0 ]; then
+  retained=$2
+  shift 3
+  redundant_cleanup "$retained" "$@"
+  exit 0
+fi
 if [ -s "$folder/state/pending-records" ]; then die "flush records before cleanup"; fi
 workers=$(worker_inventory)
 original_workers=$workers

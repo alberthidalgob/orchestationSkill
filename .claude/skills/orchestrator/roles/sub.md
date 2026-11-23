@@ -28,6 +28,15 @@ Read with `SKILL.md`, whose rules come first. You are a sub if the nearest `.orc
       A Codex worker caps its context with `model_auto_compact_token_limit` in the user's `~/.codex/config.toml` (`templates/codex-config.toml`), not in the worktree.
    Several can run at once, up to `limits.parallel_workers` of your `.orchestrator.json`. Each one edits only its own worktree. Never start a worker in a worktree where step 2 was not done and checked. A worker in an existing worktree closes on its own when it finishes; add `--keep-open` for a session you need for the whole change (the test session).
 5. **Run cleanup at each task close.** Collect any worker output you still need, flush the records, and run `bash <skill folder>/scripts/cleanup.sh <your folder>` to preview. Then run it with `--apply` for the safe list. It releases reclaimable worker terminals through Orca, removes finished session rows and already-closed task items through `record.sh`, and removes eligible clean worktrees and merged local branches. Keep a retained worker until its work is complete. Show the user each unmerged branch, dirty worktree and project file or data deletion separately for approval. For a deletion task, include the exact targets before doing any deletion. The super closes any corresponding bot item in its owning chat and closes handled pile items with `pile.sh close`.
+
+   To retire redundant Orca worktrees while keeping their branches, name the retained worktree and the candidates by checkout path. For example, in the Savings worktree directory:
+
+   ```bash
+   bash <skill folder>/scripts/cleanup.sh <your folder> --retain ./verify2 -- ./code-w10 ./comparator-spec ./tests
+   bash <skill folder>/scripts/cleanup.sh <your folder> --apply --retain ./verify2 -- ./code-w10 ./comparator-spec ./tests
+   ```
+
+   A candidate must share the retained worktree's repository and have the same HEAD or an ancestor of it. In this example, `code-w10` and `comparator-spec` qualify by history; `tests` has diverged and stays. This mode runs independently of task-close cleanup and never deletes a branch. It requires Orca's local host to advertise keep-branch support and rechecks each candidate before removal. Git roots, current and active worktrees, locked or dirty checkouts (including ignored and untracked files), worktrees with agents or terminals, and worktrees with pending or unverifiable Orca task assignments stay. Open task rows in the sub's own records block this mode because those rows identify projects and may lack a worktree assignment.
 6. **Escalate to the super** any request that needs:
    - a project that is not yours,
    - a new sub-orchestrator,
