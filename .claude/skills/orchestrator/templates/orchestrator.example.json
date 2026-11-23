@@ -36,6 +36,7 @@
     }
   },
   "debug": true,
+  "review": { "enabled": true, "phases": ["spec", "code"] },
   "limits": {
     "open_subs": 4,
     "parallel_workers": 3,
