@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # tokens.sh: tokens spent by the sessions of an orchestrator workspace (references/context.md).
 #
-#   tokens.sh <workspace> [--hours N] [--also <folder>]... [--total]
+#   tokens.sh <workspace> [--hours N] [--also <folder>]... [--total | --oldest]
 #
-# --total prints only the tokens read in the window, as one number (the usage check
-# of references/context.md compares it with limits.usage.budget).
+# --total prints only the Claude tokens read in the window, as one number (the usage check
+# of references/context.md compares it with limits.usage.budget, a Claude budget: Codex rows
+# are left out, Codex has its own quota). --oldest prints the UTC time of the oldest Claude
+# call in the window, from which launch.sh works out when the window turns.
 # Reads Claude Code's transcripts (~/.claude/projects/<folder with - for : \ />*)
 # of the workspace, its subs and any --also folder (for example the worktrees
 # folder of the workers), with their subagents. One row per session with calls
@@ -16,7 +18,7 @@
 # --hours limits to the last N hours (default 5, the usage window; 0 = everything).
 # Only bash, find, grep, sed, awk, sort, date. Antigravity is not read yet.
 
-usage() { echo "usage: tokens.sh <workspace> [--hours N] [--also <folder>]... [--total]" >&2; exit 2; }
+usage() { echo "usage: tokens.sh <workspace> [--hours N] [--also <folder>]... [--total | --oldest]" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 ws=$(printf '%s' "$1" | tr '\\' '/'); shift
 hours=5; also=(); total_only=0
@@ -25,6 +27,7 @@ while [ $# -gt 0 ]; do
     --hours) [ $# -ge 2 ] || usage; hours=$2; shift 2 ;;
     --also) [ $# -ge 2 ] || usage; also+=("$(printf '%s' "$2" | tr '\\' '/')"); shift 2 ;;
     --total) total_only=1; shift ;;
+    --oldest) total_only=2; shift ;;
     *) usage ;;
   esac
 done
@@ -69,8 +72,9 @@ claude_rows() {
             if (match($0, /"model":"[^"]+"/)) { model = substr($0, RSTART + 9, RLENGTH - 10); sub(/^claude-/, "", model) }
             c = num("input_tokens") + num("cache_creation_input_tokens") + num("cache_read_input_tokens")
             calls++; read += c; cached += num("cache_read_input_tokens"); out += num("output_tokens"); last = c; if (c > max) max = c
+            if (ts != "" && (ft == "" || ts < ft)) ft = ts
           }
-          END { if (calls) printf "%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\n", who, id, model, calls, last, max, read, cached, out }'
+          END { if (calls) printf "%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n", who, id, model, calls, last, max, read, cached, out, ft }'
       done
     done
     first=0
@@ -114,8 +118,11 @@ codex_rows() {
 
 rows=$( { claude_rows; codex_rows; } | sort -t$'\t' -k7,7nr )
 
-if [ "$total_only" = 1 ]; then   # one number: tokens read in the window, for the usage check
-  printf '%s\n' "$rows" | awk -F'\t' '{ s += $7 } END { printf "%d\n", s }'; exit 0
+if [ "$total_only" = 1 ]; then   # one number: Claude tokens read in the window, for the usage check
+  printf '%s\n' "$rows" | awk -F'\t' '$1 !~ / · codex$/ { s += $7 } END { printf "%d\n", s }'; exit 0
+fi
+if [ "$total_only" = 2 ]; then   # the oldest Claude call in the window (UTC), for the resume time
+  printf '%s\n' "$rows" | awk -F'\t' '$1 !~ / · codex$/ && $10 != "" { if (o == "" || $10 < o) o = $10 } END { if (o != "") print o }'; exit 0
 fi
 [ -n "$rows" ] || { echo "No calls${since:+ in the last $hours h}."; exit 0; }
 
@@ -126,7 +133,7 @@ echo
 echo "| Session | Id | Model | Calls | Context now | Context max | Read | From cache | Output |"
 echo "|---|---|---|---:|---:|---:|---:|---:|---:|"
 total_read=0; total_cached=0; total_out=0; total_calls=0
-while IFS=$'\t' read -r who id model calls last max read cached out; do
+while IFS=$'\t' read -r who id model calls last max read cached out _first; do
   echo "| $who | $id | $model | $calls | $(k "$last") | $(k "$max") | $(k "$read") | $(pct "$cached" "$read") | $(k "$out") |"
   total_read=$((total_read + read)); total_cached=$((total_cached + cached)); total_out=$((total_out + out)); total_calls=$((total_calls + calls))
 done <<< "$rows"

@@ -86,14 +86,14 @@ The usage limit stops every session of the agent at once. Claude Code says so ("
 1. **Before it: the usage check.** `limits.usage` in the super's `.orchestrator.json` sets the window, a budget of tokens read in it, and the workers' worktrees folder: `{ "window_hours": 5, "budget": <tokens>, "worktrees": "<folder>" }`. Nobody publishes the plan's limit in tokens: the user sets the budget from experience (in the alpha, the 5-hour limit of a Claude plan came at about 30M tokens read; SI-012), and `null` turns the check off. Every orchestrator, super or sub, starts its subs and workers through the check, never with a bare `worker-start`:
 
    ```bash
-   bash <skill folder>/scripts/launch.sh <your folder> [--essential] <worker-start arguments...>
+   bash <skill folder>/scripts/launch.sh <your folder> [--essential] [--no-resume] <worker-start arguments...>
    ```
 
-   It finds the super's config, counts the window with `tokens.sh --total`, applies the steps below, and only then runs the start through `orca.sh` (exit 3 = refused, with the reason). With `--agent codex` it also reads Codex's own quota (`rate_limits` in its newest rollout, with the time it resets): the budget and a provider's quota are separate limits, and either one stops a start. Starts are taken one at a time under a lock. Verified on the alpha's transcripts (2026-11-22): 42 % went on, 85 % was refused without `--essential`, 253 % was refused.
+   It finds the super's config, applies the steps below, and only then runs the start through `orca.sh` (exit 3 = refused, with the reason). The budget is Claude's: `tokens.sh --total` counts only Claude calls, and only a start that is not `--agent codex` is checked against it. A Codex start is checked only against Codex's own quota (`rate_limits.primary` in its newest rollout, with `resets_at`). A refused start prints `resume-at: <ISO time, UTC>` and queues itself for the automatic resume (below); `--no-resume` only prints the time. Starts are taken one at a time under a lock. Verified on the alpha's transcripts (2026-11-22): 42 % went on, 85 % was refused without `--essential`, 253 % was refused.
    - below 80 % of the budget: go on;
    - from 80 %: start nothing new that is not needed to finish the open step (`--essential`); tell the user once, with the table (`tokens.sh` without `--total`);
    - from 95 %: every orchestrator writes down where it is and commits (the next session will resume from that), and no session is started until the window turns.
-2. **When a session reports the limit:** start nothing new; schedule the resume (below); record it in `reports/sessions-log.md`; tell the user, with the time it resumes, and whether another agent could take the work meanwhile (`agent-support.md`).
+2. **When a session reports the limit** (Claude or Codex, at a start or mid-work): start nothing new; schedule the resume with one call, `bash <skill folder>/scripts/resume.sh <workspace> <reset time>` (the time the agent gave, plus 5 minutes; below); record it in `reports/sessions-log.md`; tell the user, with the time it resumes, and whether another agent could take the work meanwhile (`agent-support.md`).
 3. **After a crash or restart, resume:**
    - The super takes over its own lock if its conversation came back in a new terminal: the old terminal is not listed any more.
    - For each sub with an open task: read its lock, `state/tasks.md` and its resume notes, check that its dispatch is gone (`worker-show`), and relaunch it on its open task (`create-sub-orchestrator.md`, step 5) with a specification that says "resume task <id> from your files".
@@ -102,16 +102,14 @@ The usage limit stops every session of the agent at once. Claude Code says so ("
 
 ### Resuming on its own (SB-005, the user's request)
 
-When the limit stops the sessions, the super schedules its own resume, so the user does not have to come back:
+When the limit stops a start or a session, the resume is scheduled by a script, so neither the user nor the super has to do it by hand (the user's request, 2026-11-23):
 
-1. **When the window turns:** the time the agent gave. Claude Code says "continuing automatically at <time>"; Antigravity says "Resets in <hours>h<minutes>m" (seen in the alpha). Without a time, use the oldest call of the window plus `window_hours`. Add 5 minutes.
-2. **One automation, at that minute.** A super bot schedules it for itself, a terminal super for a new session in the workspace:
-   ```
-   orca automations create --name "orchestrator: resume after the usage limit" --trigger "<min> <hour> <day> <month> *" --bot "<super bot>" --runs-in chat --prompt "<the resume prompt>" --json
-   orca automations create --name "orchestrator: resume after the usage limit" --trigger "<min> <hour> <day> <month> *" --provider claude --workspace path:<workspace> --extra-agent-args="--model <strong model> --effort <strong effort>" --prompt "<the resume prompt>" --json
-   ```
-   A cron with the day and the month runs once a year, so the resume removes it first. `--once` is only for event waits: with a cron trigger it created nothing (seen by the super bot, Orca 1.4.266).
-3. **The resume prompt:** "Usage window turned. First run `orca automations remove <this automation's id>`. Then resume the workspace as `references/context.md` says ('After a crash or restart, resume'), within the usage check, and tell the user what was relaunched." Record the automation's ID in `state/sessions.md` and the decision to schedule it.
-4. **Sessions that survived** resume by themselves when the window turns (Claude Code continues the turn it was in): the resume only relaunches what is gone, and never starts a second session of a sub that is alive (`SKILL.md`, the lock check).
+1. **A start refused by `launch.sh`** (Claude or Codex, at 80 % without `--essential` or from 95 %) prints `resume-at: <ISO time, UTC>` and queues its own command with `scripts/resume.sh`. The time: Codex's `resets_at`; for Claude, the oldest call of the window (`tokens.sh --oldest`) plus `window_hours`; both plus 5 minutes.
+2. **A session that hit the limit mid-work** (Claude Code says "continuing automatically at <time>", Antigravity "Resets in <hours>h<minutes>m", Codex its reset time): the orchestrator that sees it, or the super for a sub, runs `bash <skill folder>/scripts/resume.sh <workspace> <that time plus 5 minutes>`, with no command: only the resume is scheduled.
+3. **`resume.sh`** keeps one resume per workspace: the queue in `state/resume-queue.sh`, the automation's ID and time in `state/.resume-automation`. A later call adds its command to the queue and keeps the automation, unless it is gone or set later, then it is replaced by one at the earlier time. It prints `resume-at:` and `resume-automation: <id>`; record the ID in `state/sessions.md`. The automation is one Orca run:
+   - a super bot (`"bot": "<name>"` in the super's `.orchestrator.json`): `--bot <name> --runs-in chat --once --by <time>`;
+   - otherwise a new Claude session in the workspace: `--provider claude --workspace path:<workspace> --trigger "<min> <hour> <day> <month> *"` (`--once` is for bots only; with a cron trigger it created nothing, Orca 1.4.266). A cron with the day and the month runs once a year, so the run removes it first.
+4. **The run** executes `resume.sh <workspace> --run`: it removes the automation, reruns every queued command (each through `launch.sh`, which queues it again if it is still refused, so the next resume is scheduled the same way), then resumes the workspace as "After a crash or restart, resume" says and tells the user what was relaunched and what was refused again.
+5. **Sessions that survived** resume by themselves when the window turns (Claude Code continues the turn it was in): the resume only relaunches what is gone, and never starts a second session of a sub that is alive (`SKILL.md`, the lock check).
 
-To verify: that the automation fires at the minute and the bot's chat runs the resume as written.
+Verified (2026-11-23, Orca 1.4.266): `resume.sh` created a bot automation with `--once --by`, kept it for a later time, replaced it for an earlier one, and `--run` removed it and reran the queue. To verify: that the automation fires at the minute and the bot's chat runs the resume as written.

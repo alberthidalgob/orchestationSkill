@@ -1,6 +1,7 @@
 {
   "level": "super",
   "name": "super-orchestrator",
+  "bot": "<the super bot's name in Orca, if the super runs as one; leave out otherwise>",
   "language": {
     "conversation": "<language to talk to the user, e.g. es>",
     "files": "en"

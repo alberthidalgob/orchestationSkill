@@ -11,19 +11,28 @@
 #   below 80 %   the start goes on;
 #   from 80 %    only with --essential (needed to finish the open step);
 #   from 95 %    refused, whatever the flag.
-# With --agent codex it also reads the provider's own quota from the newest Codex
-# rollout (rate_limits.primary.used_percent and resets_at) and applies the same steps.
+# The budget is Claude's: a start with --agent codex is checked only against Codex's own quota,
+# read from the newest Codex rollout (rate_limits.primary.used_percent and resets_at), with the
+# same steps.
+# A refused start prints "resume-at: <ISO time, UTC>" (Codex: resets_at; Claude: the oldest call
+# in the window plus window_hours; both plus 5 minutes) and queues itself for that time with
+# scripts/resume.sh, which schedules one Orca automation per workspace that reruns it.
+# --no-resume only prints the time (for a test or a dry run).
 # A budget of null or no limits.usage turns the token check off.
 # Starts are taken one at a time (a lock in the super's state/), so two starts at
 # once do not both pass on the same reading. The start itself runs through orca.sh,
 # which writes its debug line. Exit 3 = refused by the check; otherwise orca's code.
 
 here=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: launch.sh <your folder> [--essential] <worker-start arguments...>" >&2; exit 2; }
+usage() { echo "usage: launch.sh <your folder> [--essential] [--no-resume] <worker-start arguments...>" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 dir=$(printf '%s' "$1" | tr '\\' '/'); shift
-essential=0; [ "$1" = "--essential" ] && { essential=1; shift; }
+essential=0; noresume=0
+while :; do
+  case "$1" in --essential) essential=1; shift ;; --no-resume) noresume=1; shift ;; *) break ;; esac
+done
 [ $# -ge 1 ] || usage
+start=("$@")   # the worker-start arguments, to queue this same start for the resume
 
 flat() { tr -d '\r\n' < "$1"; }
 ws=""; d=$dir
@@ -51,19 +60,30 @@ trap 'rmdir "$lock" 2>/dev/null' EXIT
 verdict() { # verdict <what> <percent>: 0 go, 3 refused
   local what=$1 p=$2
   if [ "$p" -ge 95 ]; then
-    echo "launch.sh: refused: $what at $p % (from 95 %, nothing new starts until the window turns; write down where you are, commit, and schedule the resume)."; return 3
+    echo "launch.sh: refused: $what at $p % (from 95 %, nothing new starts until the window turns; this start is queued for resume-at below: write down where you are and commit)."; return 3
   elif [ "$p" -ge 80 ] && [ "$essential" = 0 ]; then
     echo "launch.sh: refused: $what at $p % (from 80 %, only a start needed to finish the open step: pass --essential; tell the user once, with tokens.sh's table)."; return 3
   fi
   return 0
 }
 
+refused() { # refused <resume epoch>: print the resume time, queue this start for it, exit 3
+  local iso; iso=$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ)
+  if [ "$noresume" = 1 ]; then echo "resume-at: $iso"
+  else bash "$here/resume.sh" "$ws" "$iso" bash "$here/launch.sh" "$dir" $( [ "$essential" = 1 ] && echo --essential ) "${start[@]}" || echo "resume-at: $iso"; fi
+  exit 3
+}
+
 notes=()
-if [ -n "$budget" ] && [ "$budget" -gt 0 ]; then
+if [ "$agent" != codex ] && [ -n "$budget" ] && [ "$budget" -gt 0 ]; then   # a Claude budget: a Codex start has its own quota
   args=("$ws" --hours "$hours" --total); [ -n "$wt" ] && args+=(--also "$wt")
   used=$(bash "$here/tokens.sh" "${args[@]}" 2>/dev/null); used=${used:-0}
   p=$(( used * 100 / budget ))
-  verdict "tokens read in the window ($hours h), $used of $budget," "$p" || exit 3
+  if ! verdict "Claude tokens read in the window ($hours h), $used of $budget," "$p"; then
+    o=$(bash "$here/tokens.sh" "${args[@]/--total/--oldest}" 2>/dev/null)
+    if [ -n "$o" ]; then re=$(( $(date -u -d "${o/T/ } UTC" +%s) + hours * 3600 + 300 )); else re=$(( $(date +%s) + hours * 3600 )); fi
+    refused "$re"
+  fi
   notes+=("budget $p %")
 fi
 
@@ -75,7 +95,7 @@ if [ "$agent" = codex ] && [ -d "$HOME/.codex/sessions" ]; then
     rs=$(printf '%s' "$rl" | grep -o '"resets_at":[0-9]*' | sed 's/.*://')
     if [ -n "$cp" ]; then
       at=$( [ -n "$rs" ] && date -d "@$rs" +"%Y-%m-%d %H:%M" 2>/dev/null )
-      verdict "Codex's own quota${at:+ (resets $at)}" "$cp" || exit 3
+      verdict "Codex's own quota${at:+ (resets $at)}" "$cp" || refused "$(( ${rs:-$(( $(date +%s) + 18000 ))} + 300 ))"
       notes+=("codex quota $cp %")
     fi
   fi
