@@ -108,3 +108,5 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 The memory design (confidence tags, lessons from outcome signals, cross-project impact, hash fingerprints, reload after compaction) adapts ideas from [graphify](https://github.com/Graphify-Labs/graphify). No graphify code is included or required.
 
 The communication rules (`references/communication.md`) adapt ideas from [caveman](https://github.com/JuliusBrussee/caveman) and its cavecrew agents: answer first, payload verbatim, status-first reports, and checking claims of absence. Nothing of caveman is included or required.
+
+Ideas from: the code rules (`references/code-rules.md`) from [clean-code](https://github.com/aas/clean-code) and [guard-skills](https://github.com/amElnagdy/guard-skills); the checks before a signal (`references/memory.md`) from task-observer; `scripts/squeeze.sh` from [Headroom](https://github.com/headroom-ai/headroom); the onboarding's automation check from claude-code-setup in [Anthropic's official plugins](https://github.com/anthropics/claude-plugins-official). All text and code here are our own; none of them is included or required.
