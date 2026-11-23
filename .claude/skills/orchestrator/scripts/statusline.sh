@@ -21,6 +21,20 @@ if [ -n "$input" ] && [ -n "${ORCA_PANE_KEY:-}" ] && [ -f "$orca_sl" ] && comman
   ( printf '%s' "$input" | cmd.exe //c "$(cygpath -w "$orca_sl" 2>/dev/null || printf '%s' "$orca_sl")" >/dev/null 2>&1 & )
 fi
 
+# Claude's real usage limits, account-wide, for launch.sh: one line per window,
+# "<window> <used %> <resets_at>", in ~/.claude/orchestrator-claude-limits.
+if printf '%s' "$input" | grep -q '"rate_limits"'; then
+  flatin=$(printf '%s' "$input" | tr -d '\r\n ')
+  rl=""
+  for w in five_hour seven_day; do
+    b=$(printf '%s' "$flatin" | grep -o "\"$w\":{[^}]*}" | head -1)
+    p=$(printf '%s' "$b" | grep -o '"used_percentage":[0-9.]*' | sed 's/.*://; s/\..*//')
+    r=$(printf '%s' "$b" | grep -o '"resets_at":"*[^,}"]*' | sed 's/^"resets_at":"*//')
+    [ -n "$p" ] && rl="$rl$w $p ${r:--}"$'\n'
+  done
+  [ -n "$rl" ] && { printf "%s" "$rl" > "$HOME/.claude/orchestrator-claude-limits"; } 2>/dev/null
+fi
+
 field() { # value of a "key":"value" pair in the JSON input
   printf '%s' "$input" | tr -d '\n' | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1
 }

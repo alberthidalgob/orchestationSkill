@@ -15,8 +15,14 @@
 # Also reads Codex's rollouts (~/.codex/sessions/**/rollout-*.jsonl) whose cwd is
 # the workspace, a sub or an --also folder: one call per token_count event, from
 # its last_token_usage (Codex's input_tokens already includes the cached part).
+# And Antigravity's conversations (~/.gemini/antigravity-cli): history.jsonl ties each
+# conversationId to the folder it ran in, and its brain/<id>/.system_generated/logs/transcript.jsonl
+# has one PLANNER_RESPONSE line per call (input_tokens leaves out cache_read_tokens: read is
+# both). A conversation whose history line has no conversationId (some agy starts write none)
+# cannot be tied to a folder and is not counted.
+# --total and --oldest count Claude only: Codex and Antigravity have their own quotas.
 # --hours limits to the last N hours (default 5, the usage window; 0 = everything).
-# Only bash, find, grep, sed, awk, sort, date. Antigravity is not read yet.
+# Only bash, find, grep, sed, awk, sort, date.
 
 usage() { echo "usage: tokens.sh <workspace> [--hours N] [--also <folder>]... [--total | --oldest]" >&2; exit 2; }
 [ $# -ge 1 ] || usage
@@ -116,13 +122,49 @@ codex_rows() {
   done
 }
 
-rows=$( { claude_rows; codex_rows; } | sort -t$'\t' -k7,7nr )
+who_of() { # who_of <cwd, lower case, forward slashes> <roots...>: the row label, or nothing
+  local cwd=$1 i=0 r rest who; shift
+  for r in "$@"; do
+    case "$cwd" in "$r"|"$r"/*)
+      rest=${cwd#"$r"}; rest=${rest#/}
+      if [ "$i" = 0 ]; then
+        case "$rest" in "") who=super ;; subs/*) who=${rest#subs/}; who="sub ${who%%/*}" ;; *) who="super ($rest)" ;; esac
+      else who="worker ${rest:-${r##*/}}"; fi
+      printf '%s' "$who"; return ;;
+    esac
+    i=$((i + 1))
+  done
+}
+
+agy_rows() { # Antigravity: history.jsonl ties a conversation to its folder; its transcript has the calls
+  local base="$HOME/.gemini/antigravity-cli"; [ -f "$base/history.jsonl" ] || return 0
+  local roots=("$(winpath "$ws")") a c w who t
+  for a in "${also[@]}"; do roots+=("$(winpath "$a")"); done
+  grep -o '"workspace":"[^"]*","conversationId":"[^"]*"' "$base/history.jsonl" | sort -u |
+  sed 's/^"workspace":"//; s/","conversationId":"/\t/; s/"$//' | while IFS=$'\t' read -r w c; do
+    t="$base/brain/$c/.system_generated/logs/transcript.jsonl"; [ -f "$t" ] || continue
+    w=$(printf '%s' "$w" | sed 's#\\\\#/#g' | tr 'A-Z' 'a-z')
+    who=$(who_of "$w" "${roots[@]}"); [ -n "$who" ] || continue
+    grep '"type":"PLANNER_RESPONSE"' "$t" | awk -v who="$who · antigravity" -v since="$since" -v id="${c:0:8}" '
+      function num(k,   m) { if (match($0, "\"" k "\":[0-9]+")) { m = substr($0, RSTART, RLENGTH); sub(/.*:/, "", m); return m + 0 } return 0 }
+      {
+        ts = ""; if (match($0, /"created_at":"[^"]+"/)) ts = substr($0, RSTART + 14, 19)
+        if (since != "" && ts != "" && ts < since) next
+        if (match($0, /"model":"[^"]+"/)) model = substr($0, RSTART + 9, RLENGTH - 10)
+        c = num("input_tokens") + num("cache_read_tokens")   # input_tokens leaves the cached part out
+        calls++; read += c; cached += num("cache_read_tokens"); out += num("output_tokens"); last = c; if (c > max) max = c
+      }
+      END { if (calls) printf "%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\n", who, id, model, calls, last, max, read, cached, out }'
+  done
+}
+
+rows=$( { claude_rows; codex_rows; agy_rows; } | sort -t$'\t' -k7,7nr )
 
 if [ "$total_only" = 1 ]; then   # one number: Claude tokens read in the window, for the usage check
-  printf '%s\n' "$rows" | awk -F'\t' '$1 !~ / · codex$/ { s += $7 } END { printf "%d\n", s }'; exit 0
+  printf '%s\n' "$rows" | awk -F'\t' '$1 !~ / · (codex|antigravity)$/ { s += $7 } END { printf "%d\n", s }'; exit 0
 fi
 if [ "$total_only" = 2 ]; then   # the oldest Claude call in the window (UTC), for the resume time
-  printf '%s\n' "$rows" | awk -F'\t' '$1 !~ / · codex$/ && $10 != "" { if (o == "" || $10 < o) o = $10 } END { if (o != "") print o }'; exit 0
+  printf '%s\n' "$rows" | awk -F'\t' '$1 !~ / · (codex|antigravity)$/ && $10 != "" { if (o == "" || $10 < o) o = $10 } END { if (o != "") print o }'; exit 0
 fi
 [ -n "$rows" ] || { echo "No calls${since:+ in the last $hours h}."; exit 0; }
 
