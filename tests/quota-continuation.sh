@@ -115,6 +115,9 @@ AGENT=codex hit
 grep -q 'exhausted but its source gives no reset time' <<< "$(field "$cp_file" resets_at)" || fail "codex unknown reset not recorded"
 [ "$(field "$cp_file" hits)" = 2 ] && [ ! -s "$ws/state/resume-queue-codex.sh" ] || fail "codex unknown reset queued a wake"
 bash "$scripts/continuation.sh" show "$ws" | grep -q '^- T-1, paused (codex, 2 hit(s)): resets unknown' || fail "show does not list it"
+reload=$(bash "$scripts/reload.sh" "$ws")
+grep -q "^## Usage limit" <<< "$reload" && grep -q "^- T-1, paused (codex" <<< "$reload" || fail "reload does not show the checkpoint"
+grep -q "continuation.sh wake .* <task>" <<< "$reload" || fail "reload does not say how to wake it"
 
 workspace overlapping-wakes
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
@@ -189,6 +192,7 @@ grep -q '^failed: ' <<< "$(field "$cp_file" wake)" || fail "failure not recorded
 [ "$(wc -l < "$queue")" = 1 ] || fail "the wake was lost"
 bash "$scripts/resume.sh" "$ws" "$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)"    # the next resume.sh call
 [ "$(live_automations)" = 1 ] && [ "$(wc -l < "$queue")" = 1 ] || fail "the queued wake was not scheduled later"
+bash "$scripts/reload.sh" "$ws" | grep -q "^- claude: 1 queued command(s), automation at .*resume.sh .* --run claude" || fail "reload does not show the queued wake"
 
 workspace quota-sources
 claude_at 40 "$(date -d '-1 hour' +%s)"             # a window already turned is skipped

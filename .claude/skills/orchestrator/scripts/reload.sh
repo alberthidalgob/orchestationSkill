@@ -144,6 +144,27 @@ if [ "$level" = sub ]; then
   fi
 fi
 
+# Usage limit: what a "Sigue" from the resume automation runs (context.md, "Resuming on its own").
+# Printed only when something waits; the queues are the super's, the checkpoints each folder's own.
+limit=""
+if [ "$level" = super ]; then
+  for q in state/resume-queue*.sh; do
+    [ -s "$q" ] || continue
+    p=${q#state/resume-queue}; p=${p%.sh}; p=${p#-}; p=${p:-claude}
+    idf=state/.resume-automation; [ "$p" = claude ] || idf="$idf-$p"
+    at="no automation: due now"; [ -f "$idf" ] && at="automation at $(cut -d' ' -f2 "$idf")"
+    limit+="- $p: $(grep -c . "$q") queued command(s), $at. When it is due (a \"Sigue\" from it, or the time has passed): run \`bash $here/resume.sh $(pwd) --run $p\`."$'\n'
+  done
+fi
+checkpoints=$(bash "$here/continuation.sh" show . 2>/dev/null)
+if [ -n "$checkpoints" ]; then
+  limit+="Tasks stopped mid-work by a usage limit (state/continuation/):"$'\n'"$checkpoints"$'\n'
+  if printf '%s\n' "$checkpoints" | grep -q ', paused (.*wake \(unknown\|failed\)'; then
+    limit+="- A paused task with no scheduled wake: once its limit has reset, run \`bash $here/continuation.sh wake $(pwd) <task>\`."$'\n'
+  fi
+fi
+if [ -n "$limit" ]; then section "Usage limit"; printf '%s' "$limit"; fi
+
 # Health: what the files say is not being kept.
 section "Health"
 warn=0
