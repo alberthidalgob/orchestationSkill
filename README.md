@@ -46,7 +46,8 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 │   └── orchestrator.example.json  template for the super's .orchestrator.json
 ├── scripts/
 │   ├── pile.sh                    the pile: subs add items, the super lists, shows and closes them
-│   └── reload.sh                  run by the SessionStart hook: prints the memory into the session, with health warnings
+│   ├── reload.sh                  run by the SessionStart hook: prints the memory into the session, with health warnings
+│   └── squeeze.sh                 shortens a long log or diff before it enters a context; saves the whole
 └── references/
     ├── agent-support.md           what differs between Claude Code, Antigravity, Codex
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
