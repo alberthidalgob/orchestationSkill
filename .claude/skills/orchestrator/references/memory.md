@@ -66,6 +66,13 @@ Signal types:
 - `dead_end`: an approach, source or command that did not work. Say why, so it is not tried again.
 - `useful`: a source or approach that answered a question well.
 
+Before you write one (ideas from task-observer):
+- **Is it already there?** Search `signals.md` for the same rule (`grep -i <key word> state/signals.md`). If it is, write the new signal with `same as S-007` in it, so the lesson gets one more citation instead of a second wording.
+- **Will it happen again?** A one-off that no later task will meet (a typo in one file, a server down for an hour) is that task's context, not a signal: it goes in the task's report.
+- **Is it the second time?** When a lesson you already have is broken again, a better wording will not stop a third. Propose a barrier to the user instead (a hook, a check in a script, a default in the config, a line in the specification template) and record the proposal with the signal (`second violation of S-007, proposed: ...`).
+
+**Checkpoint at each task boundary.** When a worker reports `worker_done`, and when you close a task, write the signals still pending from it before anything else. If the user corrected nothing and nothing failed, write the one line `Signals: none` in the task's closing report instead, so the checkpoint is on record without filling `signals.md`.
+
 **`lessons.md`** is rebuilt from `signals.md` whenever you add a signal. It is the file you read at session start, so keep it short. Sections, in this order:
 
 1. **Corrections from the user.** Every `corrected` signal is a confirmed lesson at once: the user is the authority. If the user later corrects it again, the newest one wins.
