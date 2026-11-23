@@ -50,6 +50,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 └── references/
     ├── agent-support.md           what differs between Claude Code, Antigravity, Codex
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
+    ├── code-rules.md              what code workers follow and code reviewers check
     ├── communication.md           how sessions write to each other: complete down, compact up
     ├── create-sub-orchestrator.md
     ├── memory.md                  contracts map, signals, lessons, fingerprints

@@ -50,3 +50,4 @@ Start every message you send up (reports, questions, escalations) with the task 
 - Questions always go up to the orchestrator that sent the task.
 - Cite only rules of the receiver's project. Never carry over rules from another project.
 - Every message going up starts with its task ID, so the super can tell which task it belongs to (`pile.md`).
+- For a session that writes code (the `code` role), and a review of code, add to Constraints: "Follow `<skill folder>/references/code-rules.md`." Name the file; do not copy it. Its floor (validation at trust boundaries, data-loss handling, security) is never cleaned away.
