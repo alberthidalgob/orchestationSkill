@@ -18,6 +18,18 @@ Example request: "I want to do X in project G, which has to connect to project H
 7. **Handle questions.** Answer yourself if the code or the documentation gives a clear answer. If the question affects another sub, consult that sub yourself and then answer; record the question as open in `state/focus.md`, with whether its answer interrupts you (`references/pile.md`). If it is a decision, take it to the user: a super bot asks in its chat while the user is there and uses a `needs-you` item only when the user is away (`references/super-bot.md`, point 5).
 8. **Review the results** against the acceptance criterion and the contract. Inform the user and record the decisions.
 9. **Keep the number of open subs within the limits** of your `.orchestrator.json` (`limits.open_subs`). When a sub has no open task, propose to the user to close its session; its folder stays.
+
+## Weekly cleanup review
+
+Set up one read-only Orca automation. Check `orca automations list --json` for an existing “Orchestrator weekly cleanup review” before creating it. Choose the weekday, time and zone with the user. For a super bot, use its own chat as the destination:
+
+```bash
+orca automations create --name "Orchestrator weekly cleanup review" --bot "<super bot>" --runs-in chat --trigger weekly --day <0-6> --time <HH:MM> --timezone <zone> --prompt "Run the Weekly cleanup review in roles/super.md and present the candidates to the user." --json
+```
+
+For a terminal super, use `--provider <super agent> --workspace path:<workspace>` in place of `--bot ... --runs-in chat`, and set its resolved model and optional effort for the fresh run as in `scripts/resume.sh`.
+
+Each week, use the local Orca inventory (`worktree list`, `terminal list`, `agent list`, `orchestration worker-list`, `automations list`, and `bot item list` in the bot chat), the state files, `pile.sh list` and a dry-run `cleanup.sh` for each sub. List stale worktrees with their Git status, orphan branches with merge evidence, items left in progress, waits that no longer have a purpose, and Orca workspaces with nothing live. Include the full path or ID and the proposed action for each. Check retained workers and blocked or waiting sessions before calling a workspace empty. The user decides which entries to act on. This review was requested after the workspace reached 18 Orca workspaces, one project held 5 worktrees and 14 branches, and 52 finished sessions had to be closed by hand.
 10. **Review on or off.** On the user's word, set `"review": { "enabled": false }` (or `true`) in your `.orchestrator.json`, commit, and tell each open sub with a `status` mail. Subs check it before each phase with `scripts/review.sh`, with no restart (`references/sdd-cycle.md`, "Review").
 
 **Keep the thread: one task in focus, everything else in the pile.** Only the sub of the focus project talks to you directly. The other subs leave their questions, decisions, proposed tasks and reports in the pile (`scripts/pile.sh`), and you take them when the user and you are free, answers to your own questions first. You can ask or task any sub at any time; for a sub out of focus, say whether its answer interrupts you. Nothing a sub sends is urgent. The focus and the pile show in the status line, drawn by `scripts/statusline.sh` in Claude Code (no tokens); only an agent with no status line ends its replies with a short one. Follow `references/pile.md`.

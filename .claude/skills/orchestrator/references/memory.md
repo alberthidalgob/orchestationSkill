@@ -71,7 +71,7 @@ Before you write one (ideas from task-observer):
 - **Will it happen again?** A one-off that no later task will meet (a typo in one file, a server down for an hour) is that task's context, not a signal: it goes in the task's report.
 - **Is it the second time?** When a lesson you already have is broken again, a better wording will not stop a third. Propose a barrier to the user instead (a hook, a check in a script, a default in the config, a line in the specification template) and record the proposal with the signal (`second violation of S-007, proposed: ...`).
 
-**Checkpoint at each task boundary.** When a worker reports `worker_done`, and when you close a task, write the signals still pending from it before anything else. If the user corrected nothing and nothing failed, write the one line `Signals: none` in the task's closing report instead, so the checkpoint is on record without filling `signals.md`. Then `record.sh flush` and `/compact` (`context.md`, "Resetting yourself").
+**Checkpoint at each task boundary.** When a worker reports `worker_done`, and when you close a task, write the signals still pending from it before anything else. If the user corrected nothing and nothing failed, write the one line `Signals: none` in the task's closing report instead, so the checkpoint is on record without filling `signals.md`. At task close, run `record.sh flush`, preview and apply the safe list from `cleanup.sh`, then `/compact` (`context.md`, "Resetting yourself").
 
 **`lessons.md`** is rebuilt from `signals.md` whenever you add a signal. It is the file you read at session start, so keep it short. Sections, in this order:
 
