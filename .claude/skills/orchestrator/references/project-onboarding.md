@@ -44,6 +44,7 @@ A project rule can clash with the orchestrator's cycle. For example: the impleme
    - **Documentation:** which documents describe tests and, in mixed documents, which sections describe behavior and which describe tests. Links to the known issues for the documentation gaps found (see below).
    - **Promotion:** how the project accepts new documentation and tests, and what its harness is.
    - **Contributing:** how a change enters the project, so every worker's branch, commit and pull request follows it (see "How the project takes contributions" below).
+   - **Automation:** what the automation check found and what the user approved (see "Automation check" below).
    - **Fingerprints:** the SHA-256 of each file the map was built from (`memory.md`).
 
    Each fact in the map carries a confidence tag: `EXTRACTED` (cite the file), `INFERRED` or `AMBIGUOUS` (`memory.md`). An `AMBIGUOUS` fact goes to the super as a question before the map is approved.
@@ -90,6 +91,19 @@ Where to find it, in this order: `CONTRIBUTING.md`; `AGENTS.md`, `CLAUDE.md`, RE
 **If the project has no written contribution rules,** record what the history shows as `INFERRED`, and propose to the user, through the super, a task to write the project's `CONTRIBUTING.md` from it. Writing it is the user's decision: the sub never adds it on its own.
 
 The base branch from this section is the `--base-branch` of every worktree the sub creates (`roles/sub.md`, step 4), unless the user or autonomous mode says otherwise (`autonomous-mode.md`). The rest reaches the workers through their task specification (`task-spec.md`, "Contributing").
+
+## Automation check
+
+Idea from Anthropic's claude-code-setup; our own text. Once per project, after the map's other sections, look for what could make the workers' work checkable by a command. **Read-only:** open the files, run nothing and install nothing.
+
+- **Detect:** the manifests (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`...), the test runner, a linter or formatter and its config, CI files (`.github/workflows/`...), and an existing `.claude/` or `AGENTS.md` in the project.
+- **Propose, through the super, at most one or two of each kind,** each with what it costs and what it checks:
+  - a format or lint command for code workers to run before they commit (the project's own tool, already configured);
+  - the command for one test group and for all of them, for the `tests` block (in blind mode it never reaches a code session);
+  - a review focus for the `review` role, if the project has a known weak spot;
+  - an MCP server only if the project already uses that service.
+- **The user decides.** Nothing is added to the project without a task the user approved; a hook or a config file in the project's repository goes through a worker and the project's contribution rules.
+- **Record** the findings, the proposals and the answers in the map's **Automation** section, with their confidence tags. A rejected proposal is not made again unless the project changes.
 
 ## An empty or new project
 
