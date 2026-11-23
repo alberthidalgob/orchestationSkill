@@ -219,7 +219,7 @@ The code session and the test session never read this file.
 
 - Handle: the dispatch ID (or the terminal handle). Orca task: the `task_…` of its start, which a retry needs (`SKILL.md`).
 - Role: sub, spec, test, code, verify or integration.
-- Agent: the agent, its tier, and the model and effort used (for example `claude · strong · claude-opus-5-5 · high`).
+- Agent: the agent, its tier, and the model and effort used (for example `<provider> · strong · <resolved model ID> · high`).
 - Status: active, idle or blocked.
 
 It lives in `state/`, not in `reports/`, because it is updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.

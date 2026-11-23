@@ -15,8 +15,8 @@
 # is gone or set later than this call's time, then it is replaced by one at this time.
 #
 # The automation is one Orca run at the resume time: in the super bot's chat when
-# .orchestrator.json names it ("bot": "<name>"; --once --by), otherwise a new Claude session in
-# the workspace (strong tier; a cron with the day and the month, as --once is for bots only).
+# .orchestrator.json names it ("bot": "<name>"; --once --by), otherwise a new super session in
+# the workspace (default standard tier; a cron with the day and month, as --once is for bots only).
 # Its prompt runs `resume.sh <workspace> --run P`, which removes the automation,
 # reruns every queued command of P (each through launch.sh, which queues it again if it is
 # still refused), and prints what it did; the session then resumes the workspace as context.md says.
@@ -34,7 +34,8 @@ case "$prov" in claude|codex|antigravity) ;; *) usage ;; esac
 sfx=""; [ "$prov" = claude ] || sfx="-$prov"
 mkdir -p "$ws/state"
 queue="$ws/state/resume-queue$sfx.sh"; idf="$ws/state/.resume-automation$sfx"
-cfg=$(tr -d '\r\n' < "$ws/.orchestrator.json")
+cfg=$(awk -f "$here/json-fields.awk" "$ws/.orchestrator.json") || exit 1
+field() { printf '%s\n' "$cfg" | awk -F '\t' -v path="$1" '$1 == path && $2 == "string" { print $3 }'; }
 orca_() { bash "$here/orca.sh" "$ws" "$@"; }
 
 if [ "$run" = 1 ]; then
@@ -73,16 +74,28 @@ if [ -f "$idf" ]; then
   rm -f "$idf"
 fi
 
-bot=$(printf '%s' "$cfg" | grep -o '"bot" *: *"[^"]*"' | head -1 | sed 's/.*: *"//; s/"$//')
+bot=$(field /bot)
 prompt="The $prov usage window turned. Run: bash ~/.claude/skills/orchestrator/scripts/resume.sh $ws --run $prov (it removes this automation and reruns the queued starts through launch.sh). Then resume the workspace as references/context.md says ('After a crash or restart, resume'): relaunch only what is gone, never a second session of a live sub. Tell the user what was relaunched and what was refused again."
 name="orchestrator: resume after the $prov usage limit"
 if [ -n "$bot" ]; then
   out=$(orca_ automations create --name "$name" --bot "$bot" --runs-in chat --once --by "$iso" --prompt "$prompt" --json 2>&1)
 else
-  model=$(printf '%s' "$cfg" | grep -o '"strong" *: *{[^}]*}' | head -1 | grep -o '"model" *: *"[^"]*"' | sed 's/.*: *"//; s/"$//')
+  agent=$(field /agents/super/agent)
+  [ -n "$agent" ] || agent=$(field /agents/default/agent)
+  agent=${agent:-claude}
+  tier=$(field /agents/super/tier)
+  tier=${tier:-standard}
+  model=$(field "/tiers/$agent/$tier/model")
+  effort=$(field "/tiers/$agent/$tier/effort")
+  if ! [[ "$model" =~ ^[[:alnum:]_./:+-]+$ && "$effort" =~ ^[[:alnum:]_-]*$ ]]; then
+    echo "resume.sh: set a valid model and optional effort at tiers.$agent.$tier" >&2
+    exit 1
+  fi
+  agent_args="--model $model"
+  [ -z "$effort" ] || agent_args+=" --effort $effort"
   # --once is for bots only: a cron with the day and the month, which --run removes first
   cron=$(date -d "@$epoch" +"%-M %-H %-d %-m *")
-  out=$(orca_ automations create --name "$name" --provider claude --workspace "path:$ws" --trigger "$cron" ${model:+--extra-agent-args="--model $model"} --prompt "$prompt" --json 2>&1)
+  out=$(orca_ automations create --name "$name" --provider "$agent" --workspace "path:$ws" --trigger "$cron" --extra-agent-args="$agent_args" --prompt "$prompt" --json 2>&1)
 fi
 # the first "id" is the request's, the second the automation's
 id=$(printf '%s' "$out" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | sed -n 2p)

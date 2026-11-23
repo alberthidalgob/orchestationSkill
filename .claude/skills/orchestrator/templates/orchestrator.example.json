@@ -12,6 +12,7 @@
   ],
   "agents": {
     "default": { "agent": "claude" },
+    "super": { "tier": "standard" },
     "sub": { "agent": "claude", "tier": "strong" },
     "spec": { "agent": "claude", "tier": "standard" },
     "test": { "agent": "claude", "tier": "standard" },
