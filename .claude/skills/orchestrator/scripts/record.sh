@@ -58,33 +58,148 @@ folder() {
 }
 cell() { printf '%s' "$1" | tr '|\r\n' '/  '; }
 taskid() { case "$1" in ''|*/*|*\\*|*' '*) die "bad task ID: '$1'" ;; esac; }
+git_retry() { # git_retry <git args>: 0 ok; 1 failed; 2 .git/index.lock still there after 5 tries (1 s apart)
+  local i err
+  for i in 1 2 3 4 5; do
+    err=$(git "$@" 2>&1 >/dev/null) && return 0
+    case "$err" in *index.lock*) [ "$i" -lt 5 ] && sleep 1 ;; *) return 1 ;; esac
+  done
+  return 2
+}
 save() { # save <folder> <message> [<file>...]: commit only those files (paths in the folder), or
   # everything when none is given (record.sh commit); quiet; a failed commit is reported, not fatal
   if [ "$commit" != 1 ]; then   # a flush's replay: note the files, the flush commits them
     [ -n "${RECORD_TOUCHED:-}" ] && [ $# -gt 2 ] && printf '%s\n' "${@:3}" >> "$RECORD_TOUCHED"
     return 0
   fi
-  local d=$1 m=$2; shift 2
+  local d=$1 m=$2 rc=0; shift 2
   git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || return 0
   if [ $# -eq 0 ]; then
-    git -C "$d" add -A >/dev/null 2>&1
-    git -C "$d" diff --cached --quiet 2>/dev/null && return 0
-    git -C "$d" commit -q -m "$m" >/dev/null 2>&1 || echo "record.sh: commit failed in $d" >&2
+    git_retry -C "$d" add -A -- . ':(exclude)state/.record.lock' ':(exclude)state/.record.lock.dead.*' ':(exclude)state/pending-records.flushing.*' || rc=$?
+    if [ "$rc" = 0 ]; then
+      git -C "$d" diff --cached --quiet 2>/dev/null && return 0
+      git_retry -C "$d" commit -q -m "$m" || rc=$?
+    fi
   else
-    git -C "$d" add -- "$@" >/dev/null 2>&1
-    git -C "$d" diff --cached --quiet -- "$@" 2>/dev/null && return 0
-    git -C "$d" commit -q -m "$m" -- "$@" >/dev/null 2>&1 || echo "record.sh: commit failed in $d" >&2
+    git_retry -C "$d" add -- "$@" || rc=$?
+    if [ "$rc" = 0 ]; then
+      git -C "$d" diff --cached --quiet -- "$@" 2>/dev/null && return 0
+      git_retry -C "$d" commit -q -m "$m" -- "$@" || rc=$?
+    fi
   fi
+  [ "$rc" = 2 ] && { echo "record.sh: git index.lock in $d still present after 5 tries (another git is running, or a crashed one left it): records are written but not committed" >&2; exit 1; }
+  [ "$rc" = 0 ] || echo "record.sh: commit failed in $d" >&2
+  return 0
 }
+
+# A small local lock (mkdir, atomic): state/.record.lock holds an "owner" file (pid, host, start
+# time, command). A dead owner is reclaimed; a live one is waited for up to ORCHESTRATOR_LOCK_TIMEOUT
+# seconds (default 30), then exit 1 naming its pid. Kept local on purpose: swap for scripts/lock.sh later.
+lock_dir=
+lock_release() { [ -n "$lock_dir" ] && rm -rf "$lock_dir"; lock_dir=; }
+lock_acquire() { # lock_acquire <folder>
+  local lk="$1/state/.record.lock" t=${ORCHESTRATOR_LOCK_TIMEOUT:-30} start=$SECONDS opid miss=0
+  mkdir -p "$1/state"
+  while :; do
+    if mkdir "$lk" 2>/dev/null; then
+      printf 'pid=%s\nhost=%s\nstarted=%s\ncommand=%s\n' "$$" "${HOSTNAME:-$(hostname 2>/dev/null)}" \
+        "$(date '+%Y-%m-%d %H:%M:%S')" "record.sh $cmd" > "$lk/owner"
+      lock_dir=$lk; return 0
+    fi
+    opid=$(sed -n 's/^pid=//p' "$lk/owner" 2>/dev/null | tr -d '\r' | head -1)
+    if [ -z "$opid" ]; then   # just created and no owner yet, or broken: give it ~2 s, then reclaim
+      miss=$((miss + 1))
+      if [ "$miss" -gt 20 ]; then rm -rf "$lk"; miss=0; fi
+      sleep 0.1; continue
+    elif ! kill -0 "$opid" 2>/dev/null; then   # dead owner: move it away (atomic), then retry
+      [ "$(sed -n 's/^pid=//p' "$lk/owner" 2>/dev/null | tr -d '\r' | head -1)" = "$opid" ] \
+        && mv "$lk" "$lk.dead.$$" 2>/dev/null && rm -rf "$lk.dead.$$"
+      continue
+    fi
+    miss=0
+    if [ $((SECONDS - start)) -ge "$t" ]; then
+      echo "record.sh: $lk is held by pid $opid (waited ${t}s): see its owner file; if that process is stuck, stop it" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+}
+trap lock_release EXIT
 
 next_id() { # the next D-NNN of a folder, counting the decisions still queued
   # Only entry headers count: a citation such as super/D-015 in a text is not this folder's number.
   local last
   last=$( { grep -h '^- D-[0-9]' "$1/reports/decisions.md"; grep -h '^### D-[0-9]' "$1"/reports/tasks/*/decisions.md
-    cut -f2 "$1/state/pending-records"; } 2>/dev/null \
+    cut -f2 "$1/state/pending-records" "$1"/state/pending-records.flushing.[0-9]*; } 2>/dev/null \
     | grep -o '^\(- \|### \)\?D-[0-9][0-9]*' | grep -o 'D-[0-9]*' | sed 's/D-0*//' | sort -n | tail -1)
   printf 'D-%03d' $(( ${last:-0} + 1 ))
 }
+
+flush_all() { # flush_all <folder>: replay stranded .flushing.<dead pid> files, then the queue; 1 if a row failed
+  local d=$1 q="$1/state/pending-records" w p work touched ok=0 bad=0 skipped=0 n idx done_n at id c args body err t files
+  local -a works=()
+  for w in "$q".flushing.*; do   # a flush killed half way leaves its rows here: replay them first
+    p=${w##*.flushing.}
+    case "$p" in ''|*[!0-9]*) continue ;; esac
+    [ "$p" = "$$" ] && continue
+    kill -0 "$p" 2>/dev/null && continue
+    works+=("$w")
+  done
+  if [ -s "$q" ]; then work="$q.flushing.$$"; mv "$q" "$work" || die "cannot take $q"; works+=("$work"); fi
+  [ ${#works[@]} -gt 0 ] || { echo "record.sh: nothing queued"; return 0; }
+  touched="$q.flushing.$$.files"; : > "$touched"
+  for work in "${works[@]}"; do
+    [ -f "$work.files" ] && [ "$work.files" != "$touched" ] && cat "$work.files" >> "$touched"
+    done_n=0; [ -f "$work.done" ] && done_n=$(tr -dc '0-9' < "$work.done"); done_n=${done_n:-0}
+    idx=0
+    while IFS=$'\t' read -r at id c args; do
+      idx=$((idx + 1)); [ "$idx" -le "$done_n" ] && continue   # already written by the killed flush
+      [ -n "$c" ] || continue
+      eval "set -- $args"
+      body=/dev/null; [ "$id" != - ] && body="$d/state/pending-records.d/$id.body"
+      if [ "$c" = decision ] && [ "$id" != - ] && grep -qs "^- $id · " "$d/reports/decisions.md"; then
+        skipped=$((skipped + 1)); rm -f "$body"   # written before the kill: do not write it twice
+        printf '%s\n' reports/decisions.md "reports/tasks/$2/decisions.md" >> "$touched"
+      elif err=$(RECORD_AT="$at" RECORD_ID=$([ "$id" != - ] && echo "$id") RECORD_TOUCHED="$touched" \
+               bash "$0" --no-commit "$c" "$@" < "$body" 2>&1 >/dev/null); then
+        ok=$((ok + 1)); [ "$id" != - ] && rm -f "$body"
+      else
+        bad=$((bad + 1)); printf '%s\t%s\t%s\t%s\n' "$at" "$id" "$c" "$args" >> "$q"
+        echo "record.sh: not written, still queued: $c $args: $err" >&2
+      fi
+      echo "$idx" > "$work.done"
+    done < "$work"
+    rm -f "$work" "$work.done"; [ "$work.files" = "$touched" ] || rm -f "$work.files"
+  done
+  rmdir "$d/state/pending-records.d" 2>/dev/null
+  if [ $((ok + skipped)) -gt 0 ]; then
+    mapfile -t files < <(sort -u "$touched")
+    save "$d" "records: $((ok + skipped)) flushed" "${files[@]}"
+  fi
+  rm -f "$touched"
+  echo "record.sh: $ok record(s) written in one commit${bad:+, $bad still queued}" | sed 's/, 0 still queued//'
+  [ "$bad" = 0 ]
+}
+
+# Everything that writes runs inside the lock; the flush's own replays (RECORD_LOCK_HELD) run
+# inside their parent's. A direct write flushes the queue first, so rows land in order.
+lfa=
+case "$cmd" in
+  debug|decision|task|commit|flush) lfa=${1:-} ;;
+  session) lfa=${2:-} ;;
+esac
+if [ -n "$lfa" ] && [ -z "${RECORD_LOCK_HELD:-}" ]; then
+  lock_acquire "$(folder "$lfa")"
+  export RECORD_LOCK_HELD=1
+  if [ "$queue" = 0 ]; then
+    case "$cmd" in debug|decision|task|session)
+      ld=$(folder "$lfa")
+      if [ -s "$ld/state/pending-records" ] || compgen -G "$ld/state/pending-records.flushing.*" >/dev/null; then
+        flush_all "$ld" >&2 || true
+      fi ;;
+    esac
+  fi
+fi
 
 if [ "$queue" = 1 ]; then
   case "$cmd" in
@@ -123,31 +238,7 @@ case "$cmd" in
 
   flush)
     [ $# -eq 1 ] || die "usage: record.sh flush <folder>"
-    d=$(folder "$1"); q="$d/state/pending-records"
-    [ -s "$q" ] || { echo "record.sh: nothing queued"; exit 0; }
-    work="$q.flushing.$$"; mv "$q" "$work" || die "cannot take $q"
-    touched="$work.files"; : > "$touched"
-    ok=0; bad=0
-    while IFS=$'\t' read -r at id c args; do
-      [ -n "$c" ] || continue
-      eval "set -- $args"
-      body=/dev/null; [ "$id" != - ] && body="$d/state/pending-records.d/$id.body"
-      if err=$(RECORD_AT="$at" RECORD_ID=$([ "$id" != - ] && echo "$id") RECORD_TOUCHED="$touched" \
-               bash "$0" --no-commit "$c" "$@" < "$body" 2>&1 >/dev/null); then
-        ok=$((ok + 1)); [ "$id" != - ] && rm -f "$body"
-      else
-        bad=$((bad + 1)); printf '%s\t%s\t%s\t%s\n' "$at" "$id" "$c" "$args" >> "$q"
-        echo "record.sh: not written, still queued: $c $args: $err" >&2
-      fi
-    done < "$work"
-    rm -f "$work"; rmdir "$d/state/pending-records.d" 2>/dev/null
-    if [ "$ok" -gt 0 ]; then
-      mapfile -t files < <(sort -u "$touched")
-      save "$d" "records: $ok flushed" "${files[@]}"
-    fi
-    rm -f "$touched"
-    echo "record.sh: $ok record(s) written in one commit${bad:+, $bad still queued}" | sed 's/, 0 still queued//'
-    [ "$bad" = 0 ] || exit 1
+    d=$(folder "$1"); flush_all "$d" || exit 1
     ;;
 
   debug)
