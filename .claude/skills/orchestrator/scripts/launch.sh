@@ -71,7 +71,7 @@ done
 prov=${prov:-${agent:-claude}}
 
 lock="$ws/state/.launch.lock"; mkdir -p "$ws/state"
-bash "$here/lock.sh" take "$lock" 60 --pid $$ || exit 1
+bash "$here/lock.sh" take "$lock" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid $$ || exit 1
 trap 'bash "$here/lock.sh" drop "$lock" --pid $$' EXIT
 trap 'exit 1' HUP INT TERM
 

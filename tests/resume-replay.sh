@@ -41,11 +41,24 @@ expect_exit() {
 workspace held-lock
 mkdir "$ws/state/.launch.lock"
 touch -d '20 minutes ago' "$ws/state/.launch.lock"
-expect_exit 1 bash "$scripts/launch.sh" "$ws" --agent example --spec test
-[ -d "$ws/state/.launch.lock" ] && [ ! -s "$ORCA_LOG" ] || exit 1
-rmdir "$ws/state/.launch.lock"
 bash "$scripts/launch.sh" "$ws" --agent example --spec test
-[ ! -d "$ws/state/.launch.lock" ] && grep -qx 'orchestration worker-start' "$ORCA_LOG" || exit 1
+[ ! -e "$ws/state/.launch.lock" ] && grep -qx 'orchestration worker-start' "$ORCA_LOG" || exit 1
+
+workspace live-lock
+(
+  command -p sleep 30 & owner=$!
+  trap 'kill "$owner" 2>/dev/null || true; wait "$owner" 2>/dev/null || true' EXIT
+  bash "$scripts/lock.sh" take "$ws/state/.launch.lock" 0 --pid "$owner"
+  out=$(ORCHESTRATOR_LOCK_TIMEOUT=0 expect_exit 1 bash "$scripts/launch.sh" "$ws" --agent example --spec test 2>&1) || {
+    printf '%s\n' "$out" >&2
+    exit 1
+  }
+  if [[ $out != *"held by pid $owner on "* ]] || [ -s "$ORCA_LOG" ]; then
+    printf 'Expected launch to stop at the live lock: %s\n' "$out" >&2
+    exit 1
+  fi
+  grep -qx "pid=$owner" "$ws/state/.launch.lock/owner"
+)
 
 workspace interrupted
 enqueue bash -c 'echo first >> "$REPLAY_LOG"'
