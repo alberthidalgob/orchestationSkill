@@ -16,7 +16,7 @@
 # hit   saves the session (dispatch, terminal, agent, model, worktree) and the checkpoint (step,
 #       done, next), reads the provider's limit with quota.sh and schedules one wake at the latest
 #       reset of the limits at 95 % or more, plus 5 minutes. The wake is the line
-#       `continuation.sh wake <folder> <task>` in the super's resume queue for that provider
+#       `continuation.sh wake <folder> <task>` in the owner's resume queue for that provider
 #       (resume.sh, which keeps one queue and one Orca automation per provider and never queues a
 #       line twice). A second hit of the same task replaces the checkpoint and keeps that one line.
 #       No reset known: no wake is scheduled; "wake: unknown: <why>" is recorded, and the task is
@@ -42,16 +42,6 @@ command=$1; folder=$(printf '%s' "$2" | tr '\\' '/'); shift 2
 [ -f "$folder/.orchestrator.json" ] || { echo "continuation.sh: not an orchestrator folder: $folder" >&2; exit 1; }
 folder=$(cd "$folder" && pwd)
 store="$folder/state/continuation"
-
-flat() { tr -d '\r\n' < "$1"; }
-super_workspace() {
-  local d=$folder p
-  while [ -n "$d" ] && [ "$d" != "/" ] && [ "$d" != "." ]; do
-    if [ -f "$d/.orchestrator.json" ] && flat "$d/.orchestrator.json" | grep -q '"level" *: *"super"'; then echo "$d"; return 0; fi
-    p=$(dirname "$d"); [ "$p" = "$d" ] && break; d=$p
-  done
-  echo "continuation.sh: no super .orchestrator.json above $folder" >&2; return 1
-}
 
 valid_task() { [[ "$1" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "continuation.sh: not a task id: $1" >&2; exit 2; }; }
 checkpoint_of() { printf '%s/%s.tsv' "$store" "$1"; }
@@ -119,9 +109,8 @@ wake_time() {
 
 # schedule <task> <provider> <epoch>: queue the task's one wake with resume.sh; prints the record
 schedule() {
-  local ws out rc
-  ws=$(super_workspace) || { echo "failed: no super workspace above $folder"; return 1; }
-  out=$(bash "$here/resume.sh" "$ws" --provider "$2" "$(iso_of "$3")" bash "$here/continuation.sh" wake "$folder" "$1" 2>&1); rc=$?
+  local out rc
+  out=$(bash "$here/resume.sh" "$folder" --provider "$2" "$(iso_of "$3")" bash "$here/continuation.sh" wake "$folder" "$1" 2>&1); rc=$?
   if [ "$rc" = 0 ]; then
     echo "scheduled $(printf '%s\n' "$out" | sed -n 's/^resume-at: //p' | head -1) ($(printf '%s\n' "$out" | sed -n 's/^resume-automation: //p' | head -1))"
   else
@@ -132,10 +121,8 @@ schedule() {
 
 # drop_wake <task> <provider>: remove the task's queued wake, unless resume.sh is running it
 drop_wake() {
-  local ws
   [ -z "${ORCHESTRATOR_RESUME_QUOTA:-}" ] || return 0
-  ws=$(super_workspace) || return 1
-  bash "$here/resume.sh" "$ws" --provider "$2" --drop bash "$here/continuation.sh" wake "$folder" "$1"
+  bash "$here/resume.sh" "$folder" --provider "$2" --drop bash "$here/continuation.sh" wake "$folder" "$1"
 }
 
 hit() {

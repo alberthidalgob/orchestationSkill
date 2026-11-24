@@ -65,7 +65,7 @@ workspace() {
   printf '%s\n' '{"level":"super","bot":"stub"}' > "$ws/.orchestrator.json"
   rm -rf "$STUB"; mkdir -p "$STUB"; : > "$ORCA_LOG"
   rm -f "$HOME/.claude/orchestrator-claude-limits"; rm -rf "$HOME/.codex"
-  cp_file="$ws/state/continuation/T-1.tsv"; queue="$ws/state/resume-queue.sh"
+  cp_file="$ws/state/continuation/T-1.tsv"; queue="$ws/state/resume/claude.queue"
   echo "--- $1"
 }
 claude_at() { printf 'five_hour 20 %s\nseven_day %s %s\n' "$(date -d '+1 hour' +%s)" "$1" "$2" > "$HOME/.claude/orchestrator-claude-limits"; }
@@ -113,7 +113,7 @@ mkdir -p "$HOME/.codex/sessions/2026"
 echo '{"type":"event","payload":{"rate_limits":{"primary":{"used_percent":99.0,"window_minutes":300}}}}' > "$HOME/.codex/sessions/2026/rollout-1.jsonl"
 AGENT=codex hit
 grep -q 'exhausted but its source gives no reset time' <<< "$(field "$cp_file" resets_at)" || fail "codex unknown reset not recorded"
-[ "$(field "$cp_file" hits)" = 2 ] && [ ! -s "$ws/state/resume-queue-codex.sh" ] || fail "codex unknown reset queued a wake"
+[ "$(field "$cp_file" hits)" = 2 ] && [ ! -s "$ws/state/resume/codex.queue" ] || fail "codex unknown reset queued a wake"
 bash "$scripts/continuation.sh" show "$ws" | grep -q '^- T-1, paused (codex, 2 hit(s)): resets unknown' || fail "show does not list it"
 reload=$(bash "$scripts/reload.sh" "$ws")
 grep -q "^## Usage limit" <<< "$reload" && grep -q "^- T-1, paused (codex" <<< "$reload" || fail "reload does not show the checkpoint"
@@ -182,7 +182,7 @@ replay
 # done before the wake: the wake and its automation go too, and a late wake is a no-op
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit
 bash "$scripts/continuation.sh" done "$ws" T-1
-[ ! -f "$cp_file" ] && [ ! -s "$queue" ] && [ "$(live_automations)" = 0 ] && [ ! -f "$ws/state/.resume-automation" ] || fail "done left the wake"
+[ ! -f "$cp_file" ] && [ ! -s "$queue" ] && [ "$(live_automations)" = 0 ] && [ ! -f "$ws/state/resume/claude.automation" ] || fail "done left the wake"
 wake | grep -q 'no checkpoint for T-1' || fail "late wake not a no-op"
 
 workspace schedule-failure

@@ -20,9 +20,9 @@ chmod +x "$scratch/bin/sleep" "$scratch/bin/orca"
 
 workspace() {
   ws="$scratch/$1"
-  mkdir -p "$ws/state"
+  mkdir -p "$ws/state/resume"
   printf '%s\n' '{"level":"super","bot":"stub"}' > "$ws/.orchestrator.json"
-  queue="$ws/state/resume-queue.sh"
+  queue="$ws/state/resume/claude.queue"
   : > "$ORCA_LOG"
   : > "$REPLAY_LOG"
 }
