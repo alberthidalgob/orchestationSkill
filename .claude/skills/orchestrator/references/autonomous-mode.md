@@ -122,7 +122,7 @@ The original may move on after a prime is created (the user keeps working on it 
 
 ### After integrating
 
-Only once the PR from the prime into the original is **merged** (check its state with `gh pr view <number> --json state`; it must be `MERGED`):
+Only once the PR from the prime into the original is **merged** (check its state with `gh pr view "{number}" --json state`; it must be `MERGED`):
 
 1. Check that no session is still using the prime (`state/sessions.md`). If one is, close it first.
 2. Close every PR still open against the prime, with a comment pointing to the integration PR.

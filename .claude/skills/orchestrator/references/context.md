@@ -77,14 +77,13 @@ Verified (Orca 1.4.266, 2026-11-20, with a probe worker; SI-007, SI-010, SM-008,
 - **The next task goes to the same terminal**, once the sub has reported `worker_done` for the previous one:
 
   ```
-  orca orchestration worker-start --spec-file <spec file> --task-title "<task ID>" --terminal <the sub's term_…> --json
+  orca orchestration worker-start --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the sub's term_…}" --json
   ```
 
   Run it through `launch.sh` (step 1 of "When the usage limit stops everything"), with `--provider <the sub's agent>` when it is not Claude: with no `--agent`, that is how the start is checked against the right limit.
 
   The sub keeps its conversation (the probe recalled a word from the task before), its terminal stays retained, and the start gets a **new dispatch and Orca task ID**: record them in `state/sessions.md`. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the sub's first start receipt. Before `autoReleaseAt` this also cancels an automatic release; a sub started with `--keep-open` has none.
-- **Never `send` a new task or a piece of information to a finished sub.** `orchestration send` to a settled dispatch starts a follow-up Task in a **new session with no context** (`delivery: reopened`), even after `--keep-open` (seen in the alpha). No message type only informs a finished worker: put the information in its next specification.
-- **Never give a task to a busy sub.** A `send` to a working sub reaches it as a message when its turn ends, not as a task (seen in the alpha). Wait for its `worker_done`, then start the task in its terminal.
+- See communication.md, Messages to subs.
 - **A session waiting for an answer asks with `orca orchestration ask`** and ends its turn: the coordinator gets a `question`, no "Worker stopped without reporting" escalation is raised, and the reply wakes the session (verified). A sub that ends its turn while waiting for its own workers still raises that escalation. The super checks the sub's last report: if it said it waits for its workers, the super does nothing and ends its turn, without writing to the sub (a message re-arms the escalation; seen in the alpha, SM-013).
 - **Its context:** each task adds to the sub's conversation. Past `limits.context.reset`, the sub resets itself at the end of its task (above) before the next one is given.
 - **Its identity is its terminal**, which stays the same across tasks and `/clear`; the dispatch changes with every task. The sub writes both in its lock, and a lock with its own terminal is its own. A new session of the sub, in another terminal, checks the old lock as usual: a `followUpOf` predecessor whose dispatch is settled is gone, and the lock is replaced with no question.
@@ -98,7 +97,7 @@ The usage limit stops every session of the agent at once. Claude Code says so ("
 1. **Before it: the usage check.** `limits.usage` in the super's `.orchestrator.json` sets the window, a budget of tokens read in it, and the workers' worktrees folder: `{ "window_hours": 5, "budget": <tokens>, "worktrees": "<folder>" }`. Nobody publishes the plan's limit in tokens: the user sets the budget from experience (in the alpha, the 5-hour limit of a Claude plan came at about 30M tokens read; SI-012), and `null` turns the check off. Every orchestrator, super or sub, starts its subs and workers through the check, never with a bare `worker-start`:
 
    ```bash
-   bash <skill folder>/scripts/launch.sh <your folder> [--essential] [--no-resume] [--provider P] <worker-start arguments...>
+   bash "{skill folder}/scripts/launch.sh" "{your folder}" [--essential] [--no-resume] [--provider "{P}"] "{worker-start arguments...}"
    ```
 
    It finds the super's config, applies the steps below, and only then runs the start through `orca.sh` (exit 3 = refused, with the reason). Each provider has its own limit and its own reset, and a start is checked only against its own provider's, the `--agent` value: a Claude limit never blocks a Codex or Antigravity start, nor the other way round. A start with no `--agent` (the next task in an open sub's terminal) counts as Claude unless `--provider` names the sub's agent.
@@ -114,7 +113,7 @@ The usage limit stops every session of the agent at once. Claude Code says so ("
 2. **When a session reports the limit** (at a start or mid-work): start nothing new on that provider (the others go on). A start refused by `launch.sh` has already queued itself. For a task stopped mid-work, save it and schedule its one wake in one call, from the orchestrator that owns the task (the session itself if it can still run a command, otherwise the orchestrator that sees the stop):
 
    ```bash
-   bash <skill folder>/scripts/continuation.sh hit <your folder> --task <id> --dispatch <its dispatch> --terminal <its terminal> --agent <its agent> [--model <id>] [--worktree <selector>] --step "<step>" --done "<what is done>" --next "<what is next>"
+   bash "{skill folder}/scripts/continuation.sh" hit "{your folder}" --task "{id}" --dispatch "{its dispatch}" --terminal "{its terminal}" --agent "{its agent}" [--model "{id}"] [--worktree "{selector}"] --step "{step}" --done "{what is done}" --next "{what is next}"
    ```
 
    It writes the checkpoint to `state/continuation/<task>.tsv` in your folder (atomically, under a per-task lock) and takes the reset only from the agent's own source, through `scripts/quota.sh`: Claude's status-line `rate_limits` (`~/.claude/orchestrator-claude-limits`), Codex's `rate_limits.primary.resets_at` in its newest rollout, Antigravity's `/usage`. The wake is that reset plus 5 minutes, queued with `resume.sh` ("Resuming on its own"). When the source gives no reset (no limits file, no reset in the rollout, a limit not at 95 % in the reading), it records `resets_at: unknown: <why>` and schedules nothing: never a guessed time. That task is then woken by the next orchestrator start, whose reload lists it under "Usage limit", or by the user. Record the checkpoint and the wake in `reports/sessions-log.md` and tell the user when it resumes, and whether another agent could take the work meanwhile (`agent-support.md`). When the task is finished, `continuation.sh done <your folder> <task>` clears its checkpoint and its pending wake.

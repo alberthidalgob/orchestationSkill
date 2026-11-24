@@ -14,7 +14,7 @@ Example request: "I want to do X in project G, which has to connect to project H
 6. **Send each sub only its part**, with the template in `references/task-spec.md`. Include the part of the contract that affects it, never the handle or contact details of another sub. How it reaches the sub:
    - A sub with no open session: start one in its folder (`scripts/launch.sh … --worktree path:<sub folder> --keep-open`, `references/create-sub-orchestrator.md`, step 5).
    - A sub whose session is open and has reported `worker_done`: in its same terminal, `scripts/launch.sh <workspace> [--provider <the sub's agent, if not claude>] --spec-file <spec> --task-title "<task ID>" --terminal <its term_…>` (`references/context.md`, "Giving a sub its next task"). It keeps its conversation.
-   - **Never `orchestration send --to dispatch:<id>` with a task**, whatever its `--type` (`handoff` included): Orca starts it as a follow-up in a new session with no context, and as a super bot that session shows as the bot's own worker in its "Open work" panel (seen 2026-11-23). `send` to a sub is only for answering its `ask`.
+   - See communication.md, Messages to subs.
 7. **Handle questions.** Answer yourself if the code or the documentation gives a clear answer. If the question affects another sub, consult that sub yourself and then answer; record the question as open in `state/focus.md`, with whether its answer interrupts you (`references/pile.md`). If it is a decision, take it to the user: a super bot asks in its chat while the user is there and uses a `needs-you` item only when the user is away (`references/super-bot.md`, point 5).
 8. **Review the results** against the acceptance criterion and the contract. Inform the user and record the decisions.
 9. **Keep the number of open subs within the limits** of your `.orchestrator.json` (`limits.open_subs`). When a sub has no open task, propose to the user to close its session; its folder stays.
@@ -24,7 +24,7 @@ Example request: "I want to do X in project G, which has to connect to project H
 Set up one read-only Orca automation. Check `orca automations list --json` for an existing “Orchestrator weekly cleanup review” before creating it. Choose the weekday, time and zone with the user. For a super bot, use its own chat as the destination:
 
 ```bash
-orca automations create --name "Orchestrator weekly cleanup review" --bot "<super bot>" --runs-in chat --trigger weekly --day <0-6> --time <HH:MM> --timezone <zone> --prompt "Run the Weekly cleanup review in roles/super.md and present the candidates to the user." --json
+orca automations create --name "Orchestrator weekly cleanup review" --bot "{super bot}" --runs-in chat --trigger weekly --day "{0-6}" --time "{HH:MM}" --timezone "{zone}" --prompt "Run the Weekly cleanup review in roles/super.md and present the candidates to the user." --json
 ```
 
 For a terminal super, use `--provider <super agent> --workspace path:<workspace>` in place of `--bot ... --runs-in chat`, and set its resolved model and optional effort for the fresh run as in `scripts/resume.sh`.

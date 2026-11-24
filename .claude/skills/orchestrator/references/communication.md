@@ -12,6 +12,28 @@ Every message between sessions is written in the files language (`SKILL.md`, cri
 
 Specifications, follow-up instructions and answers to a worker's question: plain, complete sentences, with the template in `task-spec.md`. Concise is fine; dropping a fact, a condition or a negation is not.
 
+## Messages to subs
+
+The one statement of how the super writes to a sub. Other files point here.
+
+- **A task is never a message.** A sub's next task goes into its same terminal through the usage check: `launch.sh` with `--terminal` (`roles/super.md`, step 6; `context.md`, "Giving a sub its next task"). That keeps the sub's conversation.
+- **Never `orchestration send --to dispatch:{id}`**, whatever its `--type` (`handoff` included). Orca starts it as a follow-up in a new session with no context. For a super bot, that session shows as the bot's own worker in its "Open work" panel (seen 2026-11-23).
+- **Messages are for answers and questions:** answering a sub's `ask` (`orca orchestration reply`), or a question to it.
+- **The command.** Write the body with your file tools, then:
+
+  ```bash
+  orca orchestration send --to "orca_session_id:{id}" --type question --subject "[{task ID}] {subject}" --body-file "{file}" --json
+  ```
+
+  Use `--body-file`, never a long inline `--body` (`SKILL.md`, "Communication with Orca").
+- **Addressing:** by `orca_session_id:{id}`, taken from the sub's session record in `state/sessions.md`. Never by bot name plus `--chat`: that reached an old run instead of the session (2026-11-23).
+- **Interrupt flag.** A question to a sub out of focus says whether its answer interrupts the super:
+  - `interrupt: yes`: the sub answers directly through Orca, and the super handles the answer when it arrives. Use it for information needed now.
+  - `interrupt: no` (the default out of focus): the sub answers with `pile.sh add "{folder}" "{task ID}" answer - Q-NNN`, and the answer waits in the pile (`pile.md`).
+  - A question to the focus project always gets its answer directly.
+  - The first line of the body says it: `[{task ID}] Q-NNN · interrupt: yes|no · {question}`.
+- **Completeness rule:** what goes down is complete, as in "Going down: complete" above. A question carries every fact the sub needs to answer it without asking back.
+
 ## Coming up: compact
 
 Routine reports (progress, a task done, verification results) use a fixed shape. The **first word is the status**:

@@ -3,10 +3,10 @@
 Read this when a start, a session or Orca itself fails (`SKILL.md`, "Communication with Orca").
 
 - If `worker-start` fails, do not run it again: read `failedStage` in its answer and follow `references/recovery-and-cleanup.md` of the Orca guide (`orca skills get orchestration`).
-- **The task prompt was not delivered** (`worker-start` answers `ok` with `state: outcome_unknown` or the warning `turn_start_unobserved`; seen in the alpha): the agent may have started with an empty prompt. Read the session (`orca orchestration worker-read --dispatch <id>`, or `orca terminal read`). If it is working, do nothing. If its prompt is empty, tell the user and, with their OK, stop it and retry it (next point). Never retry while it may be alive: there would be two.
-- **To retry a start:** stop the failed one first (`orca orchestration worker-stop --dispatch <id> --json`), then
+- **The task prompt was not delivered** (`worker-start` answers `ok` with `state: outcome_unknown` or the warning `turn_start_unobserved`; seen in the alpha): the agent may have started with an empty prompt. Read the session (`orca orchestration worker-read --dispatch "{id}"`, or `orca terminal read`). If it is working, do nothing. If its prompt is empty, tell the user and, with their OK, stop it and retry it (next point). Never retry while it may be alive: there would be two.
+- **To retry a start:** stop the failed one first (`orca orchestration worker-stop --dispatch "{id}" --json`), then
   ```
-  orca orchestration worker-start --task <Orca task id> --retry-of <dispatch id> --worktree <the same selector> [--keep-open] --agent <agent> --model <id> [--effort <level>] --json
+  orca orchestration worker-start --task "{Orca task id}" --retry-of "{dispatch id}" --worktree "{the same selector}" [--keep-open] --agent "{agent}" --model "{id}" [--effort "{level}"] --json
   ```
   `--retry-of` needs `--task` (the `task_…` of the failed start, not `--spec-file`) and inherits nothing: repeat the worktree, the agent, the model and `--keep-open`. That is why the Orca task ID of every start is recorded in `state/sessions.md`. The retry gets a new dispatch ID: update the lock and the sessions files.
 - **A session stopped on an error** (`stopReason: errored`, for example a network error): part of its turn may already have happened. Read what it did (`worker-read`), check the facts yourself (receipts, worktrees, commits, files), and then send it a message saying what is already done and to check before acting again. Never ask it to repeat the turn blindly.

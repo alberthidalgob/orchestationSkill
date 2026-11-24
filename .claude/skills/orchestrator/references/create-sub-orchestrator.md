@@ -13,7 +13,7 @@ Only the super-orchestrator does this.
    In autonomous mode you may create a sub without asking **only if its project is already in your `projects` list**. Reading a project that is not in the list always needs the user's OK (critical rule 5), even in autonomous mode.
 2. **Create the sub's folder** with one call, which also does step 4:
    ```
-   bash <skill folder>/scripts/create-sub.sh <workspace> <sub name> <project path> [<project name>] --icon <absolute PNG path>
+   bash "{skill folder}/scripts/create-sub.sh" "{workspace}" "{sub name}" "{project path}" ["{project name}"] --icon "{absolute PNG path}"
    ```
    Pass `--no-icon` when the user explicitly chooses the default or defers selection. An already staged `icon.png` is reused. Use `--no-register` if registration must wait, and complete step 4 before launch. The script writes missing skeleton files, commits the skeleton and lists what it wrote and kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, the `agents` block. For a manual setup, create the same files in `<workspace>\subs\<name>\`:
    - `.orchestrator.json` (template below). Write Windows paths with forward slashes or doubled backslashes, and check that the file parses after writing it (`workspace-setup.md`, step 7),
@@ -31,16 +31,16 @@ Only the super-orchestrator does this.
 3. **Record the decision** in your report, including the selected image or explicit default/deferred choice. Complete the icon status after step 4 and before launch.
 4. **Register the sub's folder in Orca as a folder workspace.** Orca only knows the folders registered in it: a folder inside a registered workspace is not one (`--worktree path:<folder>` answers `selector_not_found`).
    ```
-   orca repo add --path <sub folder path> --kind folder --json
+   orca repo add --path "{sub folder path}" --kind folder --json
    ```
    Then give the entry its own name, so it is not confused with the project's entry (both would be called `<project>`; seen in the alpha):
    ```
-   orca project setup-update --setup <repo id from the answer> --display-name "sub · <name>" --json
+   orca project setup-update --setup "{repo id from the answer}" --display-name "sub · {name}" --json
    ```
    Check the script's `Orca repoIcon` line, or run `orca repo show --repo id:<repo id> --json` for a manual setup or an existing registration. Record the result in the decision, including any pending fallback, using [Icons at registration](workspace-setup.md#icons-at-registration). Resolve registration failures before launch. Keep the workspace registered as a folder even if the icon needs the settings picker.
 5. **Launch the sub's session** in that folder, so it starts there and finds its own `.orchestrator.json` first:
    ```
-   orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --keep-open --agent <agent> --model <model of its tier> [--effort <level>] --json
+   orca orchestration worker-start --spec-file "{spec file}" --worktree "path:{sub folder path}" --keep-open --agent "{agent}" --model "{model of its tier}" [--effort "{level}"] --json
    ```
    - `--keep-open` is required: without it, Orca closes the sub as soon as it reports its first task. The sub must stay open for the next ones. Its dispatch ID, in the receipt, identifies it in its lock (`SKILL.md`).
    - Record the receipt in `state/sessions.md`: the dispatch ID and the Orca task ID (`task_…`), which a retry needs. If the receipt says `outcome_unknown` or `turn_start_unobserved`, the task may not have reached the sub: follow `references/orca-failures.md`.

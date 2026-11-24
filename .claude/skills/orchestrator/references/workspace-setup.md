@@ -81,7 +81,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 10. **Open the super for the user**, only after everything above is committed: the setup session writes nothing in the workspace after the super starts (seen in the alpha: a late commit made the super's Health warning stale, SI-002). Recommended: **as an Orca bot**, with items and buttons for the user's decisions and its card in Activity. The user creates the bot in Orca and names it; then follow "Setting it up" in `super-bot.md`. Otherwise, as a terminal, so its session has a terminal handle for its lock (`SKILL.md`):
 
     ```
-    orca agent launch --agent <super agent> --worktree path:<workspace> --model <resolved model> --effort <resolved effort> --surface terminal --focus --json
+    orca agent launch --agent "{super agent}" --worktree "path:{workspace}" --model "{resolved model}" --effort "{resolved effort}" --surface terminal --focus --json
     ```
 
     Resolve the agent from `agents.super.agent`, then `agents.default.agent`. Resolve the tier from `agents.super.tier`, default `standard`, and take `model` and optional `effort` from `tiers[agent][tier]`. Omit `--effort` when absent. In `.orchestrator.json`, `agents.sub.tier` defaults to `strong` (D-042). The user guides the super's decisions and the super passes their reasoning to the subs, who know their projects and do the project-level reasoning.
@@ -97,17 +97,17 @@ Done by the super, at setup or later, always with the user's OK (it gives read p
 
    **Register the project as a git repository** so Orca can create worktrees:
    ```
-   orca repo add --path <project path> --kind git --json
+   orca repo add --path "{project path}" --kind git --json
    ```
    If it is already registered (`orca repo list --json`), reuse the entry. In either case, record the verified icon status in the onboarding decision.
 3. **Check where Orca creates worktrees.** With Orca's workspace directory set to the folder that holds the projects and nesting on, a new worktree lands inside the project's own folder (`<project>\<name>`) and shows up there as an untracked folder (seen in the alpha). Create one throwaway worktree and look at its path:
    ```
-   orca worktree create --name location-check --repo path:<project> --setup skip --no-parent --json
-   orca worktree rm --worktree path:<path from the answer> --force --delete-branch --json
+   orca worktree create --name location-check --repo "path:{project}" --setup skip --no-parent --json
+   orca worktree rm --worktree "path:{path from the answer}" --force --delete-branch --json
    ```
    If the path is inside the project, move the project's worktrees out, with the user's OK. Orca's CLI sets it per project (verified 2026-11-19):
    ```
-   orca project setup-update --setup <repo id> --worktree-base-path <folder outside the projects> --json
+   orca project setup-update --setup "{repo id}" --worktree-base-path "{folder outside the projects}" --json
    ```
    The repo id is the `id` in `orca repo show --repo path:<project> --json` (`result.repo.id`). Use one shared folder for every project, for example `C:\Git\orca-worktrees`: Orca puts each worktree in `<folder>\<project>\<name>`. Create the throwaway worktree again to check it, then remove it. Record the change as a decision.
 4. **No setup script is needed for the orchestrator.** Worktrees of the same repository share Claude Code's automatic memory (verified), so a test session and a code session would share what they remember. The sub turns the memory off itself in every worktree, before starting the worker (`roles/sub.md`, step 4). Earlier alphas used a setup script in Orca for this: it failed on Windows (Orca runs setup scripts with `cmd.exe /c`), and the CLI cannot set it. If a project still has that script from an earlier alpha, ask the user to remove it in the Orca app and set agent startup back to start immediately. A setup script of the project's own (installing dependencies, for example) stays.
