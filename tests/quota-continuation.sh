@@ -196,14 +196,12 @@ bash "$scripts/reload.sh" "$ws" | grep -q "^- claude: 1 queued command(s), autom
 
 workspace quota-sources
 claude_at 40 "$(date -d '-1 hour' +%s)"             # a window already turned is skipped
-[ "$(bash "$scripts/quota.sh" claude | wc -l)" = 1 ] || fail "turned window not skipped"
+[ "$(bash "$scripts/quota.sh" claude | cut -f3)" = short ] || fail "turned window not skipped"
 mkdir -p "$HOME/.codex/sessions/2026"
 echo '{"payload":{"rate_limits":{"primary":{"used_percent":97.5,"resets_at":2000000000}}}}' > "$HOME/.codex/sessions/2026/rollout-2.jsonl"
-[ "$(bash "$scripts/quota.sh" codex)" = "$(printf '97\t2000000000\tCodex'\''s own quota')" ] || fail "codex rollout"
-printf 'Gemini Models\tPro\t50%%\t2099-01-01T00:00:00Z\nClaude and GPT models\tAll\t2%%\t\n' > "$STUB/agy-usage"
-[ "$(bash "$scripts/quota.sh" antigravity --model claude-x | cut -f1,2)" = "$(printf '98\t-')" ] || fail "antigravity group"
+[ "$(bash "$scripts/quota.sh" codex)" = "$(printf '97\t2000000000\tshort\tCodex'\''s own quota')" ] || fail "codex rollout"
 expect_exit 1 bash "$scripts/quota.sh" cursor
 AGENT=antigravity hit
-grep -q 'exhausted but its source gives no reset time' <<< "$(field "$cp_file" resets_at)" || fail "antigravity unknown reset"
+grep -q 'antigravity quota not readable without a model turn' <<< "$(field "$cp_file" resets_at)" || fail "antigravity unknown reset"
 
 echo 'Quota continuation tests passed'

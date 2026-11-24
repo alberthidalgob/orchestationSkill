@@ -106,7 +106,7 @@ wake_time() {
     printf 'unknown\t%s\n' "$(sed 's/^quota.sh: //' "$error" | head -1)"; rm -f "$error"; return 0
   fi
   rm -f "$error"
-  while IFS=$'\t' read -r used reset what; do
+  while IFS=$'\t' read -r used reset kind what; do
     [ -n "$used" ] && [ "$used" -ge 95 ] || continue
     exhausted=1
     [ "$reset" = - ] && continue

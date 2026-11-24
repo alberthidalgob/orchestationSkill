@@ -106,7 +106,7 @@ notes=()
 # check_limits <quota.sh lines>: each running limit against the thresholds, in order
 check_limits() {
   local used reset what
-  while IFS=$'\t' read -r used reset what; do
+  while IFS=$'\t' read -r used reset kind what; do
     [ -n "$used" ] || continue
     [ "$reset" = - ] && reset=""
     verdict "$what${reset:+ (resets $(when "$reset"))}" "$used" || refused "$(( ${reset:-$(( now + 18000 ))} + 300 ))"
