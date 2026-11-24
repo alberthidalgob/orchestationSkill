@@ -30,7 +30,7 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
 
 The pile is the open items of every sub, kept in files. Each sub appends to its own **outbox**, `<sub folder>/reports/outbox.md`, so each orchestrator keeps writing only in its own folder. The super closes an item by writing it in its own `reports/pile-log.md`. Both files are append-only; nothing is edited or deleted.
 
-`scripts/pile.sh` does all of it, with only bash, grep, sed and awk. It lives in the skill's folder, not in the workspace or the sub: run it as `bash <skill folder>/scripts/pile.sh` (for Claude Code, `~/.claude/skills/orchestrator/scripts/pile.sh`), and write that full path in every specification (SI-014):
+`scripts/pile.sh` does all of it, with only bash, grep, sed and awk. It lives in the skill's folder, not in the workspace or the sub: run it as `bash <skill folder>/scripts/pile.sh` (for Claude Code, usually `~/.claude/skills/orchestrator/scripts/pile.sh`), and write that full path in every specification (SI-014):
 
 | Who | Command | What it does |
 |-----|---------|--------------|

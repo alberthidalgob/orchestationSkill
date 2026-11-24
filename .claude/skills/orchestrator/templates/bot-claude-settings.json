@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/reload.sh\" <workspace, forward slashes>",
+            "command": "\"<bash>\" \"<skill folder>/scripts/reload.sh\" \"<workspace, forward slashes>\"",
             "timeout": 20
           }
         ]
@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/precompact.sh\" <workspace, forward slashes>",
+            "command": "\"<bash>\" \"<skill folder>/scripts/precompact.sh\" \"<workspace, forward slashes>\"",
             "timeout": 30
           }
         ]
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/guard-cd.sh\" <workspace, forward slashes>",
+            "command": "\"<bash>\" \"<skill folder>/scripts/guard-cd.sh\" \"<workspace, forward slashes>\"",
             "timeout": 10
           }
         ]
@@ -43,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/guard-records.sh\"",
+            "command": "\"<bash>\" \"<skill folder>/scripts/guard-records.sh\"",
             "timeout": 10
           }
         ]
@@ -52,7 +52,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "bash \"$HOME/.claude/skills/orchestrator/scripts/statusline.sh\" <workspace, forward slashes>",
+    "command": "\"<bash>\" \"<skill folder>/scripts/statusline.sh\" \"<workspace, forward slashes>\"",
     "padding": 0
   }
 }
