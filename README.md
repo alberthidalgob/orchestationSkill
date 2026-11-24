@@ -47,9 +47,13 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 │   └── specs/                     task sections for spec, tests, code, verify, review and generic
 ├── scripts/
 │   ├── cleanup.sh                 previews and applies safe task-close cleanup
+│   ├── continuation.sh            saves a task stopped mid-work by its usage limit and queues its one wake
+│   ├── launch.sh                  starts a sub or worker only within the usage check
 │   ├── pile.sh                    the pile: subs add items, the super lists, shows and closes them
 │   ├── precompact.sh              run by the PreCompact hook: writes the records queued during a task, in one commit
+│   ├── quota.sh                   the one reader of each agent's own usage limit and reset
 │   ├── reload.sh                  run by the SessionStart hook: prints the memory into the session, with health warnings
+│   ├── resume.sh                  queues and schedules the automatic resume after a usage limit
 │   ├── json-fields.awk            JSON fields for the shell scripts
 │   ├── spec.sh                    fills the fixed parts of worker specifications
 │   └── squeeze.sh                 shortens a long log or diff before it enters a context; saves the whole

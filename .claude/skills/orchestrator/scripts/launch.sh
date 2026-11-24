@@ -19,11 +19,11 @@
 #              last saw them (~/.claude/orchestrator-claude-limits, written by statusline.sh).
 #              A budget of null or no limits.usage turns the token check off.
 # codex        its own quota, from the newest Codex rollout (rate_limits.primary).
-# antigravity  its own quota, from `agy -p /usage` (no model call): the group of --model
-#              (gemini* is "Gemini Models", any other "Claude and GPT models"; with no --model,
-#              the group with the least left). If it cannot be read, the start goes on with a
-#              note, and a limit hit mid-work is resumed as context.md says.
+# antigravity  its own quota, from `agy -p /usage` (no model call): the worst limit of the group
+#              of --model. If it cannot be read, the start goes on with a note, and a limit hit
+#              mid-work is resumed as context.md says.
 # any other    not checked (its quota is not readable here), with a note.
+# The agents' own limits are read by scripts/quota.sh, the one place that knows each source.
 # A refused start prints "resume-at: <ISO time, UTC>" (the limit's reset plus 5 minutes; for the
 # token budget, the oldest call in the window plus window_hours) and queues itself for that
 # time with scripts/resume.sh --provider P, which keeps one queue and one Orca automation per
@@ -103,66 +103,51 @@ refused() { # refused <resume epoch>: print the resume time, queue this start fo
   exit 3
 }
 
-epoch_of() { case "$1" in ''|-) ;; *[!0-9]*) date -d "$1" +%s 2>/dev/null ;; *) echo "$1" ;; esac; }
 when() { date -d "@$1" +"%Y-%m-%d %H:%M"; }
 now=$(date +%s)
 notes=()
 
-case "$prov" in
-claude)
-  if [ -n "$budget" ] && [ "$budget" -gt 0 ]; then
-    args=("$ws" --hours "$hours" --total); [ -n "$wt" ] && args+=(--also "$wt")
-    used=$(bash "$here/tokens.sh" "${args[@]}" 2>/dev/null); used=${used:-0}
-    p=$(( used * 100 / budget ))
-    if ! verdict "Claude tokens read in the window ($hours h), $used of $budget," "$p"; then
-      o=$(bash "$here/tokens.sh" "${args[@]/--total/--oldest}" 2>/dev/null)
-      if [ -n "$o" ]; then re=$(( $(date -u -d "${o/T/ } UTC" +%s) + hours * 3600 + 300 )); else re=$(( now + hours * 3600 )); fi
-      refused "$re"
-    fi
-    notes+=("budget $p %")
+# check_limits <quota.sh lines>: each running limit against the thresholds, in order
+check_limits() {
+  local used reset what
+  while IFS=$'\t' read -r used reset what; do
+    [ -n "$used" ] || continue
+    [ "$reset" = - ] && reset=""
+    verdict "$what${reset:+ (resets $(when "$reset"))}" "$used" || refused "$(( ${reset:-$(( now + 18000 ))} + 300 ))"
+    notes+=("$what $used %")
+  done <<< "$1"
+}
+
+if [ "$prov" = claude ] && [ -n "$budget" ] && [ "$budget" -gt 0 ]; then
+  args=("$ws" --hours "$hours" --total); [ -n "$wt" ] && args+=(--also "$wt")
+  used=$(bash "$here/tokens.sh" "${args[@]}" 2>/dev/null); used=${used:-0}
+  p=$(( used * 100 / budget ))
+  if ! verdict "Claude tokens read in the window ($hours h), $used of $budget," "$p"; then
+    o=$(bash "$here/tokens.sh" "${args[@]/--total/--oldest}" 2>/dev/null)
+    if [ -n "$o" ]; then re=$(( $(date -u -d "${o/T/ } UTC" +%s) + hours * 3600 + 300 )); else re=$(( now + hours * 3600 )); fi
+    refused "$re"
   fi
-  lf="$HOME/.claude/orchestrator-claude-limits"
-  if [ -f "$lf" ]; then
-    while read -r w p r; do
-      [ -n "$p" ] || continue
-      re=$(epoch_of "$r")
-      [ -n "$re" ] && [ "$re" -le "$now" ] && continue   # that window has turned since
-      verdict "Claude's own $w limit${re:+ (resets $(when "$re"))}" "$p" || refused "$(( ${re:-$(( now + 18000 ))} + 300 ))"
-      notes+=("claude $w $p %")
-    done < "$lf"
-  fi ;;
-codex)
-  f=""
-  [ -d "$HOME/.codex/sessions" ] && f=$(find "$HOME/.codex/sessions" -name 'rollout-*.jsonl' -mmin -300 2>/dev/null | xargs -r ls -t 2>/dev/null | head -1)
-  if [ -n "$f" ]; then
-    rl=$(grep '"rate_limits"' "$f" | tail -1 | grep -o '"primary":{[^}]*}')
-    cp=$(printf '%s' "$rl" | grep -o '"used_percent":[0-9.]*' | sed 's/.*://; s/\..*//')
-    rs=$(printf '%s' "$rl" | grep -o '"resets_at":[0-9]*' | sed 's/.*://')
-    if [ -n "$cp" ]; then
-      verdict "Codex's own quota${rs:+ (resets $(when "$rs"))}" "$cp" || refused "$(( ${rs:-$(( now + 18000 ))} + 300 ))"
-      notes+=("codex quota $cp %")
-    fi
-  fi
-  [ ${#notes[@]} -gt 0 ] || notes+=("codex quota not read (no rollout in the last 5 h)") ;;
-antigravity)
-  q=""
-  command -v agy >/dev/null 2>&1 && q=$(MSYS_NO_PATHCONV=1 timeout 60 agy -p /usage 2>/dev/null | tr -d '\r')
-  case "$model" in *gemini*) grp="Gemini Models" ;; "") grp="" ;; *) grp="Claude and GPT models" ;; esac
-  # each line: <group> TAB <limit> TAB <remaining>% TAB <reset ISO>; keep the group's worst limit
-  worst=$(printf '%s\n' "$q" | awk -F'\t' -v grp="$grp" '
-    $3 ~ /^[0-9.]+%$/ && (grp == "" || $1 == grp) { u = 100 - int($3); if (u > wu || !seen) { wu = u; w = u "\t" $4 "\t" $1 ": " $2; seen = 1 } }
-    END { if (seen) print w }')
-  if [ -n "$worst" ]; then
-    IFS=$(printf '\t') read -r u r what <<< "$worst"
-    re=$(epoch_of "$r")
-    verdict "Antigravity's own quota, $what${re:+ (resets $(when "$re"))}," "$u" || refused "$(( ${re:-$(( now + 18000 ))} + 300 ))"
-    notes+=("antigravity $what $u %")
-  else
-    notes+=("antigravity quota not readable (agy -p /usage gave nothing): not checked; a limit hit mid-work resumes as context.md says")
-  fi ;;
-*)
-  notes+=("$prov: its quota is not readable here, not checked") ;;
-esac
+  notes+=("budget $p %")
+fi
+
+quota_args=("$prov"); [ -n "$model" ] && quota_args+=(--model "$model")
+quota_error=$(mktemp) || exit 1
+if limits=$(bash "$here/quota.sh" "${quota_args[@]}" 2>"$quota_error"); then
+  # Antigravity is checked on the worst limit of the model's group, the others limit by limit
+  [ "$prov" = antigravity ] && limits=$(printf '%s\n' "$limits" | sort -t$'\t' -k1,1nr | head -1)
+  rm -f "$quota_error"
+  check_limits "$limits"
+else
+  reason=$(sed 's/^quota.sh: //' "$quota_error"); rm -f "$quota_error"
+  # with no limits file, Claude is checked on its token budget only, as before
+  case "$prov" in
+    claude) reason="" ;;
+    codex) ;;
+    antigravity) reason+=": not checked; a limit hit mid-work resumes as context.md says" ;;
+    *) reason+=", not checked" ;;
+  esac
+  [ -z "$reason" ] || notes+=("$reason")
+fi
 
 [ ${#notes[@]} -gt 0 ] && echo "usage check: ${notes[*]}"
 bash "$here/orca.sh" "$dir" orchestration worker-start "$@"
