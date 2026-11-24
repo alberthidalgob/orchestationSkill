@@ -92,4 +92,15 @@ sleep() { :; }; export -f sleep
 rc=0; out=$(bash "$rec" debug "$dir" "locked" "x" 2>&1) || rc=$?
 unset -f sleep
 [ "$rc" = 1 ] && case "$out" in *index.lock*) ;; *) false ;; esac || fail "index.lock: rc=$rc out=$out"
+
+# 7. record.sh commit never commits the lock or flush leftovers
+newdir
+bash "$rec" debug "$dir" "seed" "x" || fail "seed failed"
+echo x > "$dir/state/pending-records.flushing.1.done"; echo x > "$dir/state/pending-records.flushing.1.files"
+echo new > "$dir/note.md"
+bash "$rec" commit "$dir" "all" || fail "commit failed"
+git -C "$dir" ls-files | grep -q 'note.md' || fail "commit did not commit the folder (lock test inconclusive)"
+git -C "$dir" ls-files | grep -q 'record.lock\|flushing' && fail "lock or flushing file committed: $(git -C "$dir" ls-files)"
+echo "ok 7 lock not committed"
+
 echo "all record.sh cases passed"
