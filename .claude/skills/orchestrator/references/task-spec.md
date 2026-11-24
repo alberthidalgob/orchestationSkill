@@ -3,7 +3,7 @@
 Every message down a level is a self-contained specification. Generate it with:
 
 ```bash
-bash <skill folder>/scripts/spec.sh <kind> <your folder> <task ID> --out <file>
+bash "{skill folder}/scripts/spec.sh" "{kind}" "{your folder}" "{task ID}" --out "{file}"
 ```
 
 Use `spec`, `tests`, `code`, `verify` or `review` for the standard phases. Use `generic` for a super-to-sub assignment or rare work such as toolchain setup, investigation or data deletion. Add sections inside the marked task section as needed. Without `--out`, the script prints to stdout.

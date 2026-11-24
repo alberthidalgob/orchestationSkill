@@ -77,20 +77,11 @@ Within each group, the oldest first. The super can take any item out of order wh
 
 - When there is no focus, when the focus ends, or when the user says "next" or asks for the pile.
 - **Never in the middle of the focus:** while the user and the super work on the focus, the pile only shows its counts in the status line.
-- To handle an item: `pile.sh show`, then act. Answer the sub through Orca (`orca orchestration send --to dispatch:<sub>`, starting with the task ID and the item ID); a decision goes to the user first. Then `pile.sh close` with the outcome in a few words, and record any decision in `decisions.md` as usual. Reports can be closed several at once.
+- To handle an item: `pile.sh show`, then act. Answer the sub through Orca: See communication.md, Messages to subs. A decision goes to the user first. Then `pile.sh close` with the outcome in a few words, and record any decision in `decisions.md` as usual. Reports can be closed several at once.
 
 ## The super asks the subs at any time
 
-The super can send any sub a task or a question whenever it wants, in or out of focus (`task-spec.md`).
-
-Each question gets an ID, `Q-NNN`, and is listed as open in `state/focus.md` (who, what, when, for which task, and whether it interrupts). The super decides, for each question to a sub out of focus, whether its answer **interrupts**:
-
-- `interrupt: yes`: the sub answers directly through Orca, and the super handles the answer when it arrives. For something the super needs now.
-- `interrupt: no` (the default out of focus): the sub answers with `pile.sh add <its folder> <task ID> answer - Q-NNN`, and the answer waits first in the pile.
-
-A question to the focus project always gets its answer directly. Remove the question from `focus.md` when its answer is handled.
-
-The question message says it explicitly: `[<task ID>] Q-007 · interrupt: no · <question>`.
+The super can send any sub a task or a question whenever it wants, in or out of focus (`task-spec.md`). Each question gets an ID, `Q-NNN`, and is listed as open in `state/focus.md` (who, what, when, for which task, and whether it interrupts). Remove the question from `focus.md` when its answer is handled. See communication.md, Messages to subs.
 
 ## What reaches the super directly
 

@@ -10,9 +10,9 @@ Read with `SKILL.md`, whose rules come first. You are a sub if the nearest `.orc
 4. **Launch worker sessions** in new Orca worktrees of your project, never in your own folder. You prepare the worktree yourself, in three steps, so nothing depends on a setup script in Orca (verified 2026-11-16):
    1. **Create the worktree, with no agent:**
       ```
-      orca worktree create --name <name> --repo path:<project> --base-branch <branch> --branch <branch name> --setup skip --no-parent --json
+      orca worktree create --name "{name}" --repo "path:{project}" --base-branch "{branch}" --branch "{branch name}" --setup skip --no-parent --json
       ```
-      Always pass `--branch`: without it Orca puts the git user name in front of the branch name. If the project has its own setup script (`orca repo show --repo path:<project> --json`, `hookSettings.scripts.setup`), use `--setup run` instead and wait for the setup terminal to finish before step 3.
+      Always pass `--branch`: without it Orca puts the git user name in front of the branch name. If the project has its own setup script (`orca repo show --repo "path:{project}" --json`, `hookSettings.scripts.setup`), use `--setup run` instead and wait for the setup terminal to finish before step 3.
    2. **Turn off the agent's automatic memory in it, and cap its context** (`references/agent-support.md`, `references/context.md`). For Claude Code, from any shell, with the worktree's path from the answer of step 1:
       ```
       mkdir -p "<worktree>/.claude"
@@ -23,7 +23,7 @@ Read with `SKILL.md`, whose rules come first. You are a sub if the nearest `.orc
       Then check: the file exists and `git -C "<worktree>" status --short` shows nothing. This writes no tracked file of the project, so it is not editing code.
    3. **Start the worker in that worktree,** through the usage check (`SKILL.md`, "Communication with Orca"):
       ```
-      bash <skill folder>/scripts/launch.sh <your folder> --spec-file <file> --worktree path:<worktree> --agent <agent> --model <id> [--effort <level>]
+      bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{file}" --worktree "path:{worktree}" --agent "{agent}" --model "{id}" [--effort "{level}"]
       ```
       A Codex worker caps its context with `model_auto_compact_token_limit` in the user's `~/.codex/config.toml` (`templates/codex-config.toml`), not in the worktree.
    Several can run at once, up to `limits.parallel_workers` of your `.orchestrator.json`. Each one edits only its own worktree. Never start a worker in a worktree where step 2 was not done and checked. A worker in an existing worktree closes on its own when it finishes; add `--keep-open` for a session you need for the whole change (the test session).
@@ -32,8 +32,8 @@ Read with `SKILL.md`, whose rules come first. You are a sub if the nearest `.orc
    To retire redundant Orca worktrees while keeping their branches, name the retained worktree and the candidates by checkout path. For example, in the Savings worktree directory:
 
    ```bash
-   bash <skill folder>/scripts/cleanup.sh <your folder> --retain ./verify2 -- ./code-w10 ./comparator-spec ./tests
-   bash <skill folder>/scripts/cleanup.sh <your folder> --apply --retain ./verify2 -- ./code-w10 ./comparator-spec ./tests
+   bash "{skill folder}/scripts/cleanup.sh" "{your folder}" --retain ./verify2 -- ./code-w10 ./comparator-spec ./tests
+   bash "{skill folder}/scripts/cleanup.sh" "{your folder}" --apply --retain ./verify2 -- ./code-w10 ./comparator-spec ./tests
    ```
 
    A candidate must share the retained worktree's repository and have the same HEAD or an ancestor of it. In this example, `code-w10` and `comparator-spec` qualify by history; `tests` has diverged and stays. This mode runs independently of task-close cleanup and never deletes a branch. It requires Orca's local host to advertise keep-branch support and rechecks each candidate before removal. Git roots, current and active worktrees, locked or dirty checkouts (including ignored and untracked files), worktrees with agents or terminals, and worktrees with pending or unverifiable Orca task assignments stay. Open task rows in the sub's own records block this mode because those rows identify projects and may lack a worktree assignment.
