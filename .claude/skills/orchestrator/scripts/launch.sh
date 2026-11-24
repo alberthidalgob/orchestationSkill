@@ -31,6 +31,7 @@
 # Starts are taken one at a time (a lock in the super's state/), so two starts at
 # once do not both pass on the same reading. The start itself runs through orca.sh,
 # which writes its debug line. Exit 3 = refused by the check; otherwise orca's code.
+# The lock records its owner and is reclaimed when its owner dies.
 
 here=$(cd "$(dirname "$0")" && pwd)
 usage() { echo "usage: launch.sh <your folder> [--essential] [--no-resume] [--provider P] <worker-start arguments...>" >&2; exit 2; }
@@ -70,13 +71,8 @@ done
 prov=${prov:-${agent:-claude}}
 
 lock="$ws/state/.launch.lock"; mkdir -p "$ws/state"
-acquired=0
-for _ in $(seq 1 60); do
-  if mkdir "$lock" 2>/dev/null; then acquired=1; break; fi
-  sleep 1
-done
-[ "$acquired" = 1 ] || { echo "launch.sh: timed out acquiring $lock" >&2; exit 1; }
-trap 'rmdir "$lock" 2>/dev/null' EXIT
+bash "$here/lock.sh" take "$lock" 60 --pid $$ || exit 1
+trap 'bash "$here/lock.sh" drop "$lock" --pid $$' EXIT
 trap 'exit 1' HUP INT TERM
 
 verdict() { # verdict <what> <percent>: 0 go, 3 refused
