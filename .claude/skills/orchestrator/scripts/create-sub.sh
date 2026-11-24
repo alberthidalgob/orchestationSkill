@@ -107,7 +107,8 @@ Reference to the specification sent by the super.
 EOF
 put AGENTS.md < "$t/AGENTS.md"
 put CLAUDE.md < "$t/CLAUDE.md"
-put .claude/settings.json < "$t/claude-settings.json"
+rs=$(mktemp); bash "$here/render.sh" "$t/claude-settings.json" "$rs" || { rm -f "$rs"; die "cannot render claude-settings.json"; }
+put .claude/settings.json < "$rs"; rm -f "$rs"
 fs=$(printf '%s' "$skill" | tr '\\' '/')
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) put .agents/hooks.json < <(sed "s#<skill folder>#$fs#g" "$t/agy-hooks.json") ;;

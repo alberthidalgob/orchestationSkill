@@ -155,7 +155,7 @@ The records are written only by `scripts/record.sh` and `scripts/orca.sh`, one c
 - **Every time comes from the clock** at the moment of writing, never typed or estimated: `bash <skill folder>/scripts/record.sh now` prints it (`YYYY-MM-DD HH:MM`). Times written by hand drifted up to 30 minutes in the alpha (SI-011).
 - **Decisions are written with `record.sh`:** `record.sh decision <your folder> <task ID> "<title>" "<decided by>" <yes|no>`, with the other fields on stdin (Context, Proposed, User chose, Decision, Reason...). It takes the next D-NNN, stamps the time, writes the entry and the line in `decisions.md` (with `· correction`), prints the ID and commits. The signal of a correction is still yours.
 - **Files are UTF-8.** Append from bash or with the agent's file tools, never with Windows PowerShell 5.1 `Add-Content` or `Set-Content`, which write the ANSI code page (seen in the alpha: `·` written as one byte, SI-001).
-- `<skill folder>` is the folder of this skill's `SKILL.md` (for Claude Code, `~/.claude/skills/orchestrator`).
+- `<skill folder>` is the folder of this skill's `SKILL.md`, wherever it is installed (for Claude Code, usually `~/.claude/skills/orchestrator`); `scripts/render.sh` fills it, with the absolute path of bash, into the settings templates.
 
 ## Decision entry
 
