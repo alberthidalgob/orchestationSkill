@@ -96,7 +96,7 @@ replay
 [ "$(wc -l < "$queue")" -eq 2 ] && [ ! -s "$REPLAY_LOG" ] || exit 1
 if grep -q '^# resume-in-flight:\|orchestration worker-start' "$queue" "$ORCA_LOG"; then exit 1; fi
 [ "$(grep -cx 'automations create' "$ORCA_LOG")" -eq 3 ]
-rm "$HOME/.claude/orchestrator-claude-limits"
+printf 'weekly 99 %s\n' "$(( $(date +%s) - 60 ))" > "$HOME/.claude/orchestrator-claude-limits"
 replay
 [ ! -s "$queue" ] && grep -qx tail "$REPLAY_LOG" || exit 1
 echo 'Resume replay regressions passed'

@@ -9,7 +9,7 @@
 # other way round. The provider is --agent's value; a start with no --agent (the next task in an
 # open sub's terminal, --terminal) is claude unless --provider says otherwise.
 #   below 80 %   the start goes on;
-#   from 80 %    only with --essential (needed to finish the open step);
+#   from 80 %    short windows need --essential; long windows print a note;
 #   from 95 %    refused, whatever the flag.
 # claude       limits.usage of the super's .orchestrator.json (the nearest one with "level":
 #              "super", walking up from <your folder>):
@@ -18,16 +18,13 @@
 #              --also worktrees); and Claude's own 5-hour and weekly limits as the status line
 #              last saw them (~/.claude/orchestrator-claude-limits, written by statusline.sh).
 #              A budget of null or no limits.usage turns the token check off.
-# codex        its own quota, from the newest Codex rollout (rate_limits.primary).
-# antigravity  its own quota, from `agy -p /usage` (no model call): the worst limit of the group
-#              of --model. If it cannot be read, the start goes on with a note, and a limit hit
-#              mid-work is resumed as context.md says.
-# any other    not checked (its quota is not readable here), with a note.
-# The agents' own limits are read by scripts/quota.sh, the one place that knows each source.
-# A refused start prints "resume-at: <ISO time, UTC>" (the limit's reset plus 5 minutes; for the
-# token budget, the oldest call in the window plus window_hours) and queues itself for that
-# time with scripts/resume.sh --provider P, which keeps one queue and one Orca automation per
-# provider. --no-resume only prints the time (for a test or a dry run).
+# quota.sh reads provider limits. Codex uses primary and secondary from its newest rollout.
+# Antigravity is checked on its worst window if the quota can be read.
+# An unreadable quota falls back to the current windows from the last successful read.
+# A refusal waits until the latest refusing reset plus 5 minutes, with a backoff of 30 minutes
+# to 4 hours when a provider window has no reset. resume.sh --provider P queues the start.
+# It prints "resume-at: <ISO time, UTC>" when queued and "reset-at: <ISO time> (not queued)"
+# with --no-resume or when scheduling fails.
 # Starts are taken one at a time (a lock in the super's state/), so two starts at
 # once do not both pass on the same reading. The start itself runs through orca.sh,
 # which writes its debug line. Exit 3 = refused by the check; otherwise orca's code.
@@ -64,53 +61,137 @@ budget=$(num budget); hours=$(num window_hours); hours=${hours:-5}; wt=$(str wor
 
 agent=""; model=""; prev=""
 for a in "$@"; do
-  [ "$prev" = "--agent" ] && agent=$a
-  [ "$prev" = "--model" ] && model=$a
-  prev=$a
+  case "$prev" in
+    --agent) agent=$a; prev=""; continue ;;
+    --model) model=$a; prev=""; continue ;;
+  esac
+  case "$a" in
+    --agent|--model) prev=$a ;;
+    --agent=*) agent=${a#*=} ;;
+    --model=*) model=${a#*=} ;;
+  esac
 done
 prov=${prov:-${agent:-claude}}
+case "$prov" in */*|*\\*) usage ;; esac
 
 lock="$ws/state/.launch.lock"; mkdir -p "$ws/state"
 bash "$here/lock.sh" take "$lock" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid $$ || exit 1
 trap 'bash "$here/lock.sh" drop "$lock" --pid $$' EXIT
 trap 'exit 1' HUP INT TERM
 
-verdict() { # verdict <what> <percent>: 0 go, 3 refused
-  local what=$1 p=$2
+verdict() { # verdict <what> <percent> <kind>: 0 go, 3 refused
+  local what=$1 p=$2 kind=$3
   if [ "$p" -ge 95 ]; then
-    echo "launch.sh: refused: $what at $p % (from 95 %, nothing new starts on $prov until its limit resets; this start is queued for resume-at below: write down where you are and commit)."; return 3
-  elif [ "$p" -ge 80 ] && [ "$essential" = 0 ]; then
+    echo "launch.sh: refused: $what at $p % (from 95 %, nothing new starts on $prov until its limit resets; write down where you are and commit)."; return 3
+  elif [ "$kind" = short ] && [ "$p" -ge 80 ] && [ "$essential" = 0 ]; then
     echo "launch.sh: refused: $what at $p % (from 80 %, only a start needed to finish the open step: pass --essential; tell the user once, with tokens.sh's table)."; return 3
   fi
   return 0
 }
 
 refused() { # refused <resume epoch>: print the resume time, queue this start for it, exit 3
-  local iso; iso=$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ)
-  if [ -n "${ORCHESTRATOR_RESUME_QUOTA:-}" ]; then
-    printf '%s\n' "$iso" > "$ORCHESTRATOR_RESUME_QUOTA" || exit 1
-    echo "resume-at: $iso"
-  elif [ "$noresume" = 1 ]; then echo "resume-at: $iso"
+  local iso out rc
+  iso=$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ) || exit 3
+  if [ "$noresume" = 1 ]; then
+    echo "reset-at: $iso (not queued)"
+  elif [ -n "${ORCHESTRATOR_RESUME_QUOTA:-}" ]; then
+    if printf '%s\n' "$iso" > "$ORCHESTRATOR_RESUME_QUOTA"; then echo "resume-at: $iso"
+    else echo "reset-at: $iso (not queued)"; fi
   else
     local again=(bash "$here/launch.sh" "$dir"); [ "$essential" = 1 ] && again+=(--essential)
     [ "$prov" = "${agent:-claude}" ] || again+=(--provider "$prov")
-    bash "$here/resume.sh" "$ws" --provider "$prov" "$iso" "${again[@]}" "${start[@]}" || echo "resume-at: $iso"
+    if out=$(bash "$here/resume.sh" "$ws" --provider "$prov" "$iso" "${again[@]}" "${start[@]}" 2>&1); then
+      printf '%s\n' "$out"
+    else
+      rc=$?
+      out=$(printf '%s\n' "$out" | awk '!/^resume-at: / { sub(/\r$/, ""); printf "%s%s", sep, $0; sep = " " }')
+      echo "launch.sh: resume.sh failed (exit $rc)${out:+: $out}" >&2
+      echo "reset-at: $iso (not queued)"
+    fi
   fi
   exit 3
 }
 
-when() { date -d "@$1" +"%Y-%m-%d %H:%M"; }
+when() { date -d "@$1" +"%Y-%m-%d %H:%M" 2>/dev/null || date -r "$1" +"%Y-%m-%d %H:%M"; }
 now=$(date +%s)
+resume_state="$ws/state/resume"
+last_file="$resume_state/$prov.last"
+backoff_file="$resume_state/$prov.backoff"
 notes=()
+refused_until=0
+needs_backoff=0
 
-# check_limits <quota.sh lines>: each running limit against the thresholds, in order
+wait_until() {
+  if [ "$1" -gt "$refused_until" ]; then refused_until=$1; fi
+}
+
+write_state() { # write_state <file> <contents>: publish under the launch lock
+  local file=$1 contents=$2 tmp
+  mkdir -p "$resume_state" || return 1
+  tmp=$(mktemp "$file.XXXXXX") || return 1
+  if printf '%s' "$contents" > "$tmp" && mv -f "$tmp" "$file"; then return 0; fi
+  rm -f "$tmp"
+  return 1
+}
+
+save_limits() {
+  local reading
+  reading=$(awk -F '\t' -v now="$now" '
+    NF >= 4 {
+      kind = $3
+      if (!(kind in used) || $1+0 > used[kind]+0 ||
+          ($1+0 == used[kind]+0 && $2+0 > reset[kind]+0)) {
+        used[kind] = $1
+        reset[kind] = $2
+      }
+    }
+    END {
+      if ("short" in used) printf "%s\t%s\tshort\t%s\n", now, used["short"], reset["short"]
+      if ("long" in used) printf "%s\t%s\tlong\t%s\n", now, used["long"], reset["long"]
+    }' <<< "$1") || return 1
+  write_state "$last_file" "${reading:+$reading$'\n'}"
+}
+
+current_limits() { # turn current cached rows back into quota.sh's format
+  [ -r "$last_file" ] || return 0
+  awk -F '\t' -v now="$now" -v provider="$prov" '
+    { sub(/\r$/, "") }
+    $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && ($4 == "-" || ($4 ~ /^[0-9]+$/ && $4+0 > now)) &&
+    (($3 == "short" && now - $1 < 18000) || ($3 == "long" && now - $1 < 604800)) {
+      printf "%s\t%s\t%s\tlast reading for %s %s window\n", $2, $4, $3, provider, $3
+    }' "$last_file"
+}
+
+back_off() {
+  local count=0 delay
+  if [ -r "$backoff_file" ]; then
+    count=$(tr -d '\r\n' < "$backoff_file")
+    if [[ "$count" =~ ^[0-9]+$ ]]; then count=$((10#$count)); else count=0; fi
+  fi
+  case "$count" in
+    0) delay=1800 ;;
+    1) delay=3600 ;;
+    2) delay=7200 ;;
+    *) delay=14400 ;;
+  esac
+  write_state "$backoff_file" "$((count + 1))"$'\n' || echo "launch.sh: could not write $backoff_file" >&2
+  wait_until "$((now + delay))"
+}
+
+# check_limits <quota.sh lines>: collect every refusal before deciding when to retry
 check_limits() {
-  local used reset what
+  local used reset kind what reset_note
   while IFS=$'\t' read -r used reset kind what; do
     [ -n "$used" ] || continue
-    [ "$reset" = - ] && reset=""
-    verdict "$what${reset:+ (resets $(when "$reset"))}" "$used" || refused "$(( ${reset:-$(( now + 18000 ))} + 300 ))"
-    notes+=("$what $used %")
+    reset_note=""
+    [ "$reset" = - ] || reset_note=" (resets $(when "$reset"))"
+    if verdict "$what$reset_note" "$used" "$kind"; then
+      notes+=("$what $used %")
+    elif [ "$reset" = - ]; then
+      needs_backoff=1
+    else
+      wait_until "$((reset + 300))"
+    fi
   done <<< "$1"
 }
 
@@ -118,32 +199,39 @@ if [ "$prov" = claude ] && [ -n "$budget" ] && [ "$budget" -gt 0 ]; then
   args=("$ws" --hours "$hours" --total); [ -n "$wt" ] && args+=(--also "$wt")
   used=$(bash "$here/tokens.sh" "${args[@]}" 2>/dev/null); used=${used:-0}
   p=$(( used * 100 / budget ))
-  if ! verdict "Claude tokens read in the window ($hours h), $used of $budget," "$p"; then
+  if verdict "Claude tokens read in the window ($hours h), $used of $budget," "$p" short; then
+    notes+=("budget $p %")
+  else
     o=$(bash "$here/tokens.sh" "${args[@]/--total/--oldest}" 2>/dev/null)
-    if [ -n "$o" ]; then re=$(( $(date -u -d "${o/T/ } UTC" +%s) + hours * 3600 + 300 )); else re=$(( now + hours * 3600 )); fi
-    refused "$re"
+    if [ -n "$o" ] && oldest=$(date -u -d "${o/T/ } UTC" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%S' "$o" +%s); then
+      wait_until "$((oldest + hours * 3600 + 300))"
+    else
+      wait_until "$((now + hours * 3600))"
+    fi
   fi
-  notes+=("budget $p %")
 fi
 
 quota_args=("$prov"); [ -n "$model" ] && quota_args+=(--model "$model")
 quota_error=$(mktemp) || exit 1
 if limits=$(bash "$here/quota.sh" "${quota_args[@]}" 2>"$quota_error"); then
-  # Antigravity is checked on the worst limit of the model's group, the others limit by limit
-  [ "$prov" = antigravity ] && limits=$(printf '%s\n' "$limits" | sort -t$'\t' -k1,1nr | head -1)
-  rm -f "$quota_error"
-  check_limits "$limits"
+  limits=${limits//$'\r'/}
+  save_limits "$limits" || echo "launch.sh: could not write $last_file" >&2
 else
-  reason=$(sed 's/^quota.sh: //' "$quota_error"); rm -f "$quota_error"
-  # with no limits file, Claude is checked on its token budget only, as before
-  case "$prov" in
-    claude) reason="" ;;
-    codex) ;;
-    antigravity) reason+=": not checked; a limit hit mid-work resumes as context.md says" ;;
-    *) reason+=", not checked" ;;
-  esac
-  [ -z "$reason" ] || notes+=("$reason")
+  limits=$(current_limits)
+  # Claude without a status-line file or a saved reading relies on the token budget.
+  if [ -z "$limits" ] && { [ "$prov" != claude ] || [ -f "$HOME/.claude/orchestrator-claude-limits" ] || [ -f "$last_file" ]; }; then
+    reason=$(tr -d '\r' < "$quota_error" | sed -n '1s/^quota\.sh: //; 1p')
+    notes+=("quota not read: ${reason:-$prov quota unavailable}")
+  fi
 fi
+rm -f "$quota_error"
+
+# Antigravity is checked on the worst line, using that line's kind.
+[ "$prov" != antigravity ] || limits=$(printf '%s\n' "$limits" | sort -t$'\t' -k1,1nr | head -1)
+check_limits "$limits"
 
 [ ${#notes[@]} -gt 0 ] && echo "usage check: ${notes[*]}"
+[ "$needs_backoff" = 0 ] || back_off
+[ "$refused_until" = 0 ] || refused "$refused_until"
+rm -f "$backoff_file"
 bash "$here/orca.sh" "$dir" orchestration worker-start "$@"
