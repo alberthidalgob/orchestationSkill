@@ -145,17 +145,17 @@ if [ "$level" = sub ]; then
 fi
 
 # Usage limit: what a "Sigue" from the resume automation runs (context.md, "Resuming on its own").
-# Printed only when something waits; the queues are the super's, the checkpoints each folder's own.
+# Printed only when the current folder has a queued command or an open checkpoint.
 limit=""
-if [ "$level" = super ]; then
-  for q in state/resume-queue*.sh; do
-    [ -s "$q" ] || continue
-    p=${q#state/resume-queue}; p=${p%.sh}; p=${p#-}; p=${p:-claude}
-    idf=state/.resume-automation; [ "$p" = claude ] || idf="$idf-$p"
-    at="no automation: due now"; [ -f "$idf" ] && at="automation at $(cut -d' ' -f2 "$idf")"
-    limit+="- $p: $(grep -c . "$q") queued command(s), $at. When it is due (a \"Sigue\" from it, or the time has passed): run \`bash $here/resume.sh $(pwd) --run $p\`."$'\n'
-  done
-fi
+resume_state=state/resume
+for q in "$resume_state"/*.queue; do
+  [ -s "$q" ] || continue
+  p=${q##*/}; p=${p%.queue}
+  idf="$resume_state/$p.automation"
+  at="no automation: due now"; [ -f "$idf" ] && at="automation at $(cut -d' ' -f2 "$idf")"
+  resume_command=$(printf '%q ' bash "$here/resume.sh" "$PWD" --run "$p")
+  limit+="- $p: $(grep -c . "$q") queued command(s), $at. When it is due (a \"Sigue\" from it, or the time has passed): run \`${resume_command% }\`."$'\n'
+done
 checkpoints=$(bash "$here/continuation.sh" show . 2>/dev/null)
 if [ -n "$checkpoints" ]; then
   limit+="Tasks stopped mid-work by a usage limit (state/continuation/):"$'\n'"$checkpoints"$'\n'

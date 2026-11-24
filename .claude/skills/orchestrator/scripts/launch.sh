@@ -25,15 +25,16 @@
 # to 4 hours when a provider window has no reset. resume.sh --provider P queues the start.
 # It prints "resume-at: <ISO time, UTC>" when queued and "reset-at: <ISO time> (not queued)"
 # with --no-resume or when scheduling fails.
-# Starts are taken one at a time (a lock in the super's state/), so two starts at
-# once do not both pass on the same reading. The start itself runs through orca.sh,
-# which writes its debug line. Exit 3 = refused by the check; otherwise orca's code.
+# Starts from the same owner are taken one at a time under its launch lock.
+# The start itself runs through orca.sh, which writes its debug line.
+# Exit 3 = refused by the check; otherwise orca's code.
 # The lock records its owner and is reclaimed when its owner dies.
 
 here=$(cd "$(dirname "$0")" && pwd)
 usage() { echo "usage: launch.sh <your folder> [--essential] [--no-resume] [--provider P] <worker-start arguments...>" >&2; exit 2; }
 [ $# -ge 2 ] || usage
-dir=$(printf '%s' "$1" | tr '\\' '/'); shift
+dir=${1//$'\r'/}; dir=${dir//\\//}; shift
+dir=$(CDPATH= cd -P -- "$dir" && pwd) || exit 1
 essential=0; noresume=0; prov=""
 while :; do
   case "$1" in
@@ -44,11 +45,11 @@ while :; do
   esac
 done
 [ $# -ge 1 ] || usage
-start=("$@")   # the worker-start arguments, to queue this same start for the resume
+start=("$@")   # copy the arguments so only the queued command rewrites paths
 
 flat() { tr -d '\r\n' < "$1"; }
 ws=""; d=$dir
-while [ -n "$d" ] && [ "$d" != "/" ] && [ "$d" != "." ]; do
+while :; do
   if [ -f "$d/.orchestrator.json" ] && flat "$d/.orchestrator.json" | grep -q '"level" *: *"super"'; then ws=$d; break; fi
   p=$(dirname "$d"); [ "$p" = "$d" ] && break; d=$p
 done
@@ -74,7 +75,11 @@ done
 prov=${prov:-${agent:-claude}}
 case "$prov" in */*|*\\*) usage ;; esac
 
-lock="$ws/state/.launch.lock"; mkdir -p "$ws/state"
+lock="$dir/state/.launch.lock"
+resume_state="$dir/state/resume"
+last_file="$resume_state/$prov.last"
+backoff_file="$resume_state/$prov.backoff"
+mkdir -p "$dir/state" || exit 1
 bash "$here/lock.sh" take "$lock" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid $$ || exit 1
 trap 'bash "$here/lock.sh" drop "$lock" --pid $$' EXIT
 trap 'exit 1' HUP INT TERM
@@ -89,6 +94,40 @@ verdict() { # verdict <what> <percent> <kind>: 0 go, 3 refused
   return 0
 }
 
+absolute_path() {
+  local path=${1//$'\r'/}
+  path=${path//\\//}
+  case "$path" in
+    /*|[a-zA-Z]:/*) printf '%s\n' "$path" ;;
+    *) printf '%s/%s\n' "${2%/}" "$path" ;;
+  esac
+}
+
+absolute_start_paths() {
+  local cwd i arg
+  cwd=$(pwd -W 2>/dev/null || pwd) || return 1
+  for ((i=0; i<${#start[@]}; i++)); do
+    arg=${start[i]}
+    case "$arg" in
+      --) break ;;
+      --spec-file)
+        i=$((i + 1))
+        [ -z "${start[i]:-}" ] || start[i]=$(absolute_path "${start[i]}" "$cwd") ;;
+      --spec-file=?*)
+        start[i]="--spec-file=$(absolute_path "${arg#*=}" "$cwd")" ;;
+      --worktree)
+        i=$((i + 1))
+        case "${start[i]:-}" in
+          path:?*) start[i]="path:$(absolute_path "${start[i]#path:}" "$cwd")" ;;
+        esac ;;
+      --worktree=path:?*)
+        start[i]="--worktree=path:$(absolute_path "${arg#--worktree=path:}" "$cwd")" ;;
+      --spec|--task-title|--task|--retry-of|--retry-request|--agent|--model|--effort|--terminal)
+        i=$((i + 1)) ;;
+    esac
+  done
+}
+
 refused() { # refused <resume epoch>: print the resume time, queue this start for it, exit 3
   local iso out rc
   iso=$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ) || exit 3
@@ -100,7 +139,7 @@ refused() { # refused <resume epoch>: print the resume time, queue this start fo
   else
     local again=(bash "$here/launch.sh" "$dir"); [ "$essential" = 1 ] && again+=(--essential)
     [ "$prov" = "${agent:-claude}" ] || again+=(--provider "$prov")
-    if out=$(bash "$here/resume.sh" "$ws" --provider "$prov" "$iso" "${again[@]}" "${start[@]}" 2>&1); then
+    if out=$(absolute_start_paths && bash "$here/resume.sh" "$dir" --provider "$prov" "$iso" "${again[@]}" "${start[@]}" 2>&1); then
       printf '%s\n' "$out"
     else
       rc=$?
@@ -114,9 +153,6 @@ refused() { # refused <resume epoch>: print the resume time, queue this start fo
 
 when() { date -d "@$1" +"%Y-%m-%d %H:%M" 2>/dev/null || date -r "$1" +"%Y-%m-%d %H:%M"; }
 now=$(date +%s)
-resume_state="$ws/state/resume"
-last_file="$resume_state/$prov.last"
-backoff_file="$resume_state/$prov.backoff"
 notes=()
 refused_until=0
 needs_backoff=0
