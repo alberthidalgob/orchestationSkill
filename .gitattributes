@@ -1,1 +1,4 @@
-*.sh text eol=lf
+# Every text file is stored and checked out with LF; scripts still strip \r on input.
+* text=auto eol=lf
+*.png binary
+*.svg text eol=lf
