@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Claude Code PreToolUse hook. Exit 2 blocks writes to orchestrator records and
-# directs the caller to record.sh, which writes in the record format and commits.
-# Markdown and log files under reports/ and state/ and the record queue are guarded.
-# Write may create a missing file. Shell exemptions apply only to the segment
-# that invokes record.sh or orca.sh.
+# Claude Code PreToolUse hook. record.sh formats and commits orchestrator records.
+# In an orchestrator folder, guards reports/debug.log, reports/decisions.md,
+# reports/tasks/<task>/decisions.md, reports/index.md, reports/sessions-log.md,
+# state/sessions.md, state/tasks.md, state/pending-records, and the files directly
+# under state/pending-records.d/. Write may create a missing file.
+# A shell segment that invokes record.sh or orca.sh is exempt. Other segments are
+# checked independently. Exit 2 blocks the call. Never blocks on its own failure.
 
 export PATH="/usr/bin:/bin:$PATH"
 source "$(dirname -- "${BASH_SOURCE[0]}")/guard-cd.sh" || exit 0
-input=$(cat)
+input=$(read_hook_input) || exit 0
 [ -n "$input" ] || exit 0
 shopt -s nocasematch
 
-rec='(^|/)((reports|state)/(.*/)?[^/]+\.(md|log)|state/pending-records(\.d/[^/]+)?)$'
+rec='(^|/)(reports/(debug\.log|decisions\.md|tasks/[^/]+/decisions\.md|index\.md|sessions-log\.md)|state/((sessions|tasks)\.md|pending-records(\.d/[^/]+)?))$'
 
 use() {
   case "$1" in
@@ -20,7 +22,6 @@ use() {
     *index.md|*tasks.md) echo 'record.sh task <folder> <task ID> "<status>" ["<title>" "<projects>"]' ;;
     *sessions-log.md|*sessions.md) echo 'record.sh session open|set|close <folder> ...' ;;
     *pending-records*) echo 'record.sh --queue <debug|decision|task|session> ... to queue one, record.sh flush <folder> to write them' ;;
-    *) echo 'record.sh <debug|decision|task|session> <folder> ...' ;;
   esac
 }
 
@@ -29,14 +30,16 @@ refuse() {
   exit 2
 }
 
-owned() { # is there a .orchestrator.json up from the record's folder?
-  local d; d=$(dirname "$1")
-  while [ -n "$d" ] && [ "$d" != / ] && [ "$d" != . ]; do
-    [ -f "$d/.orchestrator.json" ] && return 0
-    case "$d" in [A-Za-z]:|/[a-z]) return 1 ;; esac
-    d=$(dirname "$d")
+owned() {
+  # A record can be new. Resolve its nearest existing parent before checking
+  # for a marker, so paths through .. or a symlink use the actual ancestry.
+  local d
+  d=$(dirname -- "$1") || return 1
+  while [ ! -d "$d" ]; do
+    case "$d" in */*) d=${d%/*} ;; *) return 1 ;; esac
   done
-  return 1
+  d=$(physical_dir "$d") || return 1
+  [ -n "$(owner "$d")" ]
 }
 
 absolute_path() {
@@ -48,10 +51,10 @@ absolute_path() {
 }
 
 check_target() {
-  local path=${1//\\//}
-  [ -n "$path" ] || return 0
-  case "$path" in /*|[A-Za-z]:*) ;; *) path="$cwd/$path" ;; esac
-  if [[ $path =~ $rec ]]; then refuse "${BASH_REMATCH[2]}"; fi
+  local path
+  [ -n "$1" ] || return 0
+  path=$(absolute_path "$1")
+  if [[ $path =~ $rec ]] && owned "$path"; then refuse "${BASH_REMATCH[2]}"; fi
 }
 
 check_copy() {

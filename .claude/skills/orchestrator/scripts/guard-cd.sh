@@ -1,7 +1,23 @@
 #!/usr/bin/env bash
-# Claude Code PreToolUse hook for Bash and PowerShell. A cd may persist into the next call,
-# and the nearest .orchestrator.json determines the session's role. Exit 2 blocks the call.
+# Claude Code PreToolUse hook for Bash and PowerShell. A directory change may persist
+# into the next call, and the nearest .orchestrator.json determines the session's role.
+# Refuses leaving the session's orchestrator folder, entering another orchestrator's
+# folder, or entering the skill folder. Bare cd and cd within the same orchestrator
+# folder are allowed. Exit 2 blocks the call. Never blocks on its own failure.
 # The bot hook can pass its orchestrator workspace as the first argument.
+
+# Shared with guard-records.sh. Discard the input on timeout and use Bash's timed
+# read on systems without the timeout command.
+read_hook_input() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 3 cat 2>/dev/null
+  else
+    local payload= status=0
+    IFS= read -r -d '' -t 3 payload || status=$?
+    [ "$status" -le 1 ] || return 1
+    printf '%s' "$payload"
+  fi
+}
 
 # Shared with guard-records.sh. Decode one JSON escape at a time so a literal \n or
 # a Windows backslash cannot turn into a command separator during decoding.
@@ -199,7 +215,8 @@ check_cd() {
 
 guard_cd() {
   local input command cwd mine home_dir skill installed_skill powershell=0
-  input=$(cat)
+  input=$(read_hook_input) || return 0
+  [ -n "$input" ] || return 0
   command=$(jstr command); [ -n "$command" ] || return 0
   cwd=$(jstr cwd); cwd=${cwd//\\//}
   cwd=${cwd:-$(pwd)}
