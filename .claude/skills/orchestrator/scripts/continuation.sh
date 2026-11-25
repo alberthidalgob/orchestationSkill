@@ -22,21 +22,28 @@
 #       `continuation.sh wake <folder> <task>` in the owner's resume queue for that provider
 #       (resume.sh, which keeps one queue and one Orca automation per provider and never queues a
 #       line twice). A second hit of the same task replaces the checkpoint and keeps that one line.
+#       A stale dispatch cannot replace a checkpoint for a resumed task.
 #       No exhausted window found: no wake is scheduled; "wake: unknown: <why>" is recorded, and the task is
 #       woken by the next orchestrator start (reload.sh lists it) or by the user. Orca refused the
 #       automation: "wake: failed: <why>" is recorded and the exit is 1; the wake is queued only if
 #       resume.sh kept the line (its "reset-at: <ISO time> (not queued)" output says when it did not).
 # wake  sends the next step to the original session when its dispatch is live and its terminal
 #       is listed. A successful read of a dispatch that is no longer live allows one new session
-#       through launch.sh; an `unverifiable` liveness is never "gone" (see the rule in wake). A wake that finds no checkpoint, a task already resumed, or a task Orca
-#       reports completed only cleans up. A wake that finds the limit still at 95 % or more
-#       rearms: under resume.sh --run it hands the new time back (exit 3), otherwise it queues it.
+#       through launch.sh, which retires the previous dispatch's launch record once the replacement
+#       is recorded. An `unverifiable` liveness is never "gone" (see the rule in wake). A wake
+#       that finds no checkpoint, a task already resumed, or a completed task only cleans up.
+#       A wake that finds the limit still at 95 % or more rearms at the reset or with backoff
+#       if there is no reset time. Under resume.sh --run it
+#       hands the new time back (exit 3), otherwise it queues it.
 #       For an independent sub, send the checkpoint to its listed session ID. A complete list
 #       without that ID allows a new independent launch. If Orca explicitly refuses terminal
 #       session ID mail before sending, resolve the same session's current pane and use its handle.
+#       An independent launch awaiting its ID keeps its terminal, pane and operation receipt.
+#       The next wake or hit looks up the ID by pane. Wakes rearm while the receipt is unresolved.
 #       Two wakes at once: the second finds the task's lock held and does nothing.
 # scan  finds workers stopped on a usage limit that never ran `hit` themselves: for each
-#       state/launches/<dispatch>.argv (written by launch.sh) with no checkpoint, it reads the worker
+#       state/launches/<dispatch>.argv (written by launch.sh) whose dispatch is absent from the
+#       current and previous dispatch fields of all checkpoints, it reads the worker
 #       (worker-show) and, when the worker is not busy, the last 40 lines of its terminal; a limit
 #       message of its agent (limit_patterns below) runs `hit` with the recorded argv. A record of a
 #       completed task, or of an ended worker whose terminal is gone, is deleted; a failed read keeps it.
@@ -56,6 +63,7 @@ folder=$(CDPATH= cd -- "$folder" && pwd) || exit 1
 store="$folder/state/continuation"
 
 valid_task() { [[ "$1" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "continuation.sh: not a task id: $1" >&2; exit 2; }; }
+valid_session_id() { [[ "${1#orca_session_id:}" =~ ^[A-Za-z0-9_.-]+$ && "${1#orca_session_id:}" != pending ]]; }
 checkpoint_of() { printf '%s/%s.tsv' "$store" "$1"; }
 value() { awk -F '\t' -v key="$2" '$1 == key { sub(/\r$/, ""); print substr($0, length(key) + 2); exit }' "$1"; }
 one_line() { printf '%s' "$1" | tr '\t\r\n' '   '; }
@@ -227,7 +235,7 @@ hit() {
   done
   [ $# -ge 2 ] && [ "$1" = -- ] && [ -n "$task" ] && [ -n "$agent" ] && [ -n "$next" ] || usage
   if [ -n "$session" ]; then
-    [ -z "$dispatch" ] && [[ "${session#orca_session_id:}" =~ ^[A-Za-z0-9_.-]+$ ]] || usage
+    [ -z "$dispatch" ] && valid_session_id "$session" || usage
     identity=(session "$session")
     case "$worktree" in
       path:?*) worktree="path:$(absolute_path "${worktree#path:}" "$(pwd -W 2>/dev/null || pwd)")" || exit 1 ;;
@@ -238,11 +246,47 @@ hit() {
   fi
   shift
   valid_task "$task"
-  local file argv hits=1 reading resets wake rc=0 epoch
-  argv=$(save_argv "$@") || exit 1
+  local file argv hits=1 reading resets wake rc=0 epoch status current_dispatch previous_dispatch
+  local current_session previous_session
   take_lock "$task" 60 || exit 1
   file=$(checkpoint_of "$task")
-  [ -f "$file" ] && hits=$(( $(value "$file" hits) + 1 ))
+  if [ -f "$file" ]; then
+    status=$(value "$file" status)
+    current_session=$(value "$file" session)
+    previous_session=$(value "$file" previous_session)
+    if [ "$status" = awaiting_session ]; then
+      resolve_pending_session "$file"
+      case $? in
+        0)
+          current_session=$(value "$file" session)
+          if [ "${session#orca_session_id:}" != "${current_session#orca_session_id:}" ]; then
+            echo "hit: ignoring stale session for $task"
+            exit 0
+          fi ;;
+        1) ;; # Both inventories confirmed that the replacement is gone.
+        *) echo "continuation.sh: the replacement pane for $task still needs reconciliation" >&2; exit 1 ;;
+      esac
+    elif [ "$status" = resuming ] && [ -n "$(value "$file" launch_retry)" ]; then
+      reconcile_launch "$file" "$task"; exit 1
+    elif [ "${current_session#orca_session_id:}" = pending ]; then
+      echo "continuation.sh: reconcile the pending session for $task in Orca before retrying" >&2; exit 1
+    fi
+    if [ -n "$previous_session" ] && [ "${session#orca_session_id:}" = "${previous_session#orca_session_id:}" ]; then
+      echo "hit: ignoring stale session for $task"
+      exit 0
+    fi
+    [ -z "$previous_session" ] || identity+=(previous_session "$previous_session")
+    current_dispatch=$(value "$file" dispatch)
+    previous_dispatch=$(value "$file" previous_dispatch)
+    if [ -n "$dispatch" ] && { [ "$dispatch" = "$previous_dispatch" ] ||
+       { [ "$dispatch" != "$current_dispatch" ] && [ "$status" = resumed ]; }; }; then
+      echo "hit: ignoring stale dispatch $dispatch for $task"
+      exit 0
+    fi
+    [ -z "$previous_dispatch" ] || identity+=(previous_dispatch "$previous_dispatch")
+    hits=$(( $(value "$file" hits) + 1 ))
+  fi
+  argv=$(save_argv "$@") || exit 1
   reading=$(wake_time "$agent" "$model") || exit 1
   write_checkpoint "$file" task "$task" status paused "${identity[@]}" terminal "$terminal" \
     agent "$agent" model "$model" folder "$folder" worktree "$worktree" argv "$argv" \
@@ -303,28 +347,41 @@ terminal_listed() {
     $1 ~ /^\/result\/terminals\/[0-9]+\/handle$/ && $3 == handle { found = 1 } END { exit !found }'
 }
 
-# terminal_status <handle>: 0 listed, 1 not listed, 2 the list could not be read
+# terminal_status <handle> [<pane> [<worktree>]]: 0 listed, 1 absent, 2 unavailable or incomplete
 terminal_status() {
   local terminals
-  terminals=$(orca_read terminal list) || return 2
+  local -a args=(terminal list)
+  [ -z "${3:-}" ] || args+=(--worktree "$3")
+  terminals=$(orca_read "${args[@]}") || return 2
   [ "$(field "$terminals" /ok literal)" = true ] || return 2
-  [ -n "$1" ] || return 1
-  printf '%s\n' "$terminals" | awk -F '\t' -v handle="$1" '
-    $1 ~ /^\/result\/terminals\/[0-9]+\/handle$/ && $3 == handle { found = 1 } END { exit !found }'
+  HANDLE="$1" PANE="${2:-}" awk -F '\t' '
+    $1 == "/result/terminals" && $2 == "[" { array = 1 }
+    $1 == "/result/truncated" && $3 == "true" { truncated = 1 }
+    $1 ~ /^\/result\/terminals\/[0-9]+\/(handle|tabId|leafId)$/ && $2 == "string" {
+      split($1, path, "/"); rows[path[4],path[5]] = $3; seen[path[4]] = 1
+    }
+    END {
+      for (i in seen) {
+        if (ENVIRON["HANDLE"] != "" && rows[i,"handle"] == ENVIRON["HANDLE"]) exit 0
+        if (ENVIRON["PANE"] != "" && rows[i,"tabId"] ":" rows[i,"leafId"] == ENVIRON["PANE"]) exit 0
+      }
+      exit (array && !truncated ? 1 : 2)
+    }' <<< "$terminals"
 }
 
-# rearm <file> <task> <provider> <epoch>: one new wake for a limit that is still exhausted
+# rearm <file> <task> <provider> <epoch> [<resets> [<reason>]]: schedule one new wake
 rearm() {
-  local iso wake resets=${5:-}; iso=$(iso_of "$4") || exit 1
+  local iso wake resets=${5:-} reason=${6:-the $3 limit is still exhausted}
+  iso=$(iso_of "$4") || exit 1
   [ -n "$resets" ] || resets=$(iso_of "$(( $4 - 300 ))") || exit 1
   if [ -n "${ORCHESTRATOR_RESUME_QUOTA:-}" ]; then
     printf '%s\n' "$iso" > "$ORCHESTRATOR_RESUME_QUOTA" || exit 1
     set_fields "$1" resets_at "$resets" wake "scheduled $iso (rearmed by resume.sh)" || exit 1
-    echo "rearmed: the $3 limit is still exhausted; resume.sh reschedules this wake for $iso"; exit 3
+    echo "rearmed: $reason; resume.sh reschedules this wake for $iso"; exit 3
   fi
   wake=$(schedule "$2" "$3" "$4"); local rc=$?
   set_fields "$1" resets_at "$resets" wake "$wake" || exit 1
-  if [ "$rc" = 0 ]; then echo "rearmed: the $3 limit is still exhausted; wake: $wake"
+  if [ "$rc" = 0 ]; then echo "rearmed: $reason; wake: $wake"
   else echo "continuation.sh: the wake could not be rearmed ($wake)" >&2; fi
   exit "$rc"
 }
@@ -419,7 +476,7 @@ start_from_checkpoint() {
 }
 
 new_session() {
-  local file=$1 task=$2 out rc reply receipt dispatch
+  local file=$1 task=$2 out rc reply receipt dispatch previous_dispatch
   local -a start=()
   if ! read_argv "$(value "$file" argv)"; then
     echo "continuation.sh: missing or invalid original worker-start arguments for $task: reconcile the checkpoint" >&2
@@ -437,8 +494,12 @@ new_session() {
     echo "continuation.sh: launch for $task gave no confirmed dispatch (exit $rc): reconcile before retrying" >&2
     return 1
   fi
-  set_fields "$file" status resumed previous_dispatch "$(value "$file" dispatch)" dispatch "$dispatch" \
+  previous_dispatch=$(value "$file" dispatch)
+  set_fields "$file" status resumed previous_dispatch "$previous_dispatch" dispatch "$dispatch" \
     terminal "$(field "$reply" /result/terminal)" resumed "new session $(iso_of "$(date +%s)")" wake done || return 1
+  if [[ "$previous_dispatch" =~ ^[A-Za-z0-9_.-]+$ ]] && [ "$previous_dispatch" != "$dispatch" ]; then
+    rm -f -- "$folder/state/launches/$previous_dispatch.argv" || return 1
+  fi
   printf '%s\n' "$out"
 }
 
@@ -458,8 +519,52 @@ independent_worktree() {
   done
 }
 
+# Resolve a recorded replacement pane. Exit 1 only when both inventories confirm absence.
+resolve_pending_session() {
+  local file=$1 pane terminal selector id inventory
+  local -a args=(agent list)
+  pane=$(value "$file" pane)
+  terminal=$(value "$file" terminal)
+  [ -n "$pane" ] && [ -n "$terminal" ] || return 2
+  selector=$(independent_worktree "$file") || return 2
+  id=$(bash "$here/session.sh" pane "$pane" "$selector")
+  case $? in
+    0)
+      valid_session_id "$id" && set_fields "$file" status paused session "$id" || return 2
+      return 0 ;;
+    1) ;;
+    *) return 2 ;;
+  esac
+  terminal_status "$terminal" "$pane" "$selector"
+  [ "$?" = 1 ] || return 2
+  # session.sh pane skips rows without IDs. A listed pane without an ID still counts as present.
+  [ -z "$selector" ] || args+=(--worktree "$selector")
+  inventory=$(orca_read "${args[@]}") || return 2
+  [ "$(field "$inventory" /ok literal)" = true ] || return 2
+  PANE="$pane" awk -F '\t' '
+    $1 == "/result/agents" && $2 == "[" { array = 1 }
+    $1 == "/result/truncated" && $3 == "true" { truncated = 1 }
+    $1 ~ /^\/result\/agents\/[0-9]+\/paneKey$/ && $2 == "string" && $3 == ENVIRON["PANE"] { found = 1 }
+    END { exit (array && !truncated && !found ? 1 : 2) }' <<< "$inventory"
+}
+
+reconcile_launch() {
+  local file=$1 task=$2 retry
+  echo "continuation.sh: reconcile the launch for $task attempted at $(value "$file" resuming_at) before retrying" >&2
+  retry=$(value "$file" launch_retry)
+  [ -z "$retry" ] || printf '%s\n' "$retry" >&2
+}
+
+defer_session_lookup() {
+  local file=$1 task=$2 resets epoch
+  resets=$(value "$file" resets_at)
+  epoch=$(date +%s) || exit 1
+  rearm "$file" "$task" "$(value "$file" agent)" "$(( epoch + 60 ))" "${resets:-unknown}" \
+    "the replacement session ID for $task still needs reconciliation"
+}
+
 new_independent_session() {
-  local file=$1 task=$2 session=$3 out rc id terminal
+  local file=$1 task=$2 session=$3 out rc id terminal pane operation retry
   local -a start=()
   if ! read_argv "$(value "$file" argv)"; then
     echo "continuation.sh: missing or invalid independent launch arguments for $task" >&2
@@ -468,11 +573,23 @@ new_independent_session() {
   start=(--independent "${start[@]}")
   append_checkpoint "$file" "$task" || return 1
   start_from_checkpoint "$file" "$task"; rc=$?
+  out=${out//$'\r'/}
   printf '%s\n' "$out"
   id=$(printf '%s\n' "$out" | sed -n 's/^session-id: \([^ ]*\).*$/\1/p')
-  terminal=$(printf '%s\n' "$out" | sed -n 's/^session: term=\([^ ]*\) pane=.*/\1/p')
-  if [ "$rc" != 0 ] || [ -z "$id" ] || [ -z "$terminal" ]; then
+  read -r terminal pane operation < <(printf '%s\n' "$out" | sed -n 's/^session: term=\([^ ]*\) pane=\([^ ]*\) op=\([^ ]*\)$/\1 \2 \3/p')
+  if [ "$rc" != 0 ] || [ -z "$terminal" ] || [ -z "$pane" ] || [ -z "$operation" ]; then
+    retry=$(sed -n '/^Retry from the same directory and host: .* --retry-launch /p' <<< "$out")
+    [ -z "$retry" ] || set_fields "$file" launch_retry "$retry" || return 1
     echo "continuation.sh: launch for $task gave no confirmed independent session (exit $rc): reconcile before retrying" >&2
+    return 1
+  fi
+  if [ "$id" = pending ]; then
+    set_fields "$file" status awaiting_session previous_session "$session" session '' \
+      terminal "$terminal" pane "$pane" operation "$operation" || return 1
+    defer_session_lookup "$file" "$task"
+  fi
+  if ! valid_session_id "$id"; then
+    echo "continuation.sh: launch for $task gave an invalid independent session ID: reconcile before retrying" >&2
     return 1
   fi
   set_fields "$file" status resumed previous_session "$session" session "$id" terminal "$terminal" \
@@ -521,19 +638,21 @@ mail_checkpoint() {
 }
 
 wake_independent() {
-  local file=$1 task=$2 session=$3 selector body native
+  local file=$1 task=$2 session=$3 session_listed=$4 selector body native
   selector=$(independent_worktree "$file") || return 1
-  bash "$here/session.sh" alive "$session" "$selector"
-  case $? in
-    0) ;;
-    1)
-      new_independent_session "$file" "$task" "$session" || return 1
-      echo "wake: $task resumed in a new independent session from the checkpoint"
-      return 0 ;;
-    *)
-      echo "continuation.sh: could not verify independent session $session for $task: reconcile before retrying" >&2
-      return 1 ;;
-  esac
+  if [ "$session_listed" != 1 ]; then
+    bash "$here/session.sh" alive "$session" "$selector"
+    case $? in
+      0) ;;
+      1)
+        new_independent_session "$file" "$task" "$session" || return 1
+        echo "wake: $task resumed in a new independent session from the checkpoint"
+        return 0 ;;
+      *)
+        echo "continuation.sh: could not verify independent session $session for $task: reconcile before retrying" >&2
+        return 1 ;;
+    esac
+  fi
   body=$(mktemp "$store/$task.continue.XXXXXX") || return 1
   if ! native=$(absolute_path "$body") || ! resume_spec "$file" "$task" > "$body" ||
      ! set_fields "$file" status resuming resuming_at "$(iso_of "$(date +%s)")"; then
@@ -575,7 +694,7 @@ send_continue() {
 
 wake() {
   [ $# = 1 ] || usage
-  local task=$1 file agent reading dispatch shown liveness terminal session
+  local task=$1 file agent status reading epoch dispatch shown liveness terminal session session_listed=0
   valid_task "$task"
   take_lock "$task" 0
   case $? in
@@ -586,19 +705,37 @@ wake() {
   file=$(checkpoint_of "$task")
   if [ ! -f "$file" ]; then echo "wake: no checkpoint for $task: it is complete or already cleared"; exit 0; fi
   agent=$(value "$file" agent)
-  case "$(value "$file" status)" in
+  status=$(value "$file" status)
+  case "$status" in
     resumed)
       echo "wake: $task was already resumed ($(value "$file" resumed)): only the wake is cleaned up"
       set_fields "$file" wake done || exit 1
       drop_wake "$task" "$agent"; exit $? ;;
     resuming)
-      echo "continuation.sh: reconcile the launch for $task attempted at $(value "$file" resuming_at) before retrying" >&2; exit 1 ;;
+      reconcile_launch "$file" "$task"; exit 1 ;;
   esac
+  if [ "$status" = awaiting_session ] || [ -n "$(value "$file" pane)" ]; then
+    resolve_pending_session "$file"
+    case $? in
+      0) session_listed=1 ;;
+      1)
+        set_fields "$file" status paused session "$(value "$file" previous_session)" pane '' operation '' || exit 1 ;;
+      *) defer_session_lookup "$file" "$task" ;;
+    esac
+  fi
   reading=$(wake_time "$agent" "$(value "$file" model)") || exit 1
-  case "$reading" in [0-9]*) rearm "$file" "$task" "$agent" "$reading" ;; esac
+  case "$reading" in
+    [0-9]*) rearm "$file" "$task" "$agent" "$reading" ;;
+    backoff$'\t'*)
+      epoch=$(backoff_time "$agent") || exit 1
+      rearm "$file" "$task" "$agent" "$epoch" "unknown: ${reading#*$'\t'}" ;;
+  esac
   session=$(value "$file" session)
   if [ -n "$session" ]; then
-    wake_independent "$file" "$task" "$session" || exit 1
+    if ! valid_session_id "$session"; then
+      echo "continuation.sh: reconcile the independent session ID for $task in Orca before retrying" >&2; exit 1
+    fi
+    wake_independent "$file" "$task" "$session" "$session_listed" || exit 1
     drop_wake "$task" "$agent"; exit $?
   fi
   dispatch=$(value "$file" dispatch)
@@ -691,7 +828,9 @@ scan() {
   for rec in "$launches"/*.argv; do
     [ -f "$rec" ] || continue
     id=$(value "$rec" dispatch); [ -n "$id" ] || id=$(basename "$rec" .argv)
-    awk -F '\t' -v id="$id" '$1 == "dispatch" { sub(/\r$/, "", $2); if ($2 == id) f = 1 } END { exit !f }' "$store"/*.tsv 2>/dev/null &&
+    awk -F '\t' -v id="$id" '
+      $1 == "dispatch" || $1 == "previous_dispatch" { sub(/\r$/, "", $2); if ($2 == id) found = 1 }
+      END { exit !found }' "$store"/*.tsv 2>/dev/null &&
       continue
     agent=$(value "$rec" agent); model=$(value "$rec" model); name=$(value "$rec" name); term=$(value "$rec" terminal)
     if ! shown=$(orca_read orchestration worker-show --dispatch "$id") || [ "$(field "$shown" /ok literal)" != true ]; then
