@@ -6,10 +6,6 @@ metadata:
   status: alpha
 ---
 
-# Orchestrator
-
-This skill is designed for **Orca**, a development environment that runs several agent sessions in their own worktrees. Every session below the user is created and driven with the `orca` CLI. Without Orca, the orchestrator can still plan and record decisions, but it cannot launch or talk to sessions: it tells the user what to open and gives them the specification to paste.
-
 
 # Orchestrator
 
