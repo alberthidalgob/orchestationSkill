@@ -88,6 +88,13 @@ show_focus() {
   show "Focus" state/focus.md "$(cap 40 15)"
 }
 
+# A sub out of focus must not end a turn quietly (roles/sub.md, references/pile.md).
+show_routing_rule() {
+  [ "$level" = sub ] || return 0
+  echo
+  printf '%s\n' 'Out of focus: a question goes to the pile (`pile.sh add ... question waiting`), a finished task as a report, then one `worker_done`. Never end a turn idle. Rule: `roles/sub.md`, "Before you ask or report, check the focus".'
+}
+
 show_full_memory() {
   echo
   echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. A copy of your own files, printed by a hook. The files are the source: write there, never only in the conversation. Your role's flow: \`roles/$level.md\` of the skill."
@@ -95,6 +102,7 @@ show_full_memory() {
   show "Configuration" .orchestrator.json "$(cap 60 25)"
   show "Session lock" state/lock.md 20
   show_focus
+  show_routing_rule
 
   if [ "$level" = super ]; then
     section "Pile (scripts/pile.sh count)"
@@ -238,6 +246,7 @@ show_health() {
 echo "# Orchestrator memory, reloaded ($source)"
 if [ "${#options[@]}" -gt 0 ]; then
   show_focus
+  show_routing_rule
   show_health
   show_usage_limit
   printf '\nFull memory: bash "%s/reload.sh" "%s"\n' "$here" "$(pwd -W 2>/dev/null || pwd)"

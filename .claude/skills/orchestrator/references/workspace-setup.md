@@ -70,7 +70,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace and reloads the memory files at every session start and compaction (`memory.md`, "When to read"). The setup renders it with `bash <skill folder>/scripts/render.sh templates/claude-settings.json <out>`, which writes the absolute paths of bash and of the skill folder wherever it is installed,
    - `.agents\hooks.json`: as for a sub (`create-sub-orchestrator.md`, step 2), so the super can also run on Antigravity,
    - empty `state\`, `reports\`, `memory\` and `subs\` folders,
-   - `.gitignore` with `subs/`, `state/resume/`, `state/.launch.lock/`, `state/launches/` and `state/continuation/` (the usage-limit state, never committed),
+   - `.gitignore` with `subs/`, `state/resume/`, `state/.launch.lock/`, `state/launches/` and `state/continuation/` (the usage-limit state, never committed) and `state/.statusline.cache*` (the status line cache),
    - `.gitattributes` with `* text=auto eol=lf`, so commits print no line-ending warnings on Windows,
    - a local git repository: `git init`, with no remote.
 
@@ -138,3 +138,4 @@ When the user wants a project that does not exist yet, the super creates its emp
 - **Remove a project:** edit the super's `.orchestrator.json` with the user's OK, and record it as a decision. Close its sub's session first; its folder stays unless the user decides otherwise.
 - **Change the languages or the limits:** edit the super's `.orchestrator.json` with the user's OK, and send the new values to every sub, which copies them into its own file.
 - **Move the workspace:** close every sub first, move the folder, register the new paths in Orca (the workspace and each sub's folder), and remove the old entries once it is confirmed that removing an entry does not delete the folder (`create-sub-orchestrator.md`). The subs' files need no change: they find their super by walking up.
+- **Upgrade an existing workspace:** a workspace and its subs made before the status line cache have no `state/.statusline.cache*` line in their `.gitignore`. Add it by hand to the workspace's and to each sub's `.gitignore`. Without it the cache shows as an uncommitted change, though Health ignores it.

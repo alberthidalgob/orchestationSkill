@@ -65,7 +65,7 @@ Everything that happens is kept, in these places:
 | Messages between sessions | `orca orchestration inbox` |
 | Full-text search over every agent session | `orca search "<text>"` |
 | Which sessions took part in each task, and where their transcripts are | `reports/sessions-log.md` of each orchestrator |
-| Every Orca command and its answer | `reports/debug.log` of each orchestrator (debug mode, on in the alpha) |
+| Every Orca command and its answer | `reports/debug.log` of each orchestrator (debug mode: set `"debug": true` in the super's `.orchestrator.json` first, it is off by default) |
 | Decisions, tasks, issues, notes, memory | `reports/`, `state/`, `memory/` of each orchestrator |
 | Problems of the skill itself | `reports/skill-feedback.md` of the super |
 | Every change to those files | the local git history of each orchestrator folder |
