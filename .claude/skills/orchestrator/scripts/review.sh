@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# review.sh: whether a phase gets an external review (references/sdd-cycle.md, "Review").
+# review.sh: whether a phase gets an external review (references/review-switch.md).
 #
 #   review.sh <sub folder> <phase>      prints "on" or "off: <why>"; exit 0 on, 1 off
 #

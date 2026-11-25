@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run with bash tests/continuation-scan.sh. launch.sh records, continuation.sh scan, wake's
-# "unverifiable is never gone" rule and reload.sh's scan call; a stubbed Orca, no network.
+# "unverifiable is never gone" rule, and that reload.sh only prints the scan command; a stubbed Orca, no network.
 set -eu
 scripts=$(cd "$(dirname "$0")/../.claude/skills/orchestrator/scripts" && pwd)
 scratch=$(mktemp -d)

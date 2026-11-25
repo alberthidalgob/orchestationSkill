@@ -35,7 +35,7 @@ The pile is the open items of every sub, kept in files. Each sub appends to its 
 | Who | Command | What it does |
 |-----|---------|--------------|
 | sub | `pile.sh add <sub folder> <task ID> <type> <flag> [Q-NNN]`, with the message on stdin | Appends an item to its outbox and prints its ID (`P-<sub>-NNN`) |
-| sub | `pile.sh focus <sub folder>` | Reads the super's `state/focus.md` and prints `in focus: <task ID>`, `out of focus` or `setup` for this sub |
+| sub | `pile.sh focus <sub folder>` | Reads the super's `state/focus.md` and prints `in focus: <task ID>`, `in focus: <project> (no task)`, `out of focus` or `setup` for this sub |
 | super | `pile.sh list <workspace>` | Open items of every sub, in the order to take them |
 | super | `pile.sh show <workspace> <item ID>` | One item with its whole message |
 | super | `pile.sh count <workspace>` | Open items per type, for the status line |
