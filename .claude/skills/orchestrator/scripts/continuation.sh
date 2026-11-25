@@ -22,13 +22,15 @@
 #       `continuation.sh wake <folder> <task>` in the owner's resume queue for that provider
 #       (resume.sh, which keeps one queue and one Orca automation per provider and never queues a
 #       line twice). A second hit of the same task replaces the checkpoint and keeps that one line.
+#       A stale dispatch cannot replace a checkpoint for a resumed task.
 #       No exhausted window found: no wake is scheduled; "wake: unknown: <why>" is recorded, and the task is
 #       woken by the next orchestrator start (reload.sh lists it) or by the user. Orca refused the
 #       automation: "wake: failed: <why>" is recorded and the exit is 1; the wake is queued only if
 #       resume.sh kept the line (its "reset-at: <ISO time> (not queued)" output says when it did not).
 # wake  sends the next step to the original session when its dispatch is live and its terminal
 #       is listed. A successful read of a dispatch that is no longer live allows one new session
-#       through launch.sh; an `unverifiable` liveness is never "gone" (see the rule in wake). A wake that finds no checkpoint, a task already resumed, or a task Orca
+#       through launch.sh, which retires the previous dispatch's launch record once the replacement
+#       is recorded. An `unverifiable` liveness is never "gone" (see the rule in wake). A wake that finds no checkpoint, a task already resumed, or a task Orca
 #       reports completed only cleans up. A wake that finds the limit still at 95 % or more
 #       rearms: under resume.sh --run it hands the new time back (exit 3), otherwise it queues it.
 #       For an independent sub, send the checkpoint to its listed session ID. A complete list
@@ -36,7 +38,8 @@
 #       session ID mail before sending, resolve the same session's current pane and use its handle.
 #       Two wakes at once: the second finds the task's lock held and does nothing.
 # scan  finds workers stopped on a usage limit that never ran `hit` themselves: for each
-#       state/launches/<dispatch>.argv (written by launch.sh) with no checkpoint, it reads the worker
+#       state/launches/<dispatch>.argv (written by launch.sh) whose dispatch is absent from the
+#       current and previous dispatch fields of all checkpoints, it reads the worker
 #       (worker-show) and, when the worker is not busy, the last 40 lines of its terminal; a limit
 #       message of its agent (limit_patterns below) runs `hit` with the recorded argv. A record of a
 #       completed task, or of an ended worker whose terminal is gone, is deleted; a failed read keeps it.
@@ -238,11 +241,21 @@ hit() {
   fi
   shift
   valid_task "$task"
-  local file argv hits=1 reading resets wake rc=0 epoch
+  local file argv hits=1 reading resets wake rc=0 epoch current_dispatch previous_dispatch
   argv=$(save_argv "$@") || exit 1
   take_lock "$task" 60 || exit 1
   file=$(checkpoint_of "$task")
-  [ -f "$file" ] && hits=$(( $(value "$file" hits) + 1 ))
+  if [ -f "$file" ]; then
+    current_dispatch=$(value "$file" dispatch)
+    previous_dispatch=$(value "$file" previous_dispatch)
+    if [ -n "$dispatch" ] && { [ "$dispatch" = "$previous_dispatch" ] ||
+       { [ "$dispatch" != "$current_dispatch" ] && [ "$(value "$file" status)" = resumed ]; }; }; then
+      echo "hit: ignoring stale dispatch $dispatch for $task"
+      exit 0
+    fi
+    [ -z "$previous_dispatch" ] || identity+=(previous_dispatch "$previous_dispatch")
+    hits=$(( $(value "$file" hits) + 1 ))
+  fi
   reading=$(wake_time "$agent" "$model") || exit 1
   write_checkpoint "$file" task "$task" status paused "${identity[@]}" terminal "$terminal" \
     agent "$agent" model "$model" folder "$folder" worktree "$worktree" argv "$argv" \
@@ -419,7 +432,7 @@ start_from_checkpoint() {
 }
 
 new_session() {
-  local file=$1 task=$2 out rc reply receipt dispatch
+  local file=$1 task=$2 out rc reply receipt dispatch previous_dispatch
   local -a start=()
   if ! read_argv "$(value "$file" argv)"; then
     echo "continuation.sh: missing or invalid original worker-start arguments for $task: reconcile the checkpoint" >&2
@@ -437,8 +450,12 @@ new_session() {
     echo "continuation.sh: launch for $task gave no confirmed dispatch (exit $rc): reconcile before retrying" >&2
     return 1
   fi
-  set_fields "$file" status resumed previous_dispatch "$(value "$file" dispatch)" dispatch "$dispatch" \
+  previous_dispatch=$(value "$file" dispatch)
+  set_fields "$file" status resumed previous_dispatch "$previous_dispatch" dispatch "$dispatch" \
     terminal "$(field "$reply" /result/terminal)" resumed "new session $(iso_of "$(date +%s)")" wake done || return 1
+  if [[ "$previous_dispatch" =~ ^[A-Za-z0-9_.-]+$ ]] && [ "$previous_dispatch" != "$dispatch" ]; then
+    rm -f -- "$folder/state/launches/$previous_dispatch.argv" || return 1
+  fi
   printf '%s\n' "$out"
 }
 
@@ -691,7 +708,9 @@ scan() {
   for rec in "$launches"/*.argv; do
     [ -f "$rec" ] || continue
     id=$(value "$rec" dispatch); [ -n "$id" ] || id=$(basename "$rec" .argv)
-    awk -F '\t' -v id="$id" '$1 == "dispatch" { sub(/\r$/, "", $2); if ($2 == id) f = 1 } END { exit !f }' "$store"/*.tsv 2>/dev/null &&
+    awk -F '\t' -v id="$id" '
+      $1 == "dispatch" || $1 == "previous_dispatch" { sub(/\r$/, "", $2); if ($2 == id) found = 1 }
+      END { exit !found }' "$store"/*.tsv 2>/dev/null &&
       continue
     agent=$(value "$rec" agent); model=$(value "$rec" model); name=$(value "$rec" name); term=$(value "$rec" terminal)
     if ! shown=$(orca_read orchestration worker-show --dispatch "$id") || [ "$(field "$shown" /ok literal)" != true ]; then

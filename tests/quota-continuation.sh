@@ -25,6 +25,7 @@ case "$1 $2" in
     f="$STUB/tasks-$(arg --run "$@").json"; if [ -f "$f" ]; then cat "$f"; else echo '{"ok":true,"result":{"runId":"x","tasks":[]}}'; fi ;;
   "terminal list")
     if [ -f "$STUB/terminals.json" ]; then cat "$STUB/terminals.json"; else echo '{"ok":true,"result":{"terminals":[]}}'; fi ;;
+  "terminal read") echo '{"ok":true,"result":{"text":"Usage limit reached"}}' ;;
   "orchestration send") echo '{"ok":true,"result":{"messageId":"msg_1","delivery":"relayed"}}' ;;
   "orchestration worker-start")
     [ "${START_EXIT:-0}" = 0 ] || exit "$START_EXIT"
@@ -142,7 +143,11 @@ wake                                                 # and a late one only clean
 
 workspace expired-terminal
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
-dispatch ctx_a exited term_a; terminals term_other
+launch_record="$ws/state/launches/ctx_a.argv"
+mkdir -p "$(dirname "$launch_record")"
+printf 'dispatch\tctx_a\nterminal\tterm_a\nagent\tclaude\nname\tT-1\nargv\t--agent claude --spec x\n' > "$scratch/old-launch"
+cp "$scratch/old-launch" "$launch_record"
+dispatch ctx_a exited term_a; terminals term_a term_other
 replay
 [ "$(calls 'orchestration send')" = 0 ] && [ "$(calls 'orchestration worker-start')" = 1 ] || fail "no new session from the checkpoint"
 grep -q 'worker-start --spec-file .*T-1.resume-spec.md --agent claude --worktree path:.*/repo/wt' "$ORCA_LOG" || fail "start arguments: $(grep worker-start "$ORCA_LOG")"
@@ -152,6 +157,18 @@ grep -q -- '- next: wire the CLI flag' "$ws/state/continuation/T-1.resume-spec.m
 [ "$(field "$cp_file" dispatch)" = ctx_new ] && [ "$(field "$cp_file" terminal)" = term_new ] || fail "new session not recorded"
 [ "$(field "$cp_file" previous_dispatch)" = ctx_a ] && [ "$(field "$cp_file" status)" = resumed ] || fail "previous dispatch not kept"
 [ ! -s "$queue" ] || fail "queue not emptied"
+[ ! -e "$launch_record" ] || fail "replacement kept the old launch record"
+cp "$cp_file" "$scratch/resumed-checkpoint"
+# Simulate a retained record from before the fix, with the old terminal still showing the limit.
+cp "$scratch/old-launch" "$launch_record"
+: > "$ORCA_LOG"
+bash "$scripts/continuation.sh" scan "$ws" > "$scratch/scan-out"
+[ ! -s "$scratch/scan-out" ] && [ ! -s "$ORCA_LOG" ] || fail "scan acted on a replaced dispatch"
+hit
+cmp -s "$cp_file" "$scratch/resumed-checkpoint" || fail "stale dispatch changed the resumed checkpoint"
+wake
+[ "$(calls 'worker-start')" = 0 ] && [ "$(calls 'orchestration send')" = 0 ] || fail "replaced dispatch was resumed again"
+
 # a live dispatch whose terminal is gone is not guessed at
 workspace live-without-terminal
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
