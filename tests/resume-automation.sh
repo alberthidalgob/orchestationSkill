@@ -155,5 +155,14 @@ done
 argument "Continue where you left off. Usage-limit queue due: run bash \"$scripts/resume.sh\" \"$native_owner\" --run codex."
 if grep -Exq -- '--bot|--precheck' "$CREATE_ARGS"; then fail "sub used a bot or a precheck"; fi
 
+# Model-free tiers use the agent's default. Orca's effort flag requires a model.
+workspace model-free
+printf '%s\n' '{"level":"super","agents":{"super":{"agent":"codex","tier":"light"}},"tiers":{"codex":{"light":{"effort":"low"}}}}' > "$ws/.orchestrator.json"
+out=$(schedule "$earlier")
+expect_calls list create
+argument codex
+if grep -q '^--extra-agent-args' "$CREATE_ARGS"; then fail 'model-free tier passed model or effort'; fi
+grep -Fxq "resume-automation: $NEW_ID" <<< "$out" || fail 'model-free tier did not schedule an automation'
+
 if grep -n Sigue "$scripts/resume.sh" "$scripts/reload.sh"; then fail "old prompt still present"; fi
 echo 'Resume automation tests passed'

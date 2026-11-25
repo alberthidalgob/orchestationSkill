@@ -24,9 +24,10 @@ case "$what" in
   guard-records) exec "$BASH" "$here/guard.sh" --only records "$@" ;;
   precompact) exec bash "$here/precompact.sh" "$@" ;;
   reload)
-    text=$(bash "$here/reload.sh" "$@" 2>&1)
+    text=$(bash "$here/reload.sh" "$@" 2>&1 | LC_ALL=C tr -d '\000-\010\013\014\016-\037')
     [ -n "$text" ] || exit 0
-    esc=$(printf '%s' "$text" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\t/\\t/g; s/\r//g' | awk '{ printf "%s%s", (NR > 1 ? "\\n" : ""), $0 }')
+    esc=$(printf '%s' "$text" | sed 's/\\/\\\\/g; s/"/\\"/g; s/'$'\t''/\\t/g; s/'$'\r''//g' |
+      awk '{ printf "%s%s", (NR > 1 ? "\\n" : ""), $0 }')
     printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$esc"
     ;;
   *) echo "usage: codex-hook.sh reload|guard|guard-cd|guard-records|precompact [<workspace>]" >&2; exit 2 ;;

@@ -18,6 +18,31 @@ cat > "$scratch/bin/orca" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >> "$ORCA_LOG"
 [ "$1 $2" = 'orchestration worker-start' ] || exit 99
+if [ "${START_SPEC_STDIN:-}" = 1 ]; then cat >> "$ORCA_LOG"; fi
+case "${START_FAILURE:-}" in
+  model|model-twice|model-text)
+    for arg do
+      case "$arg" in
+        --model|--model=*)
+          if [ "$START_FAILURE" = model-text ]; then
+            echo 'Unknown model: retired-model' >&2
+          else
+            echo '{"ok":false,"error":{"code":"unknown_model"}}'
+          fi
+          exit 1 ;;
+      esac
+    done
+    if [ "$START_FAILURE" = model-twice ]; then
+      echo '{"ok":false,"error":{"message":"Unknown model: default"}}'
+      exit 2
+    fi ;;
+  possible-start)
+    echo '{"ok":false,"error":{"code":"unknown_model"},"result":{"dispatchId":"ctx_possible"}}'
+    exit 1 ;;
+  other)
+    echo '{"ok":false,"error":{"message":"Timeout while running spec Unknown model"}}'
+    exit 1 ;;
+esac
 echo '{"ok":true,"result":{"dispatchId":"ctx_stub"}}'
 EOF
 chmod +x "$scratch/bin/orca"
@@ -109,10 +134,10 @@ expect_output 'quota not read:'
 
 # T7 and T24: read real Codex rollouts, including from a home path with spaces.
 printf '{"payload":{"rate_limits":{"primary":{"used_percent":90,"resets_at":%s}}}}\n' "$short_reset" > "$codex"
-TRACE=1 run_launch 0 --essential --no-resume --agent=codex --model=x
+TRACE=1 run_launch 0 --essential --no-resume --agent=codex --model=x --environment local
 expect_output "Codex's own quota 90 %"
 grep -Eq 'quota\.sh.* codex --model x$' "$scratch/stderr" || fail 'model was not forwarded to quota.sh'
-expected_args=$(printf 'orchestration\nworker-start\n--agent=codex\n--model=x\n--spec\ngate test\n--json\n--environment\nlocal\n')
+expected_args=$(printf 'orchestration\nworker-start\n--agent=codex\n--model=x\n--environment\nlocal\n--spec\ngate test\n--json\n')
 [ "$(cat "$ORCA_LOG")" = "$expected_args" ] || fail 'worker-start arguments changed'
 
 rm "$codex"
@@ -155,6 +180,33 @@ expect_reset "$((long_reset + 300))"
 claude_limits 5 "$short_reset" 5 "$long_reset"
 run_launch 0 --no-resume
 [ ! -e "$resume_state/claude.backoff" ] || fail 'go did not clear backoff'
+
+# An unknown model reuses the checked start arguments except for model and effort.
+printf '%s\n' '{"level":"super","bot":"stub","tiers":{"claude":{"strong":{"model":"retired-model"}}}}' > "$ws/.orchestrator.json"
+START_FAILURE=model run_launch 0 --no-resume --model retired-model --effort high --task-title '--effort=literal'
+[ "$(grep -cx worker-start "$ORCA_LOG")" = 2 ] || fail 'unknown model was not retried once'
+[ "$(grep -cx -- '--model' "$ORCA_LOG")" = 1 ] || fail 'retry kept --model'
+[ "$(grep -cx -- '--effort' "$ORCA_LOG")" = 1 ] || fail 'retry kept --effort'
+[ "$(grep -cx -- '--effort=literal' "$ORCA_LOG")" = 2 ] || fail 'retry removed the task title'
+grep -Fq 'tiers.claude.strong.model' "$scratch/stderr" || fail 'warning did not identify the tier'
+grep -Fxq $'model\t' "$ws/state/launches/ctx_stub.argv" || fail 'record kept the rejected model'
+
+: > "$ORCA_LOG"
+out=$(printf '%s\n' 'spec on stdin' | START_SPEC_STDIN=1 START_FAILURE=model-text \
+  bash "$scripts/launch.sh" "$ws" --no-resume --model=retired-model --effort=high --spec-file - 2> "$scratch/stderr") || fail 'explicit stderr model rejection did not retry'
+[ "$(grep -cx worker-start "$ORCA_LOG")" = 2 ] || fail 'stderr rejection did not retry once'
+[ "$(grep -cx 'spec on stdin' "$ORCA_LOG")" = 2 ] || fail 'the retry lost stdin'
+[ "$(grep -cx -- '--model=retired-model' "$ORCA_LOG")" = 1 ] || fail 'retry kept --model='
+[ "$(grep -cx -- '--effort=high' "$ORCA_LOG")" = 1 ] || fail 'retry kept --effort='
+
+for failure in model-twice possible-start other; do
+  : > "$ORCA_LOG"
+  rc=0; attempts=1; expected=1
+  [ "$failure" != model-twice ] || { attempts=2; expected=2; }
+  out=$(START_FAILURE=$failure bash "$scripts/launch.sh" "$ws" --no-resume --spec test --model retired-model 2> "$scratch/stderr") || rc=$?
+  [ "$rc" = "$expected" ] || fail "$failure returned $rc: $out"
+  [ "$(grep -cx worker-start "$ORCA_LOG")" = "$attempts" ] || fail "wrong attempt count for $failure"
+done
 
 # Antigravity has no live source. Its worst cached line is long and does not need --essential.
 printf '%s\t85\tshort\t-\n%s\t90\tlong\t-\n' "$now" "$now" > "$resume_state/antigravity.last"

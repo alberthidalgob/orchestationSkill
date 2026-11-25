@@ -27,6 +27,7 @@
 # with --no-resume or when scheduling fails.
 # Starts from the same owner are taken one at a time under its launch lock.
 # The start itself runs through orca.sh, which writes its debug line.
+# A pre-start unknown-model rejection gets one retry with the agent's default model.
 # Exit 3 = refused by the check; otherwise orca's code.
 # The lock records its owner and is reclaimed when its owner dies.
 
@@ -60,16 +61,30 @@ num() { printf '%s' "$u" | grep -o "\"$1\" *: *[0-9][0-9]*" | grep -o '[0-9]*$';
 str() { printf '%s' "$u" | grep -o "\"$1\" *: *\"[^\"]*\"" | sed 's/.*: *"//; s/"$//'; }
 budget=$(num budget); hours=$(num window_hours); hours=${hours:-5}; wt=$(str worktrees)
 
-agent=""; model=""; prev=""
-for a in "$@"; do
-  case "$prev" in
-    --agent) agent=$a; prev=""; continue ;;
-    --model) model=$a; prev=""; continue ;;
+agent=""; model=""; name=""; spec_stdin=0; default_start=()
+for ((i=0; i<${#start[@]}; i++)); do
+  arg=${start[i]}
+  case "$arg" in
+    --) default_start+=("${start[@]:i}"); break ;;
+    --model) model=${start[i+1]:-}; i=$((i + 1)); continue ;;
+    --model=*) model=${arg#*=}; continue ;;
+    --effort) i=$((i + 1)); continue ;;
+    --effort=*) continue ;;
   esac
-  case "$a" in
-    --agent|--model) prev=$a ;;
-    --agent=*) agent=${a#*=} ;;
-    --model=*) model=${a#*=} ;;
+  default_start+=("$arg")
+  case "$arg" in
+    --agent) agent=${start[i+1]:-} ;;
+    --agent=*) agent=${arg#*=} ;;
+    --name) name=${start[i+1]:-} ;;
+    --name=*) name=${arg#*=} ;;
+    --spec-file) [ "${start[i+1]:-}" != - ] || spec_stdin=1 ;;
+    --spec-file=-) spec_stdin=1 ;;
+  esac
+  case "$arg" in
+    --spec-file|--spec|--task|--on|--worktree|--agent|--terminal|--task-title|--deps|--parent|\
+    --name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
+    --from|--retry-request|--item|--for|--environment|--pairing-code)
+      i=$((i + 1)); [ "$i" -ge "${#start[@]}" ] || default_start+=("${start[i]}") ;;
   esac
 done
 prov=${prov:-${agent:-claude}}
@@ -81,7 +96,8 @@ last_file="$resume_state/$prov.last"
 backoff_file="$resume_state/$prov.backoff"
 mkdir -p "$dir/state" || exit 1
 bash "$here/lock.sh" take "$lock" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid $$ || exit 1
-trap 'bash "$here/lock.sh" drop "$lock" --pid $$' EXIT
+trap 'if [ -n "${retry_tmp:-}" ]; then rm -f -- "$retry_tmp/spec" "$retry_tmp/stderr"; rmdir -- "$retry_tmp"; fi
+      bash "$here/lock.sh" drop "$lock" --pid $$' EXIT
 trap 'exit 1' HUP INT TERM
 
 verdict() { # verdict <what> <percent> <kind>: 0 go, 3 refused
@@ -273,7 +289,7 @@ rm -f "$backoff_file"
 
 # Record every start (continuation.sh scan finds a worker stopped on a usage limit by it):
 # state/launches/<dispatch>.argv, "key TAB value" per line, written atomically. A failed write
-# is reported and never changes the exit code; the start is never retried.
+# is reported and never changes the exit code or triggers a retry.
 absolute_path() {
   local path=${1//$'\r'/}
   path=${path//\\//}
@@ -317,33 +333,19 @@ save_argv() {
 
 # record_launch <orca.sh stdout> <worker-start words...>
 record_launch() {
-  local out=$1 id term agent="" model="" name="" i arg saved tmp folder
+  local out=$1 id term saved tmp folder
   shift
   id=$(printf '%s' "$out" | sed -n 's/.*dispatchId"\{0,1\}[[:space:]]*[=:][[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$id" ] || return 0
   [[ "$id" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "launch.sh: could not record the launch of $id" >&2; return 0; }
   term=$(printf ' %s' "$out" | sed -n 's/.*[^A-Za-z]terminal"\{0,1\}[[:space:]]*[=:][[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-  local -a w=("$@")
-  for ((i=0; i<${#w[@]}; i++)); do
-    arg=${w[i]}
-    case "$arg" in
-      --) break ;;
-      --agent) agent=${w[i+1]:-}; i=$((i + 1)) ;;
-      --agent=*) agent=${arg#*=} ;;
-      --model) model=${w[i+1]:-}; i=$((i + 1)) ;;
-      --model=*) model=${arg#*=} ;;
-      --name) name=${w[i+1]:-}; i=$((i + 1)) ;;
-      --name=*) name=${arg#*=} ;;
-    esac
-  done
-  [ -n "$agent" ] || agent=$prov
   folder="$dir/state/launches"
   if saved=$(save_argv "$@") && mkdir -p "$folder" && tmp=$(mktemp "$folder/.$id.XXXXXX") &&
      {
        printf 'argv\t%s\n' "$saved"
        printf 'dispatch\t%s\n' "$id"
        printf 'terminal\t%s\n' "$term"
-       printf 'agent\t%s\n' "$agent"
+       printf 'agent\t%s\n' "${agent:-$prov}"
        printf 'model\t%s\n' "$(printf '%s' "$model" | tr '\t\r\n' '   ')"
        printf 'name\t%s\n' "$(printf '%s' "$name" | tr '\t\r\n' '   ')"
        printf 'started\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -356,7 +358,63 @@ record_launch() {
   return 0
 }
 
-out=$(bash "$here/orca.sh" "$dir" orchestration worker-start "$@"); rc=$?
+unknown_model() {
+  local answer fields
+  answer=$(printf '%s\n' "$1" | sed -n 's/^(whole answer: \(.*\))\r*$/\1/p')
+  [ -n "$answer" ] && [ -f "$answer" ] || return 1
+  # Orca's help and the read-only verification notes give no error text. Accept only an
+  # explicit unknown-model error without a start receipt, never a generic launch failure.
+  if [ ! -s "$answer" ]; then
+    awk 'NR == 1 && /^[Uu]nknown model([:[:space:]]|$)/ { unknown = 1 }
+      END { exit !(NR == 1 && unknown) }' "$retry_tmp/stderr"
+    return
+  fi
+  fields=$(awk -f "$here/json-fields.awk" "$answer" 2>/dev/null) || return 1
+  printf '%s\n' "$fields" | awk -F '\t' '
+    $1 == "/ok" && $2 == "literal" && $3 == "false" { rejected = 1 }
+    $1 == "/result" && $3 != "null" { receipt = 1 }
+    $1 == "/error/code" && $3 ~ /^(unknown_model|model_not_found)$/ { unknown = 1 }
+    $1 == "/error/message" && $3 ~ /^[Uu]nknown model([:[:space:]]|$)/ { unknown = 1 }
+    END { exit !(rejected && unknown && !receipt) }'
+}
+
+warn_model_fallback() {
+  local provider=${agent:-$prov} tiers folder
+  tiers=$(
+    for folder in "$dir" "$ws"; do
+      awk -f "$here/json-fields.awk" "$folder/.orchestrator.json" 2>/dev/null
+    done | MODEL_ID=$model MODEL_AGENT=$provider awk -F '\t' '
+      $2 == "string" && $3 == ENVIRON["MODEL_ID"] && split($1, p, "/") == 5 &&
+      p[2] == "tiers" && p[3] == ENVIRON["MODEL_AGENT"] && p[5] == "model" && !seen[p[4]]++ {
+        printf "%s tiers.%s.%s.model", sep, p[3], p[4]; sep = ","
+      }'
+  )
+  echo "launch.sh: warning: Orca rejected model '$model'; retrying with the $provider default. Check${tiers:- the model passed on the command line or the tier in tiers.$provider}." >&2
+}
+
+start_worker() (
+  if [ -n "${retry_tmp:-}" ]; then
+    [ "$spec_stdin" != 1 ] || exec < "$retry_tmp/spec"
+    bash "$here/orca.sh" "$dir" orchestration worker-start "$@" 2> "$retry_tmp/stderr"
+    local_rc=$?
+    cat "$retry_tmp/stderr" >&2
+    exit "$local_rc"
+  fi
+  exec bash "$here/orca.sh" "$dir" orchestration worker-start "$@"
+)
+
+if [ -n "$model" ]; then
+  retry_tmp=$(mktemp -d) || exit 1
+  # Both attempts must receive the same spec when Orca reads it from stdin.
+  [ "$spec_stdin" != 1 ] || cat > "$retry_tmp/spec" || exit 1
+fi
+out=$(start_worker "$@"); rc=$?
+if [ "$rc" != 0 ] && [ -n "$model" ] && unknown_model "$out"; then
+  warn_model_fallback
+  model=""
+  set -- "${default_start[@]}"
+  out=$(start_worker "$@"); rc=$?
+fi
 printf '%s\n' "$out"
 record_launch "$out" "$@"
 exit "$rc"

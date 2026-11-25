@@ -66,4 +66,18 @@ for mode in "" "--summary"; do
   out=$(bash "$scripts/reload.sh" $mode "$ws")
   if grep -q "Out of focus: a question goes to the pile" <<< "$out"; then fail "super reload $mode printed the routing rule"; fi
 done
+
+# Both JSON hooks strip control bytes and still preserve escaped text and line breaks.
+printf 'hook marker: A\000\010\013\014\016\033\037B\t"C:\\dir"\r\nnext line\n' > "$ws/memory/lessons.md"
+agy=$(printf '%s\n' '{"hookEventName":"PreInvocation","invocationNum":0}' |
+  CLAUDE_PROJECT_DIR="$ws" bash "$scripts/reload.sh")
+codex=$(bash "$scripts/codex-hook.sh" reload "$ws")
+check_hook_json() {
+  local fields
+  fields=$(printf '%s\n' "$1" | awk -f "$scripts/json-fields.awk") || fail "invalid $2 JSON"
+  grep -Fq "$2"$'\tstring\t' <<< "$fields" || fail "missing hook context at $2"
+  grep -Fq 'hook marker: AB\t\"C:\\dir\"\nnext line' <<< "$fields" || fail "incorrect hook escaping at $2"
+}
+check_hook_json "$agy" /injectSteps/0/ephemeralMessage
+check_hook_json "$codex" /hookSpecificOutput/additionalContext
 echo "reload ok"
