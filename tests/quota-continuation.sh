@@ -63,6 +63,7 @@ workspace() {
   ws="$scratch/$1"
   mkdir -p "$ws/state"
   printf '%s\n' '{"level":"super","bot":"stub"}' > "$ws/.orchestrator.json"
+  printf '%s\n' 'Original task specification.' > "$ws/task.md"
   rm -rf "$STUB"; mkdir -p "$STUB"; : > "$ORCA_LOG"
   rm -f "$HOME/.claude/orchestrator-claude-limits"; rm -rf "$HOME/.codex"
   cp_file="$ws/state/continuation/T-1.tsv"; queue="$ws/state/resume/claude.queue"
@@ -78,7 +79,8 @@ terminals() { # terminals <handle>...
   echo "{\"ok\":true,\"result\":{\"terminals\":[$list]}}" > "$STUB/terminals.json"
 }
 hit() { bash "$scripts/continuation.sh" hit "$ws" --task T-1 --dispatch ctx_a --terminal term_a --agent "${AGENT:-claude}" \
-  --worktree path:/repo/wt --step "3 of 5" --done "parser and tests" --next "wire the CLI flag"; }
+  --worktree path:repo/wt --step "3 of 5" --done "parser and tests" --next "wire the CLI flag" \
+  -- --spec-file "$ws/task.md" --agent "${AGENT:-claude}" --worktree path:repo/wt; }
 wake() { bash "$scripts/continuation.sh" wake "$ws" T-1; }
 replay() { bash "$scripts/resume.sh" "$ws" --run "${1:-claude}"; }
 field() { awk -F '\t' -v k="$2" '$1 == k { print substr($0, length(k) + 2) }' "$1"; }
@@ -98,7 +100,7 @@ ls "$ws/state/continuation/"*.tsv.* >/dev/null 2>&1 && fail "a temporary checkpo
 rm "$HOME/.claude/orchestrator-claude-limits"        # the window turned
 dispatch ctx_a live term_a; terminals term_a
 replay
-[ "$(calls 'orchestration send --to dispatch:ctx_a --subject Sigue --body Sigue')" = 1 ] || fail "Sigue not sent to the live session"
+[ "$(calls 'orchestration send --to term_a --type status --subject \[T-1\] continue --body-file')" = 1 ] || fail "continuation not sent to the live terminal"
 [ "$(calls 'worker-start')" = 0 ] || fail "a second session was started"
 [ "$(field "$cp_file" status)" = resumed ] && [ ! -s "$queue" ] && [ "$(live_automations)" = 0 ] || fail "wake not settled"
 bash "$scripts/continuation.sh" done "$ws" T-1
@@ -113,19 +115,19 @@ mkdir -p "$HOME/.codex/sessions/2026"
 echo '{"type":"event","payload":{"rate_limits":{"primary":{"used_percent":99.0,"window_minutes":300}}}}' > "$HOME/.codex/sessions/2026/rollout-1.jsonl"
 AGENT=codex hit
 grep -q 'exhausted but its source gives no reset time' <<< "$(field "$cp_file" resets_at)" || fail "codex unknown reset not recorded"
-[ "$(field "$cp_file" hits)" = 2 ] && [ ! -s "$ws/state/resume/codex.queue" ] || fail "codex unknown reset queued a wake"
+[ "$(field "$cp_file" hits)" = 2 ] && [ -s "$ws/state/resume/codex.queue" ] || fail "exhausted codex window without a reset did not queue a backoff"
 bash "$scripts/continuation.sh" show "$ws" | grep -q '^- T-1, paused (codex, 2 hit(s)): resets unknown' || fail "show does not list it"
 reload=$(bash "$scripts/reload.sh" "$ws")
 grep -q "^## Usage limit" <<< "$reload" && grep -q "^- T-1, paused (codex" <<< "$reload" || fail "reload does not show the checkpoint"
-grep -q "continuation.sh wake .* <task>" <<< "$reload" || fail "reload does not say how to wake it"
+grep -q -- 'resume.sh .* --run codex' <<< "$reload" || fail "reload does not say how to run the backoff wake"
 
 workspace overlapping-wakes
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
 dispatch ctx_a live term_a; terminals term_a
-mkdir "$ws/state/continuation/T-1.lock"              # a first wake is acting
+bash "$scripts/lock.sh" take "$ws/state/continuation/T-1.lock" 0 --pid "$$"
 wake | grep -q 'another wake holds' || fail "the held lock was not respected"
 [ "$(calls 'orchestration send')" = 0 ] || fail "the second wake acted"
-rmdir "$ws/state/continuation/T-1.lock"
+bash "$scripts/lock.sh" drop "$ws/state/continuation/T-1.lock" --pid "$$"
 wake & wake & wait                                   # two fire at once: one acts
 wake                                                 # and a late one only cleans up
 [ "$(calls 'orchestration send')" = 1 ] && [ "$(calls 'worker-start')" = 0 ] || fail "more than one session acted"
@@ -137,8 +139,9 @@ claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-cl
 dispatch ctx_a exited term_a; terminals term_other
 replay
 [ "$(calls 'orchestration send')" = 0 ] && [ "$(calls 'orchestration worker-start')" = 1 ] || fail "no new session from the checkpoint"
-grep -q 'worker-start --spec-file .*T-1.resume-spec.md --agent claude --task-title Resume T-1 --worktree path:/repo/wt' "$ORCA_LOG" || fail "start arguments: $(grep worker-start "$ORCA_LOG")"
-head -1 "$ws/state/continuation/T-1.resume-spec.md" | grep -qx 'Resume task T-1 from your files and the checkpoint.' || fail "spec"
+grep -q 'worker-start --spec-file .*T-1.resume-spec.md --agent claude --worktree path:.*/repo/wt' "$ORCA_LOG" || fail "start arguments: $(grep worker-start "$ORCA_LOG")"
+grep -qx 'Original task specification.' "$ws/state/continuation/T-1.resume-spec.md" || fail "original spec missing"
+grep -qx 'Resume task T-1 from your files and the checkpoint.' "$ws/state/continuation/T-1.resume-spec.md" || fail "spec"
 grep -q -- '- next: wire the CLI flag' "$ws/state/continuation/T-1.resume-spec.md" || fail "spec has no checkpoint"
 [ "$(field "$cp_file" dispatch)" = ctx_new ] && [ "$(field "$cp_file" terminal)" = term_new ] || fail "new session not recorded"
 [ "$(field "$cp_file" previous_dispatch)" = ctx_a ] && [ "$(field "$cp_file" status)" = resumed ] || fail "previous dispatch not kept"
