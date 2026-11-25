@@ -3,6 +3,8 @@
 # "When the usage limit stops everything").
 #
 #   launch.sh <your folder> [--essential] [--no-resume] [--provider P] <worker-start arguments...>
+#   launch.sh <your folder> --independent [--essential] [--no-resume] [--provider P]
+#     --agent A --worktree W (--spec-file F | --prompt TEXT) [--model M] [--effort E]
 #
 # Each agent has its own limit and its own reset, so a start is checked only against the
 # limit of its own provider: a Claude limit never blocks a Codex or Antigravity start, and the
@@ -32,15 +34,16 @@
 # The lock records its owner and is reclaimed when its owner dies.
 
 here=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: launch.sh <your folder> [--essential] [--no-resume] [--provider P] <worker-start arguments...>" >&2; exit 2; }
+usage() { echo "usage: launch.sh <your folder> [--independent] [--essential] [--no-resume] [--provider P] <start arguments...> (see the header)" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 dir=${1//$'\r'/}; dir=${dir//\\//}; shift
 dir=$(CDPATH= cd -P -- "$dir" && pwd) || exit 1
-essential=0; noresume=0; prov=""
+essential=0; noresume=0; independent=0; prov=""
 while :; do
   case "$1" in
     --essential) essential=1; shift ;;
     --no-resume) noresume=1; shift ;;
+    --independent) independent=1; shift ;;
     --provider) [ $# -ge 2 ] || usage; prov=$2; shift 2 ;;
     *) break ;;
   esac
@@ -61,32 +64,89 @@ num() { printf '%s' "$u" | grep -o "\"$1\" *: *[0-9][0-9]*" | grep -o '[0-9]*$';
 str() { printf '%s' "$u" | grep -o "\"$1\" *: *\"[^\"]*\"" | sed 's/.*: *"//; s/"$//'; }
 budget=$(num budget); hours=$(num window_hours); hours=${hours:-5}; wt=$(str worktrees)
 
+parse_independent() {
+  local flag value effort="" content=""
+  while [ $# -gt 0 ]; do
+    flag=$1
+    shift
+    case "${flag%%=*}" in
+      --agent|--worktree|--spec-file|--prompt|--model|--effort) ;;
+      *)
+        echo "launch.sh: ${flag%%=*} is not supported with --independent" >&2
+        exit 2 ;;
+    esac
+    if [[ "$flag" == *=* ]]; then
+      value=${flag#*=}; flag=${flag%%=*}
+    else
+      [ $# -gt 0 ] || usage
+      value=$1
+      shift
+    fi
+    case "$flag" in
+      --agent) agent=$value ;;
+      --worktree) worktree=$value ;;
+      --model) model=$value ;;
+      --effort) effort=$value ;;
+      --prompt|--spec-file)
+        [ -z "$content" ] || usage
+        content=$flag
+        if [ "$flag" = --spec-file ]; then spec_file=$value
+        else prompt=$value; fi ;;
+    esac
+  done
+  [ -n "$agent" ] && [ -n "$worktree" ] && [ -n "$content" ] || usage
+  [ -z "$effort" ] || [ -n "$model" ] || usage
+  if [ "$content" = --spec-file ]; then
+    spec_file=${spec_file//$'\r'/}; spec_file=${spec_file//\\//}
+    # A sentinel keeps any trailing newlines when reading the prompt.
+    prompt=$(tr -d '\r' < "$spec_file" && printf '.') || exit 1
+    prompt=${prompt%.}
+  fi
+  launch_args=(--agent "$agent" --worktree "$worktree" --prompt "$prompt")
+  default_start=("${launch_args[@]}" --surface terminal --json)
+  [ -z "$model" ] || launch_args+=(--model "$model")
+  [ -z "$effort" ] || launch_args+=(--effort "$effort")
+  launch_args+=(--surface terminal --json)
+}
+
+parse_worker() {
+  local i arg
+  for ((i=0; i<${#start[@]}; i++)); do
+    arg=${start[i]}
+    case "$arg" in
+      --) default_start+=("${start[@]:i}"); break ;;
+      --model) model=${start[i+1]:-}; i=$((i + 1)); continue ;;
+      --model=*) model=${arg#*=}; continue ;;
+      --effort) i=$((i + 1)); continue ;;
+      --effort=*) continue ;;
+    esac
+    default_start+=("$arg")
+    case "$arg" in
+      --agent) agent=${start[i+1]:-} ;;
+      --agent=*) agent=${arg#*=} ;;
+      --name) name=${start[i+1]:-} ;;
+      --name=*) name=${arg#*=} ;;
+      --spec-file) [ "${start[i+1]:-}" != - ] || spec_stdin=1 ;;
+      --spec-file=-) spec_stdin=1 ;;
+    esac
+    case "$arg" in
+      --spec-file|--spec|--task|--on|--worktree|--agent|--terminal|--task-title|--deps|--parent|\
+      --name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
+      --from|--retry-request|--item|--for|--environment|--pairing-code)
+        i=$((i + 1)); [ "$i" -ge "${#start[@]}" ] || default_start+=("${start[i]}") ;;
+    esac
+  done
+}
+
 agent=""; model=""; name=""; spec_stdin=0; default_start=()
-for ((i=0; i<${#start[@]}; i++)); do
-  arg=${start[i]}
-  case "$arg" in
-    --) default_start+=("${start[@]:i}"); break ;;
-    --model) model=${start[i+1]:-}; i=$((i + 1)); continue ;;
-    --model=*) model=${arg#*=}; continue ;;
-    --effort) i=$((i + 1)); continue ;;
-    --effort=*) continue ;;
-  esac
-  default_start+=("$arg")
-  case "$arg" in
-    --agent) agent=${start[i+1]:-} ;;
-    --agent=*) agent=${arg#*=} ;;
-    --name) name=${start[i+1]:-} ;;
-    --name=*) name=${arg#*=} ;;
-    --spec-file) [ "${start[i+1]:-}" != - ] || spec_stdin=1 ;;
-    --spec-file=-) spec_stdin=1 ;;
-  esac
-  case "$arg" in
-    --spec-file|--spec|--task|--on|--worktree|--agent|--terminal|--task-title|--deps|--parent|\
-    --name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
-    --from|--retry-request|--item|--for|--environment|--pairing-code)
-      i=$((i + 1)); [ "$i" -ge "${#start[@]}" ] || default_start+=("${start[i]}") ;;
-  esac
-done
+launch_command=(orchestration worker-start)
+if [ "$independent" = 1 ]; then
+  parse_independent "$@"
+  launch_command=(agent launch)
+  set -- "${launch_args[@]}"
+else
+  parse_worker
+fi
 prov=${prov:-${agent:-claude}}
 case "$prov" in */*|*\\*) usage ;; esac
 
@@ -138,7 +198,7 @@ absolute_start_paths() {
         esac ;;
       --worktree=path:?*)
         start[i]="--worktree=path:$(absolute_path "${arg#--worktree=path:}" "$cwd")" ;;
-      --spec|--task-title|--task|--retry-of|--retry-request|--agent|--model|--effort|--terminal)
+      --prompt|--spec|--task-title|--task|--retry-of|--retry-request|--agent|--model|--effort|--terminal)
         i=$((i + 1)) ;;
     esac
   done
@@ -155,6 +215,7 @@ refused() { # refused <resume epoch>: print the resume time, queue this start fo
   else
     local again=(bash "$here/launch.sh" "$dir"); [ "$essential" = 1 ] && again+=(--essential)
     [ "$prov" = "${agent:-claude}" ] || again+=(--provider "$prov")
+    [ "$independent" = 0 ] || again+=(--independent)
     if out=$(absolute_start_paths && bash "$here/resume.sh" "$dir" --provider "$prov" "$iso" "${again[@]}" "${start[@]}" 2>&1); then
       printf '%s\n' "$out"
     else
@@ -392,29 +453,84 @@ warn_model_fallback() {
   echo "launch.sh: warning: Orca rejected model '$model'; retrying with the $provider default. Check${tiers:- the model passed on the command line or the tier in tiers.$provider}." >&2
 }
 
-start_worker() (
+start_agent() (
   if [ -n "${retry_tmp:-}" ]; then
     [ "$spec_stdin" != 1 ] || exec < "$retry_tmp/spec"
-    bash "$here/orca.sh" "$dir" orchestration worker-start "$@" 2> "$retry_tmp/stderr"
+    bash "$here/orca.sh" "$dir" "${launch_command[@]}" "$@" 2> "$retry_tmp/stderr"
     local_rc=$?
     cat "$retry_tmp/stderr" >&2
     exit "$local_rc"
   fi
-  exec bash "$here/orca.sh" "$dir" orchestration worker-start "$@"
+  exec bash "$here/orca.sh" "$dir" "${launch_command[@]}" "$@"
 )
 
-if [ -n "$model" ]; then
+if [ -n "$model" ] || [ "$independent" = 1 ]; then
   retry_tmp=$(mktemp -d) || exit 1
   # Both attempts must receive the same spec when Orca reads it from stdin.
   [ "$spec_stdin" != 1 ] || cat > "$retry_tmp/spec" || exit 1
 fi
-out=$(start_worker "$@"); rc=$?
-if [ "$rc" != 0 ] && [ -n "$model" ] && unknown_model "$out"; then
+
+independent_operation() {
+  local op
+  op=$(printf '%s\n' "$1" | awk -F '\t' '
+    ($1 == "/operationId" || $1 == "/result/operationId" || $1 ~ /^\/error\/.*operationId$/) &&
+    $2 == "string" { print $3; exit }')
+  if [ -z "$op" ]; then
+    op=$(printf '%s\n' "$1" "$out" "$(cat "$retry_tmp/stderr")" |
+      sed -n 's/.*--retry-launch[=[:space:]]\{1,\}["'\'']\{0,1\}\([A-Za-z0-9_.:-]\{1,\}\).*/\1/p' | head -1)
+  fi
+  printf '%s\n' "$op"
+}
+
+read_independent_receipt() {
+  local answer
+  answer=$(printf '%s\n' "$1" | sed -n 's/^(whole answer: \(.*\))\r*$/\1/p')
+  [ -s "$answer" ] && awk -f "$here/json-fields.awk" "$answer" 2>/dev/null
+}
+
+report_independent() {
+  local fields=$1 op=$2 term pane id attempt
+  term=$(printf '%s\n' "$fields" | awk -F '\t' '$1 == "/result/outcome/handle" && $2 == "string" { print $3 }')
+  pane=$(printf '%s\n' "$fields" | awk -F '\t' '$1 == "/result/outcome/paneKey" && $2 == "string" { print $3 }')
+  if [ -z "$term" ] || [ -z "$pane" ] || [ -z "$op" ]; then
+    echo "launch.sh: Orca returned no complete terminal receipt; reconcile the launch before retrying" >&2
+    return 1
+  fi
+  printf 'session: term=%s pane=%s op=%s\n' "$term" "$pane" "$op"
+  for attempt in 1 2 3 4 5; do
+    if id=$(bash "$here/session.sh" pane "$pane" "$worktree"); then
+      printf 'session-id: %s\n' "$id"
+      return 0
+    fi
+    [ "$attempt" = 5 ] || sleep 5
+  done
+  printf 'session-id: pending (orca agent list --worktree %s)\n' "$worktree"
+}
+
+out=$(start_agent "$@"); rc=$?
+operation=""
+if [ "$independent" = 1 ]; then
+  receipt=$(read_independent_receipt "$out")
+  operation=$(independent_operation "$receipt")
+fi
+if [ "$rc" != 0 ] && [ -n "$model" ] && [ -z "$operation" ] && unknown_model "$out"; then
   warn_model_fallback
   model=""
   set -- "${default_start[@]}"
-  out=$(start_worker "$@"); rc=$?
+  out=$(start_agent "$@"); rc=$?
+  if [ "$independent" = 1 ]; then
+    receipt=$(read_independent_receipt "$out")
+    operation=$(independent_operation "$receipt")
+  fi
 fi
 printf '%s\n' "$out"
-record_launch "$out" "$@"
+if [ "$independent" = 0 ]; then
+  record_launch "$out" "$@"
+elif [ "$rc" = 0 ]; then
+  report_independent "$receipt" "$operation" || rc=$?
+elif [ -n "$operation" ]; then
+  printf 'operationId: %s\nRetry from the same directory and host: MSYS_NO_PATHCONV=1' "$operation"
+  printf ' %q' orca "${launch_command[@]}" "$@" --retry-launch "$operation"
+  printf '\n'
+fi
 exit "$rc"

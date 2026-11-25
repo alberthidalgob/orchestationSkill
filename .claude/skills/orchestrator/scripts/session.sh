@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# session.sh: look up independent agent sessions in Orca's agent inventory.
+#
+#   session.sh pane <paneKey> <worktree>   print the reported orcaSessionId
+#   session.sh alive <orcaSessionId> [<worktree>]
+#
+# Exit 0 listed, 1 absent, 2 inventory unavailable or incomplete.
+
+here=$(cd "$(dirname "$0")" && pwd)
+case "${1:-}" in
+  pane) [ "$#" = 3 ] || exit 2 ;;
+  alive) [ "$#" = 2 ] || [ "$#" = 3 ] || exit 2 ;;
+  *) exit 2 ;;
+esac
+
+args=(agent list --json)
+[ -z "${3:-}" ] || args+=(--worktree "$3")
+answer=$(MSYS_NO_PATHCONV=1 orca "${args[@]}") || exit 2
+fields=$(printf '%s\n' "$answer" | awk -f "$here/json-fields.awk") || exit 2
+MODE="$1" MATCH="$2" awk -F '\t' '
+  function id(value) { sub(/^orca_session_id:/, "", value); return value }
+  $1 == "/ok" && $2 == "literal" && $3 == "true" { ok = 1 }
+  $1 == "/result/agents" && $2 == "[" { array = 1 }
+  $1 == "/result/truncated" && $3 == "true" { truncated = 1 }
+  $1 ~ /^\/result\/agents\/[0-9]+\/(orcaSessionId|paneKey)$/ && $2 == "string" {
+    split($1, path, "/")
+    rows[path[4],path[5]] = $3
+    seen[path[4]] = 1
+  }
+  END {
+    if (!ok || !array) exit 2
+    for (i in seen) {
+      session = rows[i,"orcaSessionId"]
+      if (session == "") continue
+      if (ENVIRON["MODE"] == "alive" && id(session) == id(ENVIRON["MATCH"])) exit 0
+      if (ENVIRON["MODE"] == "pane" && rows[i,"paneKey"] == ENVIRON["MATCH"]) {
+        print session
+        exit 0
+      }
+    }
+    exit (truncated ? 2 : 1)
+  }' <<< "$fields"
