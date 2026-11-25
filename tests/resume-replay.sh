@@ -13,8 +13,9 @@ printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$scratch/bin/sleep"
 printf '%s\n' '#!/usr/bin/env bash' 'echo "$1 $2" >> "$ORCA_LOG"' \
   'case "$1 $2" in' \
   '  "orchestration worker-start") exit "${START_EXIT:-0}" ;;' \
-  '  "automations create") echo '\''{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","result":{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}}'\'' ;;' \
-  '  "automations remove"|"automations list") exit 0 ;;' \
+  '  "automations create") echo '\''{"ok":true,"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","result":{"automation":{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","name":"orchestrator-resume fixture claude"}}}'\'' ;;' \
+  '  "automations list") echo '\''{"ok":true,"result":{"automations":[],"items":[],"orphanCount":0}}'\'' ;;' \
+  '  "automations remove") printf '\''{"ok":true,"result":{"removed":true,"id":"%s"}}\n'\'' "$3" ;;' \
   '  *) exit 99 ;;' 'esac' > "$scratch/bin/orca"
 chmod +x "$scratch/bin/sleep" "$scratch/bin/orca"
 

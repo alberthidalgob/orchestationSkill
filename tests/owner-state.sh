@@ -26,9 +26,16 @@ printf '%s\n' "$1 $2" >> "$ORCA_LOG"
 case "$1 $2" in
   'automations create')
     printf '%s\n' "$@" >> "$ORCA_LOG"
-    echo '{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","result":{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}}' ;;
-  'automations list') echo '{"result":[{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}]}' ;;
-  'automations remove') echo '{"ok":true}' ;;
+    item='{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","name":"orchestrator-resume x codex"}'
+    printf '%s\n' "$item" > "$ORCA_LOG.active"
+    printf '{"ok":true,"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","result":{"automation":%s}}\n' "$item" ;;
+  'automations list')
+    item=
+    if [ -f "$ORCA_LOG.active" ]; then item=$(cat "$ORCA_LOG.active"); fi
+    printf '{"ok":true,"result":{"automations":[%s],"items":[],"orphanCount":0}}\n' "$item" ;;
+  'automations remove')
+    rm -f "$ORCA_LOG.active"
+    printf '{"ok":true,"result":{"removed":true,"id":"%s"}}\n' "$3" ;;
   'orchestration worker-start')
     printf '%s\n' "$@" >> "$ORCA_START"
     echo '{"ok":true,"result":{"dispatchId":"ctx_stub"}}' ;;
