@@ -93,8 +93,12 @@ show_focus() {
 # A sub out of focus must not end a turn quietly (roles/sub.md, references/pile.md).
 show_routing_rule() {
   [ "$level" = sub ] || return 0
+  local done_step='then one `worker_done`'
+  if [ -f state/lock.md ] && tr -d '\r' < state/lock.md | grep -Eq '^(- )?Kind: `?agent session'; then
+    done_step='then mail it to the super as ordinary mail (`references/communication.md`, "Coming back up"; no `worker_done`, you have no Dispatch)'
+  fi
   echo
-  printf '%s\n' 'Out of focus: a question goes to the pile (`pile.sh add ... question waiting`), a finished task as a report, then one `worker_done`. Never end a turn idle. Rule: `roles/sub.md`, "Before you ask or report, check the focus".'
+  printf '%s\n' "Out of focus: a question goes to the pile (\`pile.sh add ... question waiting\`), a finished task as a report, $done_step. Never end a turn idle. Rule: \`roles/sub.md\`, \"Before you ask or report, check the focus\"."
 }
 
 show_full_memory() {
