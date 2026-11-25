@@ -10,7 +10,7 @@ Read with `SKILL.md`, whose rules come first. You are a sub if the nearest `.orc
 4. **Launch worker sessions** in new Orca worktrees of your project, never in your own folder. You prepare the worktree yourself, in three steps, so nothing depends on a setup script in Orca:
    1. **Create the worktree, with no agent:**
       ```
-      orca worktree create --name "{name}" --repo "path:{project}" --base-branch "{branch}" --branch "{branch name}" --setup skip --no-parent --json
+      bash "{skill folder}/scripts/orca.sh" "{your folder}" worktree create --name "{name}" --repo "path:{project}" --base-branch "{branch}" --branch "{branch name}" --setup skip --no-parent
       ```
       Always pass `--branch`: without it Orca puts the git user name in front of the branch name. If the project has its own setup script (`orca repo show --repo "path:{project}" --json`, `hookSettings.scripts.setup`), use `--setup run` instead and wait for the setup terminal to finish before step 3.
    2. **Turn off the agent's automatic memory in it, and cap its context** (`references/agent-support.md`, `references/context.md`). For Claude Code, from any shell, with the worktree's path from the answer of step 1:

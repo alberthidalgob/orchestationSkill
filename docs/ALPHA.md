@@ -27,7 +27,7 @@ Run these in order. Each one builds on the previous. After each, write what happ
 
 | # | Scenario | What to check |
 |---|----------|---------------|
-| 1 | "Set up the orchestrator" | Path questions and checks, languages, files created, local git, Orca registration, the super opens as a terminal |
+| 1 | "Set up the orchestrator" | Path questions and checks, languages, files created, local git, Orca registration, the super starts as an Orca bot (or a terminal) |
 | 2 | Add a project | Registered in Orca as git; the skill checks where Orca creates worktrees; no setup script is asked for |
 | 3 | Restart the super, and open a second super session | The lock: the first is recognized as its own, the second refuses to act |
 | 4 | A one-project task, blind mode `off` | Sub created with `--keep-open`, onboarding, `PROJECT-MAP.md`, plan with tiers; each worktree created, memory turned off and checked, worker started in it, then cleaned up |
@@ -50,7 +50,7 @@ Each fix goes in a new alpha (`0.3.0-alpha.6`...) with its entry in `CHANGELOG.m
 ## Known limits of the alpha
 
 - Blind mode `instructed` relies on instructions and an audit afterwards; the other side can be on disk.
-- The lock, the memory reload and the status line rely on the agent following the rules; there are no hooks yet.
+- In Claude Code, hooks reload the memory, guard `cd` and the records, and draw the status line. The lock and every agent without those hooks rely on the agent following the rules.
 - Turning off the memory in each worktree is a step the sub follows, not something enforced: the audit of blind sessions is the check.
 - If a project still has the setup script of an earlier alpha in Orca, remove it in the Orca app and set agent startup back to start immediately.
 - Orca entries for folders can only be removed in the Orca app.

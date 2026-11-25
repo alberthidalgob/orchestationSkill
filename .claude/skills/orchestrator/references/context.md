@@ -58,11 +58,11 @@ Memory is in files, so a reset loses nothing that was written down. In Claude Co
 3. Start in the background, then end your turn at once with one line ("Resetting my context: everything is in my files."):
 
    ```bash
-   sleep 25; MSYS_NO_PATHCONV=1 orca terminal send --terminal <your term_…> --text "/compact" --enter --wait-submit 20 --json
+   bash "{skill folder}/scripts/orca.sh" "{your folder}" terminal wait --terminal "<your term_…>" --for tui-idle --timeout-ms 600000 && bash "{skill folder}/scripts/orca.sh" "{your folder}" terminal send --terminal "<your term_…>" --text "/compact" --enter --wait-submit 20
    ```
 
-   - `MSYS_NO_PATHCONV=1` is needed in Git Bash: without it `/compact` becomes `C:/Program Files/Git/compact`.
-   - The delay must outlast the end of your turn: a command typed while the turn runs arrives as a message, not as a command.
+   - `orca.sh` sets `MSYS_NO_PATHCONV=1` for you; without it, Git Bash turns `/compact` into `C:/Program Files/Git/compact`.
+   - `terminal wait --for tui-idle` returns when the pane is idle again, so the command is typed only after your turn has ended (a command typed while the turn runs arrives as a message, not as a command). No fixed `sleep`: a long final message, the hooks or the status line can outlast any delay. If the wait times out, do not send: the session is still busy.
    - For `/clear`, Orca answers `input_accepted` with "no turn start was observed": a local command starts no model turn. That is expected, not a failure.
 4. After the reset the session is idle: the next message (the user's, the super's) wakes it with its memory reloaded. A sub resets itself only when its task is reported and it has nothing running, so nothing waits on it.
 
@@ -77,7 +77,7 @@ Facts about Orca:
 - **The next task goes to the same terminal**, once the sub has reported `worker_done` for the previous one:
 
   ```
-  orca orchestration worker-start --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the sub's term_…}" --json
+  bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the sub's term_…}"
   ```
 
   Run it through `launch.sh` (step 1 of "When the usage limit stops everything"), with `--provider <the sub's agent>` when it is not Claude: with no `--agent`, that is how the start is checked against the right limit.

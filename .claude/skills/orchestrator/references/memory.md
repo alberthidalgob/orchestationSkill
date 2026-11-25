@@ -67,13 +67,13 @@ Signal types:
 - `useful`: a source or approach that answered a question well.
 
 Before you write one (ideas from task-observer):
-- **Is it already there?** Search `signals.md` for the same rule (`grep -i <key word> state/signals.md`). If it is, write the new signal with `same as S-007` in it, so the lesson gets one more citation instead of a second wording.
+- **Is it already there?** Search `signals.md` for the same rule (`grep -i <key word> memory/signals.md`). If it is, write the new signal with `same as S-007` in it, so the lesson gets one more citation instead of a second wording.
 - **Will it happen again?** A one-off that no later task will meet (a typo in one file, a server down for an hour) is that task's context, not a signal: it goes in the task's report.
 - **Is it the second time?** When a lesson you already have is broken again, a better wording will not stop a third. Propose a barrier to the user instead (a hook, a check in a script, a default in the config, a line in the specification template) and record the proposal with the signal (`second violation of S-007, proposed: ...`).
 
 **Checkpoint at each task boundary.** When a worker reports `worker_done`, and when you close a task, write the signals still pending from it before anything else. If the user corrected nothing and nothing failed, write the one line `Signals: none` in the task's closing report instead, so the checkpoint is on record without filling `signals.md`. At task close, run `record.sh flush`, preview and apply the safe list from `cleanup.sh`, then `/compact` (`context.md`, "Resetting yourself").
 
-**`lessons.md`** is rebuilt from `signals.md` whenever you add a signal. It is the file you read at session start, so keep it short. Sections, in this order:
+**`lessons.md`** is rebuilt from `signals.md` once, when you close the task (with the flush in the checkpoint above), not at each signal: a signal only appends a line to `signals.md`. It is the file you read at session start, so keep it short. Sections, in this order:
 
 1. **Corrections from the user.** Every `corrected` signal is a confirmed lesson at once: the user is the authority. If the user later corrects it again, the newest one wins.
 2. **Confirmed.** A lesson backed by `useful` signals from at least two different tasks.
@@ -120,10 +120,10 @@ It prints the content, not an instruction to read it: a model treats hook output
 
 **Health** warns about memory that is not being kept:
 - decisions marked as corrections that no signal cites yet, and decisions with no `Correction` field (`reports.md`, "Corrections"),
-- `signals.md` newer than `lessons.md` (the lessons were not rebuilt),
+- `signals.md` newer than `lessons.md` (the lessons will be rebuilt at the task close: informative while a task is open),
 - uncommitted changes in the folder.
 
-Act on each warning before anything else: record the missing signals, rebuild the lessons, commit.
+Health is informative. Act on it before anything else only for records that were never flushed (queued records not written, uncommitted changes in the folder). Missing signals you write at the next checkpoint, and stale lessons you rebuild at the task close.
 
 **By hand,** when there is no reload block in your context (an agent without the hook, or the hook failed), or when you notice you lost context: run `bash <skill folder>/scripts/reload.sh <your folder>` and read its output (with the folder as argument it never waits for stdin), or read these files yourself:
 
@@ -135,11 +135,11 @@ The reload does not include the project's rule files: the sub reads them itself 
 Read only what you need beyond that: the open tasks, and then only the task in focus. Do not read every past task. Go to `reports/index.md` or a past task's folder only when a lesson or the user points to it.
 ## When to write
 
-- A signal: at the moment of the correction, the failure or the useful finding. Then rebuild `lessons.md`.
+- A signal: at the moment of the correction, the failure or the useful finding. `lessons.md` is rebuilt at the task close, not now.
 - A contract row: at the moment the contract is agreed or changed, with its decision.
 - A fingerprint: whenever you build or update the map.
 
 ## Pending
 
-- The same reload for Antigravity and Codex, through their own hooks (`agent-support.md`).
+- The same reload for Codex, through its own hook (`agent-support.md`); Antigravity has its compact reload already.
 - Signals proposed from the other records that are always written (issues, the pile, skill feedback). Corrections already are: every decision says whether it was one, and the reload lists those with no signal.

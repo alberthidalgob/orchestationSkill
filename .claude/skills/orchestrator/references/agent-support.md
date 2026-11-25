@@ -56,7 +56,7 @@ The strings in the table are the `limit_patterns` of `continuation.sh`: they are
 
 ### Known about Codex (codex 0.171, 2026-11-22)
 
-- Installed with npm (`npm i -g @openai/codex`); Orca needs `codex` on the PATH. Before choosing it, check `where codex`.
+- Installed with npm (`npm i -g @openai/codex`); Orca needs `codex` on the PATH. Before choosing it, check that `codex` is in `orca agent installed`.
 - **As a worker (verified):** `launch.sh ... --agent codex` started it through Orca with no one at its terminal; it read its specification and reported `worker_done` with `outcome: succeeded`. Its shell is PowerShell on Windows (`exec` tool calls).
 - **Skills:** it reads `~/.agents/skills/` (where Orca installs its own skills) and `.agents/skills/`. The orchestrator skill is linked there as a junction, like the link for Claude Code.
 - **Hooks:** `.codex/hooks.json` with `SessionStart` (`startup|resume|clear|compact`) and `PreToolUse`; the hook gets `tool_name`, `tool_input` and `cwd` on stdin, and exit 2 with the reason on stderr blocks the tool, as in Claude Code. `SessionStart` returns its context as `hookSpecificOutput.additionalContext` (what `codex-hook.sh reload` prints). `PreToolUse` runs `codex-hook.sh guard`, one hook for the directory and record checks (`guard-cd` and `guard-records` stay as aliases).
@@ -69,7 +69,7 @@ The strings in the table are the `limit_patterns` of `continuation.sh`: they are
 
 - Orca needs its CLI, `agy`, on the PATH. The desktop app alone is not enough: with only the app installed, Orca's launch fails with "agy is not recognized" (verified).
 - **Installing `agy`**: on Windows, in PowerShell (not in Git Bash, and not through an agent's `!` prefix, which runs bash): `irm https://antigravity.google/cli/install.ps1 | iex`. It installs to `%LOCALAPPDATA%\agy\bin` and adds it to the user's PATH. Then run `agy` once to log in, and restart Orca so it sees the new PATH. Installing it is the user's action.
-- **Before choosing Antigravity for any session,** check `where agy` (Windows) or `command -v agy`. A launch without it leaves a worktree with no agent, which the sub has to remove.
+- **Before choosing Antigravity for any session,** check that `antigravity` is in `orca agent installed` (the id `--agent` takes). A launch without it leaves a worktree with no agent, which the sub has to remove.
 - **First interactive run:** `agy` opens a setup wizard (theme and options) the first time it starts interactively. Launched by Orca, it waits there and the start fails with `agent_readiness: timeout`. The user runs `agy` once in a terminal and finishes the wizard; print mode (`agy -p`) does not show it, so a probe in print mode does not prove an Orca launch will work.
 - **Verified (agy 1.5.9, 2026-11-19), in a workspace with a sub that is its own git repository:**
   - Started in the sub's folder, it loads the sub's `AGENTS.md` and not the workspace's, as its documentation says.
@@ -91,3 +91,7 @@ The strings in the table are the `limit_patterns` of `continuation.sh`: they are
 
 - Antigravity: the memory reload in a session launched by Orca; a way to turn off its knowledge items if it ever writes them.
 - Codex: run its hooks in a session (the reload, the guard, the trust prompt) and a full task as a sub, in a folder Orca knows.
+
+## Why the sub creates its workers' worktrees itself
+
+Orca's guide says "Never: make checkouts yourself; let `worker-start` create a worker's workspace". The sub does it anyway, on purpose: it must write `.claude/settings.local.json` (memory off, context cap) and the blind-test filter into the worktree before the agent starts, and `worker-start` creates the workspace and starts the agent in one step. The cost is that Orca records no lineage (`--no-parent`). To keep it, pass `--parent-worktree "path:{sub folder}"` instead of `--no-parent`: the worktree then shows under the sub's folder in Orca. The first launch with it has not been checked here.

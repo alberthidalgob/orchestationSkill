@@ -128,7 +128,6 @@ Empty pile: `── login-sso (A, B) · pile empty ──`. No focus: `── no
    Nothing is left pending in login-sso. What do you want to do?
      1. Next item in the pile
      2. Something else (tell me)
-   ── focus: login-sso (A, B) · pile: 1 answer · 2 questions ──
    ```
 
    - **Next item** takes the first item of `pile.sh list`, and its task gets the focus.
