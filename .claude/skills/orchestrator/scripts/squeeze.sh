@@ -14,8 +14,8 @@
 #   --diff keeps every file header, at most 5 hunks per file, 40 lines per hunk and 30 files,
 #          and 1 line of context around each change; it says what it left out.
 # Never squeeze search output (grep, find, rg): every line of it is a result.
-# <folder>: --out, else state/out of the orchestrator folder you are in, else
-# $TMPDIR/orchestrator-out (a worker's worktree is never written to). Always exits 0.
+# <folder>: --out, else ${TMPDIR:-/tmp}/orchestrator-out. The default keeps full
+# logs outside the worktree so they stay out of record.sh commits. Always exits 0.
 
 usage() { echo "usage: squeeze.sh [<file>|-] [--diff] [--out <folder>] [--max <lines>]" >&2; exit 2; }
 src="-"; mode=log; out=""; max=80
@@ -38,10 +38,7 @@ fi
 n=$(wc -l < "$tmp" | tr -d ' ')
 if [ "$n" -le "$max" ]; then cat "$tmp"; rm -f "$tmp"; exit 0; fi
 
-if [ -z "$out" ]; then
-  if [ -f .orchestrator.json ] && [ -d state ]; then out=state/out
-  else out="${TMPDIR:-/tmp}/orchestrator-out"; fi
-fi
+out=${out:-${TMPDIR:-/tmp}/orchestrator-out}
 mkdir -p "$out" 2>/dev/null
 full="$out/$(date +%Y%m%d-%H%M%S)-$$.log"
 if mv "$tmp" "$full" 2>/dev/null || cp "$tmp" "$full" 2>/dev/null; then rm -f "$tmp" 2>/dev/null; else full=$tmp; fi

@@ -71,6 +71,7 @@ function value(path, name,    first, last, idx, key, rest, raw, start, slot) {
 }
 { json = json $0 "\n" }
 END {
+  sub(/^\357\273\277/, "", json)
   pos = 1
   value("")
   space()
