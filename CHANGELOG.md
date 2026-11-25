@@ -29,7 +29,7 @@
 - `orca.sh` (0b2630a, 7da7fbb): keeps the key fields failures need, truncates long values, prints the whole answer and the saved path on a failure; `--whole` replaces `--full` (kept as an alias); orchestration commands get `--environment local`. Scripts call it with `--whole`.
 - `statusline.sh` (2394f52): the forward to Orca runs only on a cache miss, in the background, with its own timeout.
 - `json-fields.awk`, `spec.sh`, `squeeze.sh` (e6908fb): BOM-safe JSON fields; `spec.sh` has the kinds `review-tests` and `review-code`; `squeeze.sh` saves to `${TMPDIR:-/tmp}/orchestrator-out` by default; scripts are stored with LF.
-- `reload.sh`, `codex-hook.sh`, `lock.sh` (b64c41f): hook edge cases fixed; lock liveness is read by worktree.
+- `reload.sh`, `codex-hook.sh` (b64c41f): hook edge cases fixed.
 - `launch.sh` (779a6a2): a resume that could not be queued is reported as not queued; one retry with the agent's default model after a pre-start unknown-model rejection, with a warning naming the tier to fix.
 - `resume.sh` (275f208, 4c0716e): no `--model` for a tier without one; starts go through `launch.sh`; a modeled tier's automation uses `--extra-agent-args` without `--reuse-session` (Orca refuses the pair), so it runs in a fresh session.
 - `view.sh` (3a365fa): new; builds the view of a mixed document from exact heading titles (`project-onboarding.md`).
