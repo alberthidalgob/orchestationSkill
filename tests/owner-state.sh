@@ -58,7 +58,7 @@ queued_command() {
 }
 
 bash "$scripts/create-sub.sh" "$ws" x "$caller" --no-register --no-icon
-printf '%s\n' views/ state/resume/ state/.launch.lock/ > "$scratch/expected-ignore"
+printf '%s\n' views/ state/resume/ state/.launch.lock/ state/launches/ state/continuation/ > "$scratch/expected-ignore"
 cmp -s "$scratch/expected-ignore" "$owner/.gitignore" || fail 'wrong sub .gitignore'
 
 # T9: read quota from the fixture home, but keep the queue, automation and cache in the sub.

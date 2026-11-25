@@ -8,7 +8,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
 ```
 <workspace>\                     the super: a local git repository, no remote
-├── .git\ · .gitignore            ignores subs/ (each sub has its own repository)
+├── .git\ · .gitignore            ignores subs/ (each sub has its own repository) and the usage-limit state (state/resume/, .launch.lock/, launches/, continuation/)
 ├── AGENTS.md · CLAUDE.md         the role rules; here CLAUDE.md is a full copy of AGENTS.md, with no import (agent-support.md)
 ├── .orchestrator.json            level: super, projects, agents
 ├── .claude\settings.json         automatic memory off, and the reload hook (memory.md)
@@ -17,7 +17,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 ├── memory\                       what was learned: contracts, signals, lessons
 └── subs\
     └── <project>\                one sub per project: its own local git repository
-        ├── .git\ · .gitignore    ignores views/
+        ├── .git\ · .gitignore    ignores views/ and the usage-limit state (state/resume/, .launch.lock/, launches/, continuation/)
         ├── AGENTS.md · CLAUDE.md its own copies
         ├── .orchestrator.json    level: sub, its project, tests, promotion
         ├── .claude\settings.json its own copy: the workspace's does not reach it
@@ -70,7 +70,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace and reloads the memory files at every session start and compaction (`memory.md`, "When to read"). The setup renders it with `bash <skill folder>/scripts/render.sh templates/claude-settings.json <out>`, which writes the absolute paths of bash and of the skill folder wherever it is installed,
    - `.agents\hooks.json`: as for a sub (`create-sub-orchestrator.md`, step 2), so the super can also run on Antigravity,
    - empty `state\`, `reports\`, `memory\` and `subs\` folders,
-   - `.gitignore` with `subs/`,
+   - `.gitignore` with `subs/`, `state/resume/`, `state/.launch.lock/`, `state/launches/` and `state/continuation/` (the usage-limit state, never committed),
    - `.gitattributes` with `* text=auto eol=lf`, so commits print no line-ending warnings on Windows,
    - a local git repository: `git init`, with no remote.
 

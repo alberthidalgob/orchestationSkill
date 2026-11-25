@@ -7,11 +7,12 @@
 # of references/context.md compares it with limits.usage.budget, a Claude budget: Codex rows
 # are left out, Codex has its own quota). --oldest prints the UTC time of the oldest Claude
 # call in the window, from which launch.sh works out when the window turns.
-# Reads Claude Code's transcripts (~/.claude/projects/<folder with - for : \ />*)
-# of the workspace, its subs and any --also folder (for example the worktrees
-# folder of the workers), with their subagents. One row per session with calls
-# in the window: model, calls, context of the last call and the largest, input
-# read (fresh + cache), the share of it read from the cache, output.
+# Reads Claude Code's transcripts (~/.claude/projects/<encoded folder>/) for
+# the workspace, its subs (<ws>-subs-*), and each --also folder and the folders under it, including their subagents.
+# The last line for each requestId (or message.id) within a label supplies usage.
+# Tool results carrying subagent totals are skipped. One row per session with
+# calls in the window: model, calls, context of the last call and the largest,
+# input read (fresh + cache), the share of it read from the cache, output.
 # Also reads Codex's rollouts (~/.codex/sessions/**/rollout-*.jsonl) whose cwd is
 # the workspace, a sub or an --also folder: one call per token_count event, from
 # its last_token_usage (Codex's input_tokens already includes the cached part).
@@ -44,7 +45,8 @@ projects="$HOME/.claude/projects"
 
 encode() { # C:/Git/x-y -> C--Git-x-y, as Claude Code names its project folders
   local p; p=$( (cd "$1" 2>/dev/null && (pwd -W 2>/dev/null || pwd)) || printf '%s' "$1")
-  printf '%s' "$p" | sed 's#[:\\/._ ]#-#g'
+  # In the C locale, each non-ASCII byte is replaced with one dash.
+  printf '%s' "$p" | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g'
 }
 winpath() { # the folder as Codex writes its cwd, lower case, forward slashes
   local p; p=$( (cd "$1" 2>/dev/null && (pwd -W 2>/dev/null || pwd)) || printf '%s' "$1")
@@ -53,35 +55,121 @@ winpath() { # the folder as Codex writes its cwd, lower case, forward slashes
 
 since=""
 if [ "$hours" -gt 0 ]; then
-  since=$(date -u -d "-$hours hours" +%Y-%m-%dT%H:%M:%S 2>/dev/null) || since=""
+  since=$(date -u -d "-$hours hours" +%Y-%m-%dT%H:%M:%S 2>/dev/null ||
+    date -u -v-"$hours"H +%Y-%m-%dT%H:%M:%S 2>/dev/null) || since=""
 fi
 
 prefixes=("$(encode "$ws")"); for a in "${also[@]}"; do prefixes+=("$(encode "$a")"); done
 
 claude_rows() {
   [ -d "$projects" ] || return 0
-  local first=1 pre d label f who
+  local first=1 pre d label dirs=() age=()
+  [ "$hours" -gt 0 ] && age=(-mmin "-$((10#$hours * 60 + 60))")
   for pre in "${prefixes[@]}"; do
-    for d in "$projects/$pre" "$projects/$pre"-*; do
+    dirs=("$projects/$pre")
+    # The workspace: only its own subs, never a sibling such as <ws>-old.
+    # An --also folder (the workers' worktrees folder): each worktree under it.
+    if [ "$first" = 1 ]; then dirs+=("$projects/$pre"-subs-*); else dirs+=("$projects/$pre"-*); fi
+    for d in "${dirs[@]}"; do
       [ -d "$d" ] || continue
-      label=${d#"$projects/$pre"}; label=${label#-}
-      if [ "$first" = 1 ]; then label=${label:-super}; label=$(printf '%s' "$label" | sed 's/^subs-/sub /')
-      else label="worker ${label:-$pre}"; fi
-      find "$d" -name '*.jsonl' 2>/dev/null | while read -r f; do
-        who=$label; case "$f" in */subagents/*) who="$label · subagent" ;; esac
-        grep '"usage"' "$f" 2>/dev/null | awk -v who="$who" -v since="$since" -v id="$(basename "$f" .jsonl | cut -c1-8)" '
-          function num(k,   m) { if (match($0, "\"" k "\":[0-9]+")) { m = substr($0, RSTART, RLENGTH); sub(/.*:/, "", m); return m + 0 } return 0 }
-          {
-            ts = ""; if (match($0, /"timestamp":"[^"]+"/)) ts = substr($0, RSTART + 13, 19)
-            if (since != "" && ts != "" && ts < since) next
-            if (index($0, "\"model\":\"<synthetic>\"")) next   # local notices, not model calls
-            if (match($0, /"model":"[^"]+"/)) { model = substr($0, RSTART + 9, RLENGTH - 10); sub(/^claude-/, "", model) }
-            c = num("input_tokens") + num("cache_creation_input_tokens") + num("cache_read_input_tokens")
-            calls++; read += c; cached += num("cache_read_input_tokens"); out += num("output_tokens"); last = c; if (c > max) max = c
-            if (ts != "" && (ft == "" || ts < ft)) ft = ts
+      if [ "$first" = 1 ]; then
+        label=super
+        [ "$d" = "$projects/$pre" ] || label="sub ${d#"$projects/$pre-subs-"}"
+      else
+        label="worker $pre"
+        [ "$d" = "$projects/$pre" ] || label="worker ${d#"$projects/$pre-"}"
+      fi
+      find "$d" -name '*.jsonl' "${age[@]}" 2>/dev/null |
+        awk -v label="$label" -v since="$since" '
+          # Skip a JSON value, including strings in nested objects and arrays.
+          function value_length(value,   length_read, depth, token) {
+            if (match(value, /^"([^"\\]|\\.)*"|^[^][{}",[:space:]][^,}[:space:]]*/))
+              return RLENGTH
+            while (match(value, /"([^"\\]|\\.)*"|[][{}]/)) {
+              token = substr(value, RSTART, 1)
+              length_read += RSTART + RLENGTH - 1
+              if (token == "{" || token == "[") depth++
+              if (token == "}" || token == "]") depth--
+              if (!depth) return length_read
+              value = substr(value, RSTART + RLENGTH)
+            }
+            return 0
           }
-          END { if (calls) printf "%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n", who, id, model, calls, last, max, read, cached, out, ft }'
-      done
+          function fields(object, result,   key, size) {
+            for (key in result) delete result[key]
+            if (!sub(/^[[:space:]]*\{[[:space:]]*/, "", object)) return
+            while (match(object, /^"([^"\\]|\\.)*"/)) {
+              key = substr(object, 2, RLENGTH - 2)
+              object = substr(object, RLENGTH + 1)
+              if (!sub(/^[[:space:]]*:[[:space:]]*/, "", object)) break
+              size = value_length(object)
+              if (!size) break
+              result[key] = substr(object, 1, size)
+              object = substr(object, size + 1)
+              if (!sub(/^[[:space:]]*,[[:space:]]*/, "", object)) break
+            }
+          }
+          function string(value) { return value ~ /^"/ ? substr(value, 2, length(value) - 2) : "" }
+          {
+            file = $0
+            sub(/\r$/, "", file)
+            suffix = file ~ /\/subagents\// ? " · subagent" : ""
+            while ((getline line < file) > 0) {
+              if (line !~ /"usage"[[:space:]]*:[[:space:]]*\{/) continue
+              fields(line, transcript)
+              if ("toolUseResult" in transcript) continue
+              ts = substr(string(transcript["timestamp"]), 1, 19)
+              if (since != "" && ts != "" && ts < since) continue
+              fields(transcript["message"], message)
+              model = string(message["model"])
+              if (model == "<synthetic>" || message["usage"] !~ /^\{/) continue
+              sub(/^claude-/, "", model)
+              fields(message["usage"], usage)
+              id = string(transcript["requestId"])
+              if (id == "") id = string(message["id"])
+              order++
+              key = id == "" ? order : suffix SUBSEP id
+              session[key] = file
+              position[key] = order
+              models[key] = model
+              timestamps[key] = ts
+              cache[key] = usage["cache_read_input_tokens"] + 0
+              context[key] = usage["input_tokens"] + usage["cache_creation_input_tokens"] + cache[key]
+              output[key] = usage["output_tokens"] + 0
+            }
+            close(file)
+          }
+          END {
+            # Each key holds its final line, even when a resumed session copied it.
+            for (key in session) {
+              file = session[key]
+              calls[file]++
+              read[file] += context[key]
+              cached[file] += cache[key]
+              out[file] += output[key]
+              if (position[key] > last_position[file]) {
+                last_position[file] = position[key]
+                last[file] = context[key]
+              }
+              if (models[key] != "" && position[key] > model_position[file]) {
+                model_position[file] = position[key]
+                last_model[file] = models[key]
+              }
+              if (context[key] > max[file]) max[file] = context[key]
+              ts = timestamps[key]
+              if (ts != "" && (oldest[file] == "" || ts < oldest[file])) oldest[file] = ts
+            }
+            for (file in calls) {
+              who = label (file ~ /\/subagents\// ? " · subagent" : "")
+              id = file
+              sub(/^.*\//, "", id)
+              sub(/\.jsonl$/, "", id)
+              model = last_model[file] == "" ? "-" : last_model[file]
+              printf "%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n",
+                who, substr(id, 1, 8), model, calls[file], last[file], max[file], read[file], cached[file], out[file], oldest[file]
+            }
+          }
+        '
     done
     first=0
   done
