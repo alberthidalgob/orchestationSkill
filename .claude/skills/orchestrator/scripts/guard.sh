@@ -436,7 +436,12 @@ guard() {
   input=${input%$'\n'}
   input=${input%$'\r'}
   shopt -s nocasematch
-  might_need_guard "$input" || return 0
+  # Screen only tool_input: the ids and paths around it (session_id, transcript_path,
+  # tool_use_id) often hold "cd" and would send most calls down the slow path.
+  local screen=$input
+  case "$screen" in *'"tool_input"'*) screen=${screen#*'"tool_input"'} ;; esac
+  case "$screen" in *'"tool_use_id"'*) screen=${screen%'"tool_use_id"'*} ;; esac
+  might_need_guard "$screen" || return 0
 
   export PATH="/usr/bin:/bin:$PATH"
   tool=$(jstr tool_name)

@@ -20,6 +20,13 @@ for command in 'git status' 'printf \"ready\"'; do
   [ -z "$output" ] || fail "unexpected output on early exit: $output"
 done
 
+# Ids around tool_input that contain a trigger word must not defeat the early exit.
+output=$(printf '{"session_id":"4cd2-abcd","transcript_path":"C:\\x\\state\\sessions.jsonl","tool_name":"Bash","tool_input":{"command":"git status"},"tool_use_id":"toolu_cdcd"}
+' |
+  PATH="$scratch/empty-bin" BASH_ENV="$scratch/readonly-path" "$BASH" "$scripts/guard.sh" 2>&1) ||
+  fail "early exit failed with ids around tool_input: $output"
+[ -z "$output" ] || fail "unexpected output with ids around tool_input: $output"
+
 shell_input() { # tool and command with JSON escapes already applied
   printf '{"tool_name":"%s","cwd":"%s","tool_input":{"command":"%s"}}\r\n' "$1" "$workspace" "$2"
 }
