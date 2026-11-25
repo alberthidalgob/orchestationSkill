@@ -3,13 +3,14 @@
 #
 #   session.sh pane <paneKey> <worktree>   print the reported orcaSessionId
 #   session.sh alive <orcaSessionId> [<worktree>]
+#   session.sh pane-for-id <orcaSessionId> [<worktree>]   print the current paneKey
 #
 # Exit 0 listed, 1 absent, 2 inventory unavailable or incomplete.
 
 here=$(cd "$(dirname "$0")" && pwd)
 case "${1:-}" in
   pane) [ "$#" = 3 ] || exit 2 ;;
-  alive) [ "$#" = 2 ] || [ "$#" = 3 ] || exit 2 ;;
+  alive|pane-for-id) [ "$#" = 2 ] || [ "$#" = 3 ] || exit 2 ;;
   *) exit 2 ;;
 esac
 
@@ -32,11 +33,16 @@ MODE="$1" MATCH="$2" awk -F '\t' '
     for (i in seen) {
       session = rows[i,"orcaSessionId"]
       if (session == "") continue
-      if (ENVIRON["MODE"] == "alive" && id(session) == id(ENVIRON["MATCH"])) exit 0
+      if (ENVIRON["MODE"] != "pane" && id(session) == id(ENVIRON["MATCH"])) {
+        if (ENVIRON["MODE"] == "alive") exit 0
+        pane = rows[i,"paneKey"]
+        if (pane == "" || ++matches > 1) exit 2
+      }
       if (ENVIRON["MODE"] == "pane" && rows[i,"paneKey"] == ENVIRON["MATCH"]) {
         print session
         exit 0
       }
     }
+    if (matches == 1) { print pane; exit 0 }
     exit (truncated ? 2 : 1)
   }' <<< "$fields"

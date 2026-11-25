@@ -35,12 +35,37 @@ case "$1 $2" in
     printf '%s' "$2" > "$STUB/prompt"
     echo '{"ok":true,"result":{"outcome":{"kind":"terminal","handle":"term_sub","paneKey":"tab:leaf"},"worktreeId":"folder_1","receipt":{"mode":"terminal","preferred":"terminal"},"prompt":{"delivery":"submit","outcome":"handed-to-terminal"},"placement":{"groupId":"group_1"},"operationId":"op_sub"}}' ;;
   'agent list')
+    if [ "${LIST_MODE:-}" = unavailable ]; then
+      echo '{"ok":true,"result":{"agents":[],"truncated":true}}'
+      exit 0
+    fi
     count=$(( $(cat "$STUB/polls" 2>/dev/null || echo 0) + 1 ))
     echo "$count" > "$STUB/polls"
     if [ "$count" -gt "${LIST_DELAY:-0}" ] && [ "${LIST_MODE:-}" != pending ]; then
       row=',{"paneKey":"tab:leaf","orcaSessionId":"id_sub","kind":"terminal","state":"done"}'
     else row=''; fi
     printf '{"ok":true,"result":{"agents":[{"orcaSessionId":"id_other","paneKey":"tab:other"}%s]}}\n' "$row" ;;
+  'orchestration send')
+    if [ "${SEND_MODE:-}" = refused ]; then
+      echo '{"ok":false,"error":{"code":"unknown_recipient"}}'
+      exit 1
+    fi
+    if [ "${SEND_MODE:-}" = terminal-only ] && [[ "$(arg --to "$@")" == orca_session_id:* ]]; then
+      echo '{"ok":false,"error":{"code":"session_caller_terminal_agent","message":"Messaging terminal agents by ID isn\u0027t supported yet; address its terminal instead. No message was sent."}}'
+      exit 1
+    fi
+    cat -- "$(arg --body-file "$@")" > "$STUB/mail"
+    echo '{"ok":true,"result":{"messageId":"msg_1","delivery":"relayed"}}' ;;
+  'orchestration worker-show')
+    echo '{"ok":true,"result":{"dispatchId":"ctx_legacy","terminal":"term_legacy","liveness":"live"}}' ;;
+  'terminal list')
+    echo '{"ok":true,"result":{"terminals":[{"handle":"term_wrong","tabId":"tab","leafId":"other"},{"handle":"term_sub","tabId":"tab","leafId":"leaf"},{"handle":"term_legacy"}]}}' ;;
+  'automations create')
+    echo '{"ok":true,"result":{"automation":{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}}' ;;
+  'automations list')
+    echo '{"ok":true,"result":{"automations":[],"items":[],"orphanCount":0}}' ;;
+  'automations remove')
+    echo '{"ok":true,"result":{"removed":true}}' ;;
   *) exit 99 ;;
 esac
 EOF
@@ -90,5 +115,91 @@ out=$(LAUNCH_MODE=unknown launch --prompt 'same task' --model stale --effort hig
 grep -Fxq 'session-id: id_sub' <<< "$out" || fail 'unknown model did not fall back'
 [ "$(calls 'agent launch')" = 2 ] && [ "$(calls '--model stale --effort high')" = 1 ] || fail 'default retry kept model or effort'
 printf 'same task' | cmp - "$STUB/prompt" || fail 'retry changed the prompt'
+
+queue="$ws/state/resume/claude.queue"
+limits="$HOME/.claude/orchestrator-claude-limits"
+refuse() { printf 'five_hour 98 %s\n' "$(( $(date +%s) + 3600 ))" > "$limits"; }
+reset_limits() { printf 'five_hour 20 %s\n' "$(( $(date +%s) + 18000 ))" > "$limits"; }
+replay() { bash "$scripts/resume.sh" "$ws" --run claude; }
+
+: > "$STUB/calls"
+refuse
+rc=0
+out=$(cd "$ws" && launch --spec-file "$(basename "$spec")") || rc=$?
+[ "$rc" = 3 ] && grep -q '^resume-at: ' <<< "$out" || fail 'refusal did not queue a wake'
+grep -Fq -- '--independent' "$queue" && [ "$(calls 'agent launch')" = 0 ] || fail 'queue lost independent mode'
+reset_limits
+out=$(replay)
+grep -Fxq 'session-id: id_sub' <<< "$out" || fail 'queued independent start did not replay'
+[ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'worker-start')" = 0 ] && [ ! -s "$queue" ] || fail 'replay used a worker or kept a completed job'
+tr -d '\r' < "$spec" | cmp - "$STUB/prompt" || fail 'replay lost the relative spec path'
+
+refuse
+rc=0
+launch --prompt 'queued lost reply' >/dev/null || rc=$?
+[ "$rc" = 3 ] || fail 'expected second quota refusal'
+reset_limits
+out=$(LAUNCH_MODE=lost replay)
+grep -Fq -- '--retry-launch op_lost' "$ws/state/resume/claude.reconcile" || fail 'queue lost the retry command'
+[ ! -s "$queue" ] && grep -Fq '1 reconcile' <<< "$out" || fail 'uncertain independent launch stayed ready to replay'
+
+hit() {
+  local task=$1 session=$2
+  shift 2
+  bash "$scripts/continuation.sh" hit "$ws" --task "$task" --session "$session" --agent claude \
+    --step parser --done tests --next 'mail the checkpoint' -- \
+    --independent --agent claude --worktree "path:$sub" "$@"
+}
+wake() { bash "$scripts/continuation.sh" wake "$ws" "$1"; }
+checkpoint() { printf '%s/state/continuation/%s.tsv' "$ws" "$1"; }
+
+: > "$STUB/calls"
+refuse
+hit live orca_session_id:id_sub --spec-file "$spec" >/dev/null
+reset_limits
+out=$(replay)
+grep -Fq 'resumed by mail' <<< "$out" && [ ! -s "$queue" ] || fail 'existing session checkpoint remained queued'
+grep -Fq 'orchestration send --to orca_session_id:id_sub --type dispatch --subject [live] continue --body-file' "$STUB/calls" || fail 'checkpoint was not mailed by session ID'
+grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'mail did not include the continuation spec'
+[ "$(calls 'agent launch')" = 0 ] && [ "$(calls 'worker-show')" = 0 ] || fail 'live session followed the wrong path'
+
+: > "$STUB/calls"
+hit terminal-only id_sub --spec-file "$spec" >/dev/null
+out=$(SEND_MODE=terminal-only wake terminal-only)
+grep -Fq 'resumed by mail' <<< "$out" || fail 'terminal-only Orca did not resume the existing pane'
+grep -Fq 'orchestration send --to orca_session_id:id_sub --type dispatch' "$STUB/calls" || fail 'terminal fallback skipped ID delivery'
+grep -Fq 'orchestration send --to term_sub --type dispatch' "$STUB/calls" || fail 'terminal fallback did not select the matching pane'
+[ "$(calls 'agent launch')" = 0 ] && [ "$(calls 'orchestration send')" = 2 ] || fail 'terminal fallback launched or sent extra mail'
+grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'terminal fallback lost the checkpoint'
+
+: > "$STUB/calls"
+hit gone id_gone --prompt 'original inline spec' >/dev/null
+out=$(wake gone)
+grep -Fq 'new independent session' <<< "$out" || fail 'missing session was not replaced'
+[ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] && [ "$(calls 'worker-start')" = 0 ] || fail 'replacement routed incorrectly'
+grep -Fq $'previous_session\tid_gone' "$(checkpoint gone)" && grep -Fxq $'session\tid_sub' "$(checkpoint gone)" || fail 'replacement ID was not saved'
+grep -Fxq 'original inline spec' "$STUB/prompt" && grep -Fq -- '- next: mail the checkpoint' "$STUB/prompt" || fail 'replacement prompt lost the original or continuation'
+
+: > "$STUB/calls"
+hit unavailable id_sub --spec-file "$spec" >/dev/null
+if LIST_MODE=unavailable wake unavailable > "$STUB/error" 2>&1; then fail 'incomplete inventory accepted'; fi
+grep -Fq 'could not verify independent session' "$STUB/error" || fail 'incomplete inventory gave no reason'
+[ "$(calls 'agent launch')" = 0 ] && [ "$(calls 'orchestration send')" = 0 ] || fail 'incomplete inventory caused a start or send'
+
+: > "$STUB/calls"
+hit refused id_sub --spec-file "$spec" >/dev/null
+if SEND_MODE=refused wake refused > "$STUB/error" 2>&1; then fail 'mail refusal accepted'; fi
+grep -Fq 'was not confirmed' "$STUB/error" || fail 'mail refusal gave no reason'
+if wake refused > "$STUB/error" 2>&1; then fail 'uncertain mail replayed'; fi
+[ "$(calls 'agent launch')" = 0 ] && [ "$(calls 'orchestration send')" = 1 ] || fail 'mail refusal caused a retry or a new launch'
+
+: > "$STUB/calls"
+bash "$scripts/continuation.sh" hit "$ws" --task legacy --dispatch ctx_legacy --terminal term_legacy \
+  --agent claude --step read --done tests --next 'resume the legacy sub' -- \
+  --keep-open --agent claude --worktree "path:$sub" --spec-file "$spec" >/dev/null
+out=$(wake legacy)
+grep -Fq 'resumed in its own session' <<< "$out" || fail 'legacy sub failed to wake'
+grep -Fq 'orchestration send --to term_legacy --type status' "$STUB/calls" || fail 'legacy dispatch did not use its terminal'
+[ "$(calls 'agent list')" = 0 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'legacy dispatch used independent mode'
 
 echo 'independent session tests passed'
