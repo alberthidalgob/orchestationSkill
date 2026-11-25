@@ -102,7 +102,7 @@ save() { # save <folder> <message> [<file>...]: commit only those files (paths i
   local d=$1 m=$2 rc=0; shift 2
   git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || return 0
   if [ $# -eq 0 ]; then
-    git_retry -C "$d" add -A -- . ':(exclude)state/.record.lock' ':(exclude)state/.record.lock.stale.*' ':(exclude)state/pending-records.flushing.*' || rc=$?
+    git_retry -C "$d" add -A -- . ':(exclude)state/.record.lock' ':(exclude)state/.record.lock.stale.*' ':(exclude)state/.record.lock.dead.*' ':(exclude)state/pending-records.flushing.*' || rc=$?
     if [ "$rc" = 0 ]; then
       git -C "$d" diff --cached --quiet 2>/dev/null && return 0
       git_retry -C "$d" commit -q -m "$m" || rc=$?
