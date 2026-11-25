@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # orca.sh: run one Orca command for an orchestrator, record it and give back only what matters
-# (references/context.md, "Keep the context from growing"; SKILL.md, debug mode).
+# (references/context.md, "Keep the context from growing"; references/orca-commands.md, debug mode).
 #
 #   orca.sh <folder> [--full] <orca arguments...>
 #   orca.sh <folder> orchestration worker-start --spec-file s.md --task-title "T-1" ...

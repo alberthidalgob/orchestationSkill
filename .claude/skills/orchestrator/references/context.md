@@ -2,7 +2,7 @@
 
 Every call of a session re-reads its whole context. A session at 200k tokens pays 200k on every step, even to write one log line. What costs is not what a session writes but how long its context grows and how many calls it makes on it.
 
-Seen in the alpha (2026-11-19, Claude Code 2.1.328, `scripts/tokens.sh`):
+Measured with `scripts/tokens.sh`:
 
 | Session | Calls | Context reached | Read in total |
 |---|---:|---:|---:|
@@ -11,7 +11,7 @@ Seen in the alpha (2026-11-19, Claude Code 2.1.328, `scripts/tokens.sh`):
 | A sub, one session across several tasks | 173 | 240k | 26M |
 | A light reader (subagent) | ~45 | ~65k | ~2.5M |
 
-A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, the reload block) before doing anything. The 5-hour usage limit stopped every session at once (SI-012, SI-013).
+A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, the reload block) before doing anything. The 5-hour usage limit stopped every session at once.
 
 ## The rules
 
@@ -24,10 +24,10 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
    - Past `hard` (default 160000): reset now. Write down where you are first.
    - A worker past `hard` is not left running: its sub stops it at its next report, records where it got to, and starts a new worker on the rest. If one task needs more, split it (`sdd-cycle.md`).
 3. **Keep the context from growing:**
-   - Never read bulk yourself (pages, logs, transcripts, long Orca answers): a `light` reader does, and gives back extracts (`SKILL.md`, "Read cheap, understand strong").
+   - Never read bulk yourself (pages, logs, transcripts, long Orca answers): a `light` reader does, and gives back extracts (`references/agents-and-tiers.md`, "Read cheap, understand strong").
    - Run Orca through `scripts/orca.sh`: an action gives back one line of key fields instead of the whole JSON, and its debug line is written in the same call.
    - Load `SKILL.md` and only the reference the current step needs; the reload block already gives your state.
-   - **Bookkeeping in one call.** During a task, queue each record with `record.sh --queue` (task, session, decision, debug): one line in `state/pending-records`, nothing else written, no commit, and the file survives a crash. A queued decision still prints its D-NNN, to cite at once. At the task's end, `record.sh flush <folder>` writes them all where they belong, with the time each was queued, in one commit. A record that must be seen at once by someone else (a session the super reads, a decision the user asked for now) is written directly with `record.sh <command>`, which also commits. A hook refuses hand edits of the records and of the queue (`reports.md`, "Records"). Measured (2026-11-23, `reports/setup/2026-11-23-sub-calls.md` in the workspace): 8–11 separate `record.sh` calls per sub per task, each one a turn that re-reads the whole context.
+   - **Bookkeeping in one call.** During a task, queue each record with `record.sh --queue` (task, session, decision, debug): one line in `state/pending-records`, nothing else written, no commit, and the file survives a crash. A queued decision still prints its D-NNN, to cite at once. At the task's end, `record.sh flush <folder>` writes them all where they belong, with the time each was queued, in one commit. A record that must be seen at once by someone else (a session the super reads, a decision the user asked for now) is written directly with `record.sh <command>`, which also commits. A hook refuses hand edits of the records and of the queue (`reports.md`, "Records"). Measured: 8–11 separate `record.sh` calls per sub per task, each one a turn that re-reads the whole context.
    - **Read in one call.** When a step needs several files, read them all in one call (`cat a b c`, or one `sed -n` per file in one command), not one call each.
    - **Long output** (idea from Headroom). Pipe a long build, test run or diff through `scripts/squeeze.sh` (`<command> 2>&1 | bash <skill folder>/scripts/squeeze.sh [--diff]; echo "exit: ${PIPESTATUS[0]}"`): it keeps the errors, failures, stack traces, summary lines and each warning once, saves the whole output and prints its path, so you read more only where the excerpt is not enough. Output of 80 lines or fewer passes through. Never squeeze search output (`grep`, `find`): every line is a result. Squeeze only new output, never what is already in your context: changing what is there breaks the prompt cache, which costs more than it saves. A specification gives paths and excerpts, never a pasted log.
 4. **Measure.** `scripts/tokens.sh <workspace> [--hours N] [--also <worktrees folder>]` prints one row per session (calls, context now and at most, tokens read, the share read from the cache, output) for the last N hours (default 5, the usage window), Claude Code, Codex and Antigravity sessions alike (Antigravity only where `history.jsonl` ties the conversation to its folder; "Gaps" below). The super runs it at the end of each task and when the user asks, and adds it to `reports/token-usage.md` as a snapshot with what drove the cost. A low cache share means the context keeps changing at its start, which costs more than its size says.
@@ -36,14 +36,14 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
 
 **Automatic, in Claude Code.** The skill's settings (`templates/claude-settings.json`, `templates/bot-claude-settings.json`) set `"autoCompactWindow": 160000`: Claude Code compacts the conversation by itself as the context nears that size, in terminals and in a bot's chat alike, and the `SessionStart` hook reloads the memory after it. Nobody has to remember it. Verified (Claude Code 2.1.330, 2026-11-22): a session with the window at 100000 compacted itself three times while reading files (`compact_boundary`, `trigger: auto`, at 66k–140k). The minimum is 100000; it only lowers a larger window. It is a ceiling, not the rule: the compact at each task's end below keeps the context far lower.
 
-**At each task's end: flush, then compact.** This is the rule, not an option. Measured (2026-11-23, `reports/setup/2026-11-23-sub-calls.md`): two subs ran at 80–126k for a whole working day, about 110 calls each, because nobody compacted between tasks; every call re-reads the whole context, so the bill is calls × context. A fresh session costs ~50k to reload, so the user chose `/compact` at each task's end over a reset by size.
+**At each task's end: flush, then compact.** This is the rule, not an option. Measured: two subs ran at 80–126k for a whole working day, about 110 calls each, because nobody compacted between tasks; every call re-reads the whole context, so the bill is calls × context. A fresh session costs ~50k to reload, so the user chose `/compact` at each task's end over a reset by size.
 1. Close the task: report it, then `record.sh flush <folder>` (one call, one commit; it names any record it could not write).
 2. If you are a sub, run `cleanup.sh <folder>` and then `cleanup.sh <folder> --apply` for the safe list. Show the user the approval list (`roles/sub.md`, step 5).
 3. `/compact`, scheduled as in "How to type it" below. The `PreCompact` hook (`scripts/precompact.sh`, in the skill's settings) flushes again first, so a compact that Claude Code starts on its own mid-task, or a flush you forgot, loses no record.
 4. After the compact, the reload block gives your state. Read everything the next step needs in **one** call, not file by file.
 
 **Other agents:**
-- Antigravity (agy 1.5.12) compacts by itself too, has `/compact`, and lets you choose the size of the context window. Its program reads an environment variable `AGY_CLI_AUTO_COMPACT_OVERRIDE` (found in the program on 2026-11-22). Its format is not known yet, and a test is pending until the Gemini quota is back.
+- Antigravity (agy 1.5.12) compacts by itself too, has `/compact`, and lets you choose the size of the context window. Its program reads an environment variable `AGY_CLI_AUTO_COMPACT_OVERRIDE`. Its format is not known yet, and a test is pending until the Gemini quota is back.
 - Codex: `model_auto_compact_token_limit = 160000` in the folder's `.codex/config.toml` (`templates/codex-config.toml`); it also has `/compact`. Found in the program, to verify in a session.
 
 Memory is in files, so a reset loses nothing that was written down. In Claude Code, `/clear` empties the conversation and `/compact` replaces it with a summary; both run the `SessionStart` hook, which prints the memory back (`memory.md`).
@@ -51,7 +51,7 @@ Memory is in files, so a reset loses nothing that was written down. In Claude Co
 - **`/compact`** at each task's end (above), and in the middle of a task past `hard`: the summary keeps the thread of the conversation.
 - **`/clear`** only when the user asks for it or the summary itself has gone wrong: it reloads from the files alone (~50k).
 
-**How to type it.** Only the session itself can type into its own pane, and only while it is idle (Orca: "never type into another agent's input"). So the session schedules the command and ends its turn (verified 2026-11-19, Claude Code 2.1.328, SW-008):
+**How to type it.** Only the session itself can type into its own pane, and only while it is idle (Orca: "never type into another agent's input"). So the session schedules the command and ends its turn:
 
 1. Write everything down: state, the task's next step, open questions. `record.sh flush <folder>`, then commit anything else.
 2. Find your terminal: `orca terminal show --json` (`term_…`).
@@ -61,7 +61,7 @@ Memory is in files, so a reset loses nothing that was written down. In Claude Co
    sleep 25; MSYS_NO_PATHCONV=1 orca terminal send --terminal <your term_…> --text "/compact" --enter --wait-submit 20 --json
    ```
 
-   - `MSYS_NO_PATHCONV=1` is needed in Git Bash: without it `/compact` becomes `C:/Program Files/Git/compact` (SI-015, seen with `/clear`).
+   - `MSYS_NO_PATHCONV=1` is needed in Git Bash: without it `/compact` becomes `C:/Program Files/Git/compact`.
    - The delay must outlast the end of your turn: a command typed while the turn runs arrives as a message, not as a command.
    - For `/clear`, Orca answers `input_accepted` with "no turn start was observed": a local command starts no model turn. That is expected, not a failure.
 4. After the reset the session is idle: the next message (the user's, the super's) wakes it with its memory reloaded. A sub resets itself only when its task is reported and it has nothing running, so nothing waits on it.
@@ -72,7 +72,7 @@ Other agents:
 
 ## Giving a sub its next task
 
-Verified (Orca 1.4.266, 2026-11-20, with a probe worker; SI-007, SI-010, SM-008, SM-013, SM-015):
+Facts about Orca:
 
 - **The next task goes to the same terminal**, once the sub has reported `worker_done` for the previous one:
 
@@ -84,7 +84,7 @@ Verified (Orca 1.4.266, 2026-11-20, with a probe worker; SI-007, SI-010, SM-008,
 
   The sub keeps its conversation (the probe recalled a word from the task before), its terminal stays retained, and the start gets a **new dispatch and Orca task ID**: record them in `state/sessions.md`. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the sub's first start receipt. Before `autoReleaseAt` this also cancels an automatic release; a sub started with `--keep-open` has none.
 - See communication.md, Messages to subs.
-- **A session waiting for an answer asks with `orca orchestration ask`** and ends its turn: the coordinator gets a `question`, no "Worker stopped without reporting" escalation is raised, and the reply wakes the session (verified). A sub that ends its turn while waiting for its own workers still raises that escalation. The super checks the sub's last report: if it said it waits for its workers, the super does nothing and ends its turn, without writing to the sub (a message re-arms the escalation; seen in the alpha, SM-013).
+- **A session waiting for an answer asks with `orca orchestration ask`** and ends its turn: the coordinator gets a `question`, no "Worker stopped without reporting" escalation is raised, and the reply wakes the session (verified). A sub that ends its turn while waiting for its own workers still raises that escalation. The super checks the sub's last report: if it said it waits for its workers, the super does nothing and ends its turn, without writing to the sub (a message re-arms the escalation).
 - **Its context:** each task adds to the sub's conversation. Past `limits.context.reset`, the sub resets itself at the end of its task (above) before the next one is given.
 - **Its identity is its terminal**, which stays the same across tasks and `/clear`; the dispatch changes with every task. The sub writes both in its lock, and a lock with its own terminal is its own. A new session of the sub, in another terminal, checks the old lock as usual: a `followUpOf` predecessor whose dispatch is settled is gone, and the lock is replaced with no question.
 
@@ -92,9 +92,9 @@ Verified (Orca 1.4.266, 2026-11-20, with a probe worker; SI-007, SI-010, SM-008,
 
 ## When the usage limit stops everything
 
-The usage limit stops every session of the agent at once. Claude Code says so ("limit reached", "continuing automatically at …"), and an Orca restart in the meantime can lose every terminal (SI-013).
+The usage limit stops every session of the agent at once. Claude Code says so ("limit reached", "continuing automatically at …"), and an Orca restart in the meantime can lose every terminal.
 
-1. **Before it: the usage check.** `limits.usage` in the super's `.orchestrator.json` sets the window, a budget of tokens read in it, and the workers' worktrees folder: `{ "window_hours": 5, "budget": <tokens>, "worktrees": "<folder>" }`. Nobody publishes the plan's limit in tokens: the user sets the budget from experience (in the alpha, the 5-hour limit of a Claude plan came at about 30M tokens read; SI-012), and `null` turns the check off. Every orchestrator, super or sub, starts its subs and workers through the check, never with a bare `worker-start`:
+1. **Before it: the usage check.** `limits.usage` in the super's `.orchestrator.json` sets the window, a budget of tokens read in it, and the workers' worktrees folder: `{ "window_hours": 5, "budget": <tokens>, "worktrees": "<folder>" }`. Nobody publishes the plan's limit in tokens: the user sets the budget from experience (in the alpha, the 5-hour limit of a Claude plan came at about 30M tokens read), and `null` turns the check off. Every orchestrator, super or sub, starts its subs and workers through the check, never with a bare `worker-start`:
 
    ```bash
    bash "{skill folder}/scripts/launch.sh" "{your folder}" [--essential] [--no-resume] [--provider "{P}"] "{worker-start arguments...}"
@@ -107,7 +107,7 @@ The usage limit stops every session of the agent at once. Claude Code says so ("
    - **Any other agent:** its quota is not readable here; the start goes on with a note, and a limit hit mid-work is handled as in step 2.
    - When `quota.sh` cannot read a source, `launch.sh` falls back to its last reading, `state/resume/<P>.last` ("Resuming on its own", step 1).
 
-   A refused start prints `resume-at: <ISO time, UTC>` and queues itself for the automatic resume (below); `--no-resume` only prints the time. Starts are taken one at a time under a lock. Verified on the alpha's transcripts (2026-11-22): 42 % went on, 85 % was refused without `--essential`, 253 % was refused.
+   A refused start prints `resume-at: <ISO time, UTC>` and queues itself for the automatic resume (below); `--no-resume` only prints the time. Starts are taken one at a time under a lock. Verified on the alpha's transcripts: 42 % went on, 85 % was refused without `--essential`, 253 % was refused.
    - below 80 % of the limit (the budget, or the provider's own): go on;
    - from 80 %: start nothing new that is not needed to finish the open step (`--essential`); tell the user once, with the table (`tokens.sh` without `--total`);
    - from 95 %: every orchestrator writes down where it is and commits (the next session will resume from that), and no session is started until the window turns.
@@ -125,9 +125,9 @@ The usage limit stops every session of the agent at once. Claude Code says so ("
    - Record what was lost and relaunched as a decision.
 
 
-### Resuming on its own (SB-005, the user's request)
+### Resuming on its own
 
-When the limit stops a start or a session, the resume is scheduled by a script, so neither the user nor the super has to do it by hand (the user's request, 2026-11-23). The numbered steps below follow the scripts, in this order: a refused start, the state it leaves, the automation, a stopped task, the wake, the run, the records that find a stopped worker, and what the woken session does.
+When the limit stops a start or a session, the resume is scheduled by a script, so neither the user nor the super has to do it by hand. The numbered steps below follow the scripts, in this order: a refused start, the state it leaves, the automation, a stopped task, the wake, the run, the records that find a stopped worker, and what the woken session does.
 
 1. **A start refused by `launch.sh`** (at 80 % of a short window without `--essential`, or from 95 %) prints `resume-at: <ISO time, UTC>` and queues its own command with `scripts/resume.sh --provider <its provider>`. The time is the latest reset of the refusing windows (Codex's `resets_at`, Claude's from the status line) plus 5 minutes. For the Claude token budget it is the oldest call of the window (`tokens.sh --oldest`) plus `window_hours`, plus 5 minutes.
    - **The gate, per kind of window.** A short window (Claude's 5-hour limit, Codex's primary, the token budget) is refused from 80 % unless `--essential`, and from 95 % always. A long window (Claude's weekly limit, Codex's secondary) only prints a note below 95 %, and is refused from 95 %.
@@ -181,7 +181,7 @@ When the limit stops a start or a session, the resume is scheduled by a script, 
    - When the queue is empty, resume the workspace as "After a crash or restart, resume" says and tell the user what was relaunched, what was refused again and what is in `.dead` or `.reconcile`.
    - A legacy `resume-queue*.sh.running` file may hold commands already dispatched. It is migrated as `<P>.queue.running` and needs the same check before replay. If an interrupted process left a lock directory, remove it only after confirming the owner and its command have stopped.
 
-   Verified (2026-11-23, Orca 1.4.272, CLI help): `worker-start --retry-request` requires an earlier request ID, and `worker-show` requires a Dispatch ID. The queue has neither when replay is interrupted before the receipt arrives.
+   Checked in the CLI help of Orca 1.4.272: `worker-start --retry-request` requires an earlier request ID, and `worker-show` requires a Dispatch ID. The queue has neither when replay is interrupted before the receipt arrives.
 7. **Records of every start, and `scan`.** `launch.sh` writes `state/launches/<dispatch>.argv` after each start: one `key TAB value` line each for `argv` (the original arguments, paths made absolute), `dispatch`, `terminal`, `agent`, `model`, `name` and `started`. A failed write is reported and never changes the exit code.
    - `continuation.sh scan <owner folder>` finds a worker that stopped on a usage limit without calling `hit`. For each `.argv` with no checkpoint it reads the worker (`worker-show`); a completed task deletes the record. When the worker is not busy it reads the last 40 lines of its terminal and matches them against the limit message of its agent (`limit_patterns` in `continuation.sh`; claude, codex and antigravity only; **not verified live**, see `agent-support.md`). A match runs `hit` with the recorded `argv`, and `step`, `done` and `next` set to "unknown (found by scan)" and "continue the task from its spec and its last commit".
    - A worker that ended with its terminal gone and no checkpoint is reported as `scan: <dispatch> ended without a checkpoint`, and its record is deleted. A failed read keeps the record for next time.
@@ -193,7 +193,7 @@ When the limit stops a start or a session, the resume is scheduled by a script, 
    - **Antigravity**: the PreInvocation hook prints the reload in compact mode at every user turn, the "Usage limit" section included. Implemented, tested by fixture; not verified live.
 9. **Sessions that survived** resume by themselves when the window turns (Claude Code continues the turn it was in): the resume only relaunches what is gone, and never starts a second session of a sub that is alive (`SKILL.md`, the lock check).
 
-Verified (2026-11-23, Orca 1.4.266): `resume.sh` created a bot automation with `--once --by`, kept it for a later time, replaced it for an earlier one, and `--run` removed it and reran the queue. Per provider (2026-11-23, Orca stubbed): separate queues and automations for claude, codex and antigravity, each kept, replaced and run on its own. To verify: that the automation fires at the minute and the bot's chat runs the resume as written. Mid-task continuation is **tested by fixture only** (`tests/quota-continuation.sh`, stubbed Orca, fake limits and rollouts): the checkpoint, the reset from each source, the unknown reset, overlapping wakes, an expired terminal, a rearm, a completed task and a failed schedule. Not verified live: that `send --to <terminal>` wakes a session stopped on its limit, and the exact `worker-show` liveness of such a session.
+Checked with Orca 1.4.266: `resume.sh` created a bot automation with `--once --by`, kept it for a later time, replaced it for an earlier one, and `--run` removed it and reran the queue. Per provider (2026-11-23, Orca stubbed): separate queues and automations for claude, codex and antigravity, each kept, replaced and run on its own. To verify: that the automation fires at the minute and the bot's chat runs the resume as written. Mid-task continuation is **tested by fixture only** (`tests/quota-continuation.sh`, stubbed Orca, fake limits and rollouts): the checkpoint, the reset from each source, the unknown reset, overlapping wakes, an expired terminal, a rearm, a completed task and a failed schedule. Not verified live: that `send --to <terminal>` wakes a session stopped on its limit, and the exact `worker-show` liveness of such a session.
 
 **Gaps, documented instead of guessed:** Claude's limits are only as fresh as the last status-line refresh of an orchestrator session, and only the token budget is checked when none has run; a Codex quota is read only from a rollout of the last 5 hours; Antigravity's quota is not readable without a model turn, so its starts are not checked before they run; `tokens.sh` counts an Antigravity conversation only when `history.jsonl` ties its ID to a folder; agents other than these three are not checked before start.
 

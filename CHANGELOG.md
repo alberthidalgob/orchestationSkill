@@ -13,7 +13,34 @@
 - A wake counts as delivered only when Orca answers `ok: true` with no `follow_up`; an unverifiable session is reconciled, never treated as gone. `rearm` prints "rearmed" only when the wake was scheduled; otherwise it prints an error and keeps the exit code.
 - `create-sub.sh` ignores `state/launches/` and `state/continuation/` in the sub's `.gitignore`.
 - A timed-out launch leaves the current owner's lock in place. Resume replay saves progress per command and retains an unconfirmed dispatch for reconciliation before continuing.
-- Project and sub folder onboarding now selects and stages icons before Orca registration, then records the verified icon or the pending settings change (SB-011).
+- Project and sub folder onboarding now selects and stages icons before Orca registration, then records the verified icon or the pending settings change.
+
+### Background (moved out of the skill's files)
+The skill's files no longer carry incident IDs or "seen in the alpha" notes. The history is here. Each ID is one incident of the alpha, with the rule it led to:
+- SI-001: `Set-Content` wrote the ANSI code page and broke `·`. Rule: write files with the file tools or bash (`references/reports.md`).
+- SI-002: a late commit made the super's Health warning stale. Rule: commit before the super starts (`references/workspace-setup.md`).
+- SI-005: a new rule file or test folder changed no hash. Rule: the project map keeps a `Tree:` line (`references/memory.md`).
+- SI-006, SI-018: a `cd` into another orchestrator's folder changed the role. Rule: `scripts/guard-cd.sh` refuses it (`references/orca-commands.md`).
+- SI-007, SI-010, SM-008, SM-013, SM-015: facts about Orca measured with a probe worker, Orca 1.4.266, 2026-11-20 (`references/context.md`, "Facts about Orca").
+- SI-008: the super wrote outside its folder. Rule: only to create a new repository, never code (`references/workspace-setup.md`).
+- SI-011: hand-written times drifted up to 30 minutes. Rule: `record.sh` writes them from the clock.
+- SI-012, SI-013: the 5-hour usage limit stopped every session at once, and an Orca restart lost the terminals. Rule: `limits.usage` and `continuation.sh` (`references/context.md`).
+- SI-014: specifications did not name the full path of `pile.sh`. Rule: write it in every specification.
+- SI-015: Git Bash turned `/compact` into a Windows path. Rule: `MSYS_NO_PATHCONV=1`.
+- SI-016, SI-017: `reload.sh` read a wrong table and waited on an open stdin (fixed in the script).
+- SI-019: a second session in the same folder gave two `worker_done` for one sub. Rule: the session lock (`references/session-lock.md`).
+- SB-001: an `unverifiable` session with `state: abandoned` is not a live one.
+- SB-002, SB-003: questions go to the bot's chat, not a terminal; an option's detail is optional (`references/super-bot.md`).
+- SB-004: Orca has no `orca bot` command for an avatar (Orca 1.4.266).
+- SB-005: the user asked for resuming on its own (`references/context.md`).
+- SB-011: Orca detects a root `icon.png` on Git registration (Orca 1.4.266).
+- SM-003, SM-011: a new repository has no rules, docs or tests to map (`references/project-onboarding.md`).
+- SM-004: Orca's preamble asks for three sentences in `worker_done`.
+- SM-005, SM-006: a long inline `--body` broke in Windows PowerShell 5.1, and several heredocs in one call failed together.
+- SM-009: after setup ends, the super offers to take the pile.
+- SW-008: a session schedules `/compact` and ends its turn (Claude Code 2.1.328).
+- Dates and versions removed from the facts: Orca 1.4.266 and 1.4.272, Claude Code 2.1.319, 2.1.328 and 2.1.330, `agy` 1.5.9 and 1.5.12, codex 0.171; checks of 2026-11-10, 2026-11-16, 2026-11-19, 2026-11-20, 2026-11-22 and 2026-11-23.
+- Rules moved out of `SKILL.md` (now 60 lines): which rule wins, security and decisions to `references/rules.md`; the tree and the folder and session to `references/orchestrator-model.md`; Orca commands to `references/orca-commands.md`; agents and tiers to `references/agents-and-tiers.md`; the autonomous-mode summary to `references/autonomous-mode.md`.
 
 ## 0.3.0-alpha.6 · 2026-11-22
 

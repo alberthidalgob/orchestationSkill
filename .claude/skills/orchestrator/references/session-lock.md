@@ -1,6 +1,6 @@
 # The session lock
 
-One active session per folder (`SKILL.md`, "An orchestrator is a folder and a session"). This is how you check it.
+One active session per folder (`references/orchestrator-model.md`). This is how you check it.
 
 The active session is recorded in `state/lock.md`, with its identity, its kind and the time. Before acting, check it. Its format, one line each: `- Identity: <term_… | dispatch ID | orca_session_id:…>`, `- Kind: <terminal | dispatch | bot chat> (<role and how it was opened>)`, `- Since: <time from record.sh now>`, and on a takeover `- Previous: <identity> (<why it is gone>)`.
 
@@ -18,6 +18,6 @@ The active session is recorded in `state/lock.md`, with its identity, its kind a
   - A predecessor of yours: a sub reopened by a `send` is a new dispatch whose `worker-show` gives `followUpOf: <the dispatch in the lock>` (`references/context.md`). Replace the lock with no question and no decision; note the new dispatch in `state/sessions.md`.
   - Orca does not answer, or the identity cannot be checked: ask the user whether to take over.
 
-**A sub also checks Orca,** because two dispatches can end up in the same folder (seen in the alpha: two `worker_done` for one sub, SI-019). Run `orca orchestration worker-list --json` and look for rows whose `workspace` ends with your folder and whose `liveness` is `live`. A gone session can stay listed as `unverifiable` (with `state: abandoned`): that is not a live one (seen by the super bot, SB-001). Another one besides you (and not your `followUpOf` predecessor): do nothing in the folder and tell the super, with both dispatch IDs.
+**A sub also checks Orca,** because two dispatches can end up in the same folder. Run `orca orchestration worker-list --json` and look for rows whose `workspace` ends with your folder and whose `liveness` is `live`. A gone session can stay listed as `unverifiable` (with `state: abandoned`): that is not a live one. Another one besides you (and not your `followUpOf` predecessor): do nothing in the folder and tell the super, with both dispatch IDs.
 
 Remove your lock when your session closes cleanly. The super checks a sub's lock the same way before relaunching it, so it never starts two sessions of the same sub. The reload block of the `SessionStart` hook shows the lock first; the check itself is yours (`AGENTS.md` asks for it before anything else).

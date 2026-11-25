@@ -38,7 +38,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 
 ```
 .claude/skills/orchestrator/       the skill (installed for your user, see Usage)
-├── SKILL.md                       roles, tree, decisions, Orca
+├── SKILL.md                       critical rules and a map of the files
 ├── templates/
 │   ├── AGENTS.md                  copied into every orchestrator folder: the role rules
 │   ├── CLAUDE.md                  copied too: imports AGENTS.md for Claude Code

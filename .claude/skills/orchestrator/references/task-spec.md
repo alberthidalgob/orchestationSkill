@@ -12,4 +12,4 @@ The script fills the reporting rules, branch conventions and blind limits from t
 
 For workers that commit, write out the applicable **Contributing** rules from `PROJECT-MAP.md`. Give the actual branch, commit format and scope, required checks, files never to commit, and PR destination or handoff. Blind limits apply to these instructions. Resolve a conflict between blind mode and required pre-commit tests with the user during onboarding (`project-onboarding.md`, “Conflicts with the cycle”). Give a code worker only the behavior extracts from mixed documents. Give log paths and short excerpts.
 
-Write in complete sentences. The specification is the receiver's prompt. On 2026-11-23, one sub made 13 Write calls for specifications (`reports/setup/2026-11-23-sub-calls.md` in the workspace). Generate the fixed parts and fill the task section once.
+Write in complete sentences. The specification is the receiver's prompt. One sub made 13 Write calls for specifications. Generate the fixed parts and fill the task section once.
