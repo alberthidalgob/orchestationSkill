@@ -21,8 +21,10 @@
 # for retry on the next call. The automation name carries a digest of the owner path, so equal folder
 # names never collide; a legacy name without it is ours only by saved id or a prompt naming this
 # folder. The prompt makes the new session run only resume.sh <workspace> --run P,
-# which is also printed by reload.sh ("Usage limit"). The command removes the automation,
-# reruns queued commands in order, and schedules another run if a command refuses on quota
+# which is also printed by reload.sh ("Usage limit"). The command moves the automation to a near
+# retry 5 minutes on, reruns queued commands in order, each leaving the queue as it finishes, so
+# a run cut short resumes after its last finished line. The automation is removed once the queue
+# is empty, or rearmed at the latest refusal if a command refuses on quota
 # (exit 3 with the new time in $ORCHESTRATOR_RESUME_QUOTA, as launch.sh and continuation.sh do).
 # An unconfirmed start goes to the reconciliation file, with a launch retry command when Orca
 # gave an operation ID.
@@ -442,6 +444,11 @@ read_replay_command() {
   esac
 }
 
+# A cut replay is retried 5 minutes on, not at the next backoff.
+near_retry() {
+  date_at "$(( $(date +%s) + 300 ))" -u +%Y-%m-%dT%H:%M:%SZ
+}
+
 replay_backoff() {
   local file="$state/$prov.backoff" count=0 delay tmp
   if [ -f "$file" ]; then
@@ -501,7 +508,21 @@ if [ "$run" = 1 ]; then
   kept_lines=()
   read_head || exit 1
   echo "provider: $prov"
-  remove_resume_automation || exit 1
+  if [ "$found" = 0 ]; then
+    remove_resume_automation || exit 1
+  else
+    # The automation stays until the queue is replayed: a run cut short (a tool call ends at
+    # 2 minutes) is resumed by a near retry. Each finished line leaves the queue at once.
+    queued=$(awk 'END { print NR }' "$queue") || queued=0
+    if [ "$queued" -gt 1 ]; then
+      echo "note: $queued commands queued: run this in the background, a tool call is cut at 2 minutes (a cut run resumes from the resume automation)"
+    fi
+    unlock || exit 1
+    bash "$here/resume.sh" "$ws" --provider "$prov" "$(near_retry)" > /dev/null ||
+      echo "resume.sh: could not arm the near retry; a cut run waits for the next manual --run" >&2
+    acquire || exit 1
+    read_head || exit 1
+  fi
   quota_at=
   while [ "$found" = 1 ]; do
     command=${line#"$inflight"}
@@ -568,8 +589,12 @@ if [ "$run" = 1 ]; then
     kept_count=$(awk 'END { print NR }' "$queue") || exit 1
     run_rc=1
     if [ -z "$at" ]; then
-      at=$(replay_backoff) || echo "resume.sh: could not set the replay backoff" >&2
+      at=$(replay_backoff) || echo "resume.sh: could not set the replay backoff (the near retry stays)" >&2
     fi
+  fi
+  # The near retry is replaced by the later time, or removed with an empty queue.
+  if [ -n "$at" ] || [ ! -s "$queue" ]; then
+    remove_resume_automation "$([ -s "$queue" ] || echo ' (queue empty)')" || exit 1
   fi
   unlock || exit 1
   if [ -n "$at" ]; then
@@ -647,7 +672,7 @@ while IFS=$'\t' read -r id listed_name listed_prompt; do
   fi
   candidates+=("$id")
   if [ "$id" = "$saved_id" ] && [ -n "$old" ] &&
-    old_epoch=$(epoch_of "$old") && [ "$old_epoch" -le "$epoch" ]; then
+    old_epoch=$(epoch_of "$old") && [ "$old_epoch" -le "$epoch" ] && [ "$old_epoch" -gt "$now" ]; then
     kept=$id
   fi
 done <<< "$automations"

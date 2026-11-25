@@ -14,6 +14,7 @@ export UNALLOWED_LOG="$scratch/unallowed" UNALLOWED_TARGET="$scratch/never remov
 export REPLAY_VALUE="$scratch/value" QUOTA_TIME=2090-01-02T03:04:00Z
 export FAIL_STDOUT='failed on stdout' FAIL_STDERR='failed on stderr' FAIL_EXIT=1
 export START_RECEIPT='(whole answer: /tmp/a.json)' WAKE_FAIL_EXIT=3
+export CUT_MARK="$scratch/cut once" REPLAY_PID=
 automation=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
 mkdir -p "$scratch/bin" "$TMPDIR"
 
@@ -59,6 +60,7 @@ cat > "$scripts/continuation.sh" <<'EOF'
 [[ "$1" = wake && "$2" == *" workspace" ]] || exit 99
 printf 'wake %s\n' "$3" >> "$REPLAY_LOG"
 [ "$3" != fail ] || exit "$WAKE_FAIL_EXIT"
+if [ "$3" = cut ] && [ ! -e "$CUT_MARK" ]; then : > "$CUT_MARK"; kill -TERM "$REPLAY_PID"; fi
 EOF
 chmod +x "$scratch/bin/"*
 
@@ -161,7 +163,8 @@ expect_exit 3 resume --run
 expected_calls 'launch quota'
 printf '%s\n' "$first" "$second" | cmp -s - "$queue" || fail 'quota replay changed the queue'
 summary '0 done, 2 kept, 0 dead, 0 reconcile'
-[ "$(grep -c '^automations create ' "$ORCA_LOG")" = 1 ] || fail 'quota replay did not create exactly one automation'
+[ "$(grep -c '^automations create ' "$ORCA_LOG")" = 2 ] || fail 'quota replay did not create the near retry and the rearm'
+grep -Fq " $QUOTA_TIME" "$base.automation" || fail 'the near retry was kept over the quota rearm'
 grep -Fq -- "--by $QUOTA_TIME " "$ORCA_LOG" || fail 'quota rearm was scheduled for the wrong time'
 
 workspace run-remove
@@ -186,5 +189,22 @@ printf '%s %s\r\n' "$automation" "$QUOTA_TIME" > "$base.automation"
 REMOVE_FAIL=1 expect_exit 0 resume --drop bash "$scripts/continuation.sh" wake "$ws" done
 [ "$(cat "$base.orphans")" = "$automation" ] && [ ! -e "$base.automation" ] || fail 'failed drop removal did not clear the receipt and record an orphan'
 [ ! -s "$queue" ] && [ ! -s "$base.failures" ] || fail 'drop kept the line or its count'
+
+# A run cut on line 2 of 3 keeps its automation; the next run resumes from line 2 and
+# never repeats line 1, then removes the automation.
+workspace cut
+printf '%s\n' "$(command_line bash "$scripts/launch.sh" "$ws" one)" \
+  "$(command_line bash "$scripts/continuation.sh" wake "$ws" cut)" \
+  "$(command_line bash "$scripts/launch.sh" "$ws" three)" > "$queue"
+rc=0
+out=$(bash -c 'export REPLAY_PID=$$; exec bash "$@"' cut "$scripts/resume.sh" "$ws" --run 2>&1) || rc=$?
+[ "$rc" != 0 ] || fail "the cut run was not cut: $out"
+grep -q '^note: 3 commands queued: run this in the background' <<< "$out" || fail "missing background note: $out"
+expected_calls 'launch one' 'wake cut'
+[ -s "$base.automation" ] || fail 'a cut run left no automation'
+expect_exit 0 resume --run
+expected_calls 'launch one' 'wake cut' 'wake cut' 'launch three'
+summary '2 done, 0 kept, 0 dead, 0 reconcile'
+[ ! -e "$base.automation" ] && [ ! -s "$queue" ] || fail 'a finished replay left its automation or queue'
 
 echo 'Resume run tests passed'
