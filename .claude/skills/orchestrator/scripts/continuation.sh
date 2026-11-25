@@ -574,7 +574,7 @@ scan() {
     if ! answer=$(orca_read terminal read --terminal "$term") || [ "$(field "$answer" /ok literal)" != true ]; then
       echo "scan: could not read the terminal of $id: skipped this time" >&2; continue
     fi
-    text=$(printf '%s\n' "$answer" | awk -F '\t' '$2 == "string" { print $3 }' | sed 's/\n/\n/g; s/\r//g' | tail -n 40)
+    text=$(printf '%s\n' "$answer" | awk -F '\t' '$2 == "string" { s = $3; gsub(/\\r/, "", s); gsub(/\\n/, "\n", s); print s }' | tail -n 40)
     printf '%s\n' "$text" | grep -Eiq -- "$patterns" || continue
     task=$(printf '%s' "${name:-$id}" | tr -c 'A-Za-z0-9_.-' '_')
     start=()

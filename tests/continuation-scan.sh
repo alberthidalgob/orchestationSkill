@@ -59,6 +59,8 @@ rec="$owner/state/launches/ctx_new.argv"
 [ -f "$rec" ] || fail "no launch record: $(cat "$scratch/out" "$scratch/err")"
 grep -Fq -- "--spec-file $esc/spec.md" "$rec" && grep -Fq -- "path:$esc/work\ tree" "$rec" || fail "paths not absolute: $(cat "$rec")"
 grep -Fxq $'agent\tcodex' "$rec" && grep -Fxq $'terminal\tterm_new' "$rec" && grep -Fxq $'name\tMy task' "$rec" || fail "record fields: $(cat "$rec")"
+( cd "$scratch" && bash "$scripts/launch.sh" "$owner" --no-resume --agent codex --spec-file "$owner_abs/spec.md" --task-title T ) > /dev/null 2>&1 || fail 'launch with an absolute spec failed'
+grep -Fq -- "--spec-file $esc/spec.md" "$rec" || fail "absolute spec path changed: $(cat "$rec")"
 rc=0; ( cd "$owner" && START_EXIT=7 bash "$scripts/launch.sh" "$owner" --no-resume --agent codex --spec x ) > /dev/null 2>&1 || rc=$?
 [ "$rc" = 7 ] || fail "exit code is not orca's: $rc"
 
@@ -85,6 +87,14 @@ cp_file="$owner/state/continuation/Task_A.tsv"
 [ -f "$cp_file" ] || fail 'no checkpoint'
 grep -Fq $'dispatch\tctx_old' "$cp_file" && grep -Fq "spec-file ${owner_abs// /\ }/spec.md" "$cp_file" || fail "checkpoint: $(cat "$cp_file")"
 [ -s "$owner/state/resume/codex.queue" ] || fail "wake not queued: $(cat "$scratch/out" "$scratch/err")"
+
+# --- the limit message older than the last 40 lines: no hit (the checkpoint above is kept aside)
+mv "$owner/state" "$scratch/state-kept"; mkrec ctx_old 'Task A'
+old_text="You've hit your usage limit."; for i in $(seq 1 45); do old_text+="\\nline $i"; done
+printf '{"ok":true,"result":{"text":"%s"}}\n' "$old_text" > "$STUB/read.json"
+bash "$scripts/continuation.sh" scan "$owner" > /dev/null 2>&1 || fail 'scan failed (old text)'
+[ ! -d "$owner/state/continuation" ] || fail 'matched a limit message older than 40 lines'
+rm -rf "$owner/state"; mv "$scratch/state-kept" "$owner/state"
 
 # --- a checkpoint already names the dispatch: no worker-show
 : > "$STUB/calls"

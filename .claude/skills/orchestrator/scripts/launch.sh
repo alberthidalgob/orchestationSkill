@@ -276,7 +276,7 @@ rm -f "$backoff_file"
 # is reported and never changes the exit code; the start is never retried.
 absolute_path() {
   local path=${1//$'\r'/}
-  path=${path//\//}
+  path=${path//\\//}
   case "$path" in
     /*)
       if command -v cygpath >/dev/null 2>&1; then cygpath -am -- "$path"
