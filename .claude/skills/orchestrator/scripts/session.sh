@@ -20,8 +20,7 @@ args=(agent list --json)
 # reroutes it). orca.sh wants an orchestrator folder; this read needs none, so it gets an empty
 # stand-in (no debug line for a lookup).
 stand=$(mktemp -d) || exit 2
-printf '{}
-' > "$stand/.orchestrator.json"
+printf '{}\n' > "$stand/.orchestrator.json"
 answer=$(bash "$here/orca.sh" "$stand" --whole "${args[@]}"); rc=$?
 rm -rf -- "$stand"
 [ "$rc" = 0 ] || exit 2
