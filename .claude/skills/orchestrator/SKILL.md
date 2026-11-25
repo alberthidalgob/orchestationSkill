@@ -48,7 +48,8 @@ Read your role file now, before acting, and only that one:
 | Focus and pile | `references/pile.md` |
 | Records, tasks, decisions, sessions: format and scripts | `references/reports.md` |
 | Memory and the contracts map | `references/memory.md` |
-| Context size, compaction, the usage limit | `references/context.md` |
+| Context size, compaction | `references/context.md` |
+| The usage limit, checkpoints, automatic resume | `references/usage-limits.md` |
 | The session lock | `references/session-lock.md` |
 | Onboarding a project | `references/project-onboarding.md` |
 | Setting up a workspace, creating a sub, a super bot | `references/workspace-setup.md`, `references/create-sub-orchestrator.md`, `references/super-bot.md` |

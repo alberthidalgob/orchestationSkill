@@ -71,7 +71,8 @@ This repository holds the skill only. The orchestrators work in a separate, loca
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
     ├── code-rules.md              what code workers follow and code reviewers check
     ├── communication.md           how sessions write to each other: complete down, compact up
-    ├── context.md                 context size, compaction, the usage limit and its resume
+    ├── context.md                 context size and compaction
+    ├── usage-limits.md            usage limits, checkpoints, automatic resume
     ├── create-sub-orchestrator.md
     ├── orca-commands.md           Orca commands, session lifetime, the debug log
     ├── orca-failures.md           what to do when an Orca command fails

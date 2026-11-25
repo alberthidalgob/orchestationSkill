@@ -38,7 +38,9 @@ A usage limit can stop every session of the agent at once. Claude Code prints "l
 
 **A refused start.** Exit 3 and `resume-at: <ISO time, UTC>` mean the start is queued. Record the `resume-automation: <id>` in `state/sessions.md` when printed. The time is based on the refusing windows, with backoff if an exhausted window gives no reset. If you see `reset-at: <ISO time> (not queued)`, scheduling failed or you used `--no-resume`. Start again after that time. A scheduling failure from `resume.sh` or `continuation.sh hit` exits 1.
 
-**A queued resume.** The automation prompt tells the session to run only this command and end its turn. An automation session skips the folder's session lock, including when it names a live owner.
+**A start launched by hand.** `resume.sh <owner folder> [--provider P] --drop --task <id> | --task-title <title>` drops every queued start of that task. `launch.sh` calls it after Orca accepts a start, and the replay skips a queued start whose task already has a live dispatch.
+
+**A queued resume.** The automation prompt tells the session to run only this command and end its turn. An automation session skips the folder's session lock, including when it names a live owner. `--run` moves the automation to a near retry 5 minutes on and removes it only once the queue is empty. With more than one command queued, run it in the background. A second run that finds one in progress prints `resume: a run is in progress` and exits 0.
 
 ```bash
 bash "{skill folder}/scripts/resume.sh" "{owner folder}" --run "{provider}"
@@ -63,6 +65,6 @@ The wake uses the existing session when it can verify it is still present and ca
 
 If you receive `Continue where you left off. Next: <next>.`, do that step. If you receive "Resume task <id> from your files and the checkpoint", read the checkpoint (`state/continuation/<task>.tsv`), your notes and the branch, then continue from `next`. Use `continuation.sh show <owner folder>` to list open checkpoints.
 
-**A worker stopped without a checkpoint.** Run `continuation.sh scan <owner folder>` or read its result in a full reload. The scan covers dispatched Claude, Codex and Antigravity workers. For an independent sub use `hit --session`. A `scan: <dispatch> ended without a checkpoint` line means you should check the worker and worktree before deciding how to recover it. A scan exit 1 means a checkpoint could not be saved or scheduled. Check its output.
+**A worker stopped without a checkpoint.** Run `continuation.sh scan <owner folder>`: reload prints the scan command when a launch record exists, and reload makes no Orca call. The scan covers dispatched Claude, Codex and Antigravity workers. For an independent sub use `hit --session`. A `scan: <dispatch> ended without a checkpoint` line means you should check the worker and worktree before deciding how to recover it. A scan exit 1 means a checkpoint could not be saved or scheduled. Check its output.
 
 **Verification.** Orca 1.4.266 was used to create, keep, replace and remove a bot resume automation and replay its queue. Separate providers and mid-task continuation are tested by fixture (`tests/quota-continuation.sh`). The automation firing into the bot's chat and an Orca wake into a live session stopped on its limit remain unverified live.

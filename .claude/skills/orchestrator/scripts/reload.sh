@@ -13,7 +13,7 @@
 # Can also be run by hand: reload.sh [--summary] [<orchestrator folder>]. With a folder it
 # never reads stdin, so it does not wait for one that stays open (SI-017).
 # The "Usage limit" section runs continuation.sh scan only in full mode and only with launch
-# records. The manual wake hint for a paused checkpoint currently prints unquoted paths.
+# records. The manual wake hint for a paused checkpoint quotes its paths as the scan command does.
 # Only bash, grep, sed, tr, awk, git, sha256sum and timeout. Always exits 0: a failing
 # hook must not block a session.
 
@@ -209,7 +209,8 @@ show_usage_limit() {
   if [ -n "$checkpoints" ]; then
     limit+="Tasks stopped mid-work by a usage limit (state/continuation/):"$'\n'"$checkpoints"$'\n'
     if printf '%s\n' "$checkpoints" | grep -q ', paused (.*wake \(unknown\|failed\)'; then
-      limit+="- A paused task with no scheduled wake: once its limit has reset, run \`bash $here/continuation.sh wake $(pwd) <task>\`."$'\n'
+      wake_command=$(printf '%q ' bash "$here/continuation.sh" wake "$PWD")
+      limit+="- A paused task with no scheduled wake: once its limit has reset, run \`${wake_command}<task>\`."$'\n'
     fi
   fi
   if [ -n "$limit" ]; then section "Usage limit"; printf '%s' "$limit"; fi
