@@ -217,17 +217,30 @@ prepare_queue() {
 prepare_queue || { echo "resume.sh: could not prepare the queue in $state" >&2; exit 1; }
 cfg=$(awk -f "$here/json-fields.awk" "$ws/.orchestrator.json") || exit 1
 
-# Replace the head and preserve the tail in one rename. Call with the queue lock held.
-replace_head() {
-  local tmp rc
+# Replace or remove one exact entry with the queue lock held. The file can shift while
+# a command is running, since scheduling and --drop remain available during replay.
+replace_queue_line() {
+  local tmp
   tmp=$(mktemp "$queue.XXXXXX") || return 1
-  {
-    if [ $# -gt 0 ]; then printf '%s\n' "$1"; fi &&
-    tail -n +2 "$queue"
-  } > "$tmp" && mv -f "$tmp" "$queue"
-  rc=$?
-  [ "$rc" = 0 ] || rm -f "$tmp"
-  return "$rc"
+  if old_line=$1 new_line=${2:-} position=${3:-} awk '
+    BEGIN {
+      old = ENVIRON["old_line"]; replacement = ENVIRON["new_line"]
+      front = ENVIRON["position"] == "front"
+      if (front) print replacement
+    }
+    { sub(/\r$/, "") }
+    !found && $0 == old {
+      found = 1
+      if (!front && replacement != "") print replacement
+      next
+    }
+    { print }
+    END { if (!found) exit 1 }
+  ' "$queue" > "$tmp" && mv -f -- "$tmp" "$queue"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
 }
 
 read_head() {
@@ -235,12 +248,57 @@ read_head() {
     echo "resume.sh: reconcile the interrupted legacy batch in $running before replay" >&2
     return 1
   fi
-  line=
-  if [ -s "$queue" ]; then IFS= read -r line < "$queue" || [ -n "$line" ]; fi
-  if [[ "$line" == "$inflight"* ]]; then
-    echo "resume.sh: reconcile the in-flight entry in $queue before replay" >&2
-    return 1
+  local kept
+  found=0
+  [ -s "$queue" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    for kept in "${kept_lines[@]}"; do
+      if [ "$line" = "$kept" ]; then continue 2; fi
+    done
+    found=1
+    return 0
+  done < "$queue"
+  return 0
+}
+
+failures="$state/$prov.failures"
+
+failure_count() {
+  local row count
+  if [ -f "$failures" ]; then
+    while IFS= read -r row || [ -n "$row" ]; do
+      row=${row%$'\r'}
+      count=${row%%$'\t'*}
+      if [[ "$row" == *$'\t'* && "$count" =~ ^[12]$ && "${row#*$'\t'}" == "$1" ]]; then
+        printf '%s\n' "$count"
+        return 0
+      fi
+    done < "$failures" || return 1
   fi
+  echo 0
+}
+
+set_failure_count() {
+  local tmp source=$failures
+  if [ ! -e "$source" ]; then
+    [ "$2" != 0 ] || return 0
+    source=/dev/null
+  fi
+  tmp=$(mktemp "$failures.XXXXXX") || return 1
+  if failed_line=$1 new_count=$2 awk '
+    BEGIN { line = ENVIRON["failed_line"]; count = ENVIRON["new_count"] }
+    {
+      sub(/\r$/, "")
+      tab = index($0, "\t")
+      if (!tab || substr($0, tab + 1) != line) print
+    }
+    END { if (count > 0) printf "%s\t%s\n", count, line }
+  ' "$source" > "$tmp" && mv -f -- "$tmp" "$failures"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
 }
 
 orphans="$state/$prov.orphans"
@@ -316,61 +374,21 @@ create_automation_id() {
   done < <(printf '%s' "$1" | tr -d '\r\n' | grep -oE '"([^"\\]|\\.)*"|[][{}:,]')
 }
 
-if { [ "$run" = 1 ] || [ "$drop" = 1 ]; } && [ -s "$orphans" ]; then
-  if list_automations; then retry_orphans || exit 1; fi
-fi
-
-if [ "$run" = 1 ]; then
-  read_head || exit 1
-  echo "provider: $prov"
-  if [ -f "$idf" ]; then
-    read -r id _ < "$idf"; [ -n "$id" ] && orca_ automations remove "$id" >/dev/null 2>&1
-    rm -f "$idf"; echo "removed the resume automation ${id:-?}"
-  fi
-  while [ -s "$queue" ]; do
-    if [ -z "$line" ]; then replace_head || exit 1; read_head || exit 1; continue; fi
-    rm -f "$quota" || exit 1
-    replace_head "$inflight$line" || exit 1
-    unlock || exit 1
-    echo "rerun: $line"
-    ORCHESTRATOR_RESUME_QUOTA="$quota" bash -c "$line"
-    rc=$?
-    echo "exit: $rc"
-    acquire || exit 1
-    if [ "$rc" = 0 ]; then
-      replace_head || exit 1
-    elif [ "$rc" = 3 ] && [ -s "$quota" ]; then
-      IFS= read -r next < "$quota" || exit 1
-      replace_head "$line" || exit 1
-      rm -f "$quota" || exit 1
-      unlock || exit 1
-      bash "$here/resume.sh" "$ws" --provider "$prov" "$next"
-      exit $?
+remove_resume_automation() {
+  local id
+  [ -f "$idf" ] || return 0
+  read -r id _ < "$idf"
+  id=${id%$'\r'}
+  if [ -n "$id" ]; then
+    if remove_automation "$id"; then
+      printf 'removed the resume automation %s%s\n' "$id" "${1:-}"
     else
-      echo "resume.sh: replay failed; reconcile the in-flight entry in $queue before replay" >&2
-      exit "$rc"
+      append_line "$orphans" "$id" || return 1
+      echo "resume.sh: could not remove automation $id; recorded in $orphans" >&2
     fi
-    read_head || exit 1
-  done
-  echo "queue empty: resume the workspace (context.md, 'After a crash or restart, resume')"
-  exit 0
-fi
-
-if [ "$drop" = 1 ]; then
-  [ $# -ge 1 ] || usage
-  line=$(printf '%q ' "$@"); line=${line% }
-  if [ -f "$queue" ] && grep -qxF -- "$line" "$queue"; then
-    tmp=$(mktemp "$queue.XXXXXX") || exit 1
-    { grep -vxF -- "$line" "$queue" || [ $? = 1 ]; } > "$tmp" && mv -f "$tmp" "$queue" || { rm -f "$tmp"; exit 1; }
-    echo "dropped: $line"
   fi
-  if [ ! -s "$queue" ] && [ -f "$idf" ]; then
-    read -r id _ < "$idf"
-    if [ -n "$id" ]; then orca_ automations remove "$id" >/dev/null || { echo "resume.sh: Orca did not remove the automation $id" >&2; exit 1; }; fi
-    rm -f "$idf"; echo "removed the resume automation ${id:-?} (queue empty)"
-  fi
-  exit 0
-fi
+  rm -f -- "$idf"
+}
 
 epoch_of() {
   date -d "$1" +%s 2>/dev/null ||
@@ -383,17 +401,217 @@ date_at() {
   date -d "@$seconds" "$@" 2>/dev/null || date -r "$seconds" "$@"
 }
 
+read_replay_command() {
+  local rest=$1 word token decoded
+  local ansi="^[[:blank:]]*\\\$'(([^'\\\\]|\\\\.)*)'([[:blank:]]+|$)"
+  local escape='^([^\\]*)\\(.)(.*)$'
+  replay_args=()
+  while [[ "$rest" =~ [^[:blank:]] ]]; do
+    if [[ "$rest" =~ $ansi ]]; then
+      # printf %q also emits ANSI-C words. Keep trailing newlines and decode
+      # escaped apostrophes, which printf %b does not handle on its own.
+      token=${BASH_REMATCH[1]}
+      rest=${rest:${#BASH_REMATCH[0]}}
+      decoded=
+      while [[ "$token" =~ $escape ]]; do
+        decoded+=${BASH_REMATCH[1]}
+        case ${BASH_REMATCH[2]} in
+          "'") decoded+='\x27' ;;
+          *) decoded+="\\${BASH_REMATCH[2]}" ;;
+        esac
+        token=${BASH_REMATCH[3]}
+      done
+      printf -v word '%b' "$decoded$token"
+    else
+      legacy_word || return 1
+    fi
+    replay_args+=("$word")
+  done
+  [ "${#replay_args[@]}" -ge 3 ] && [ "${replay_args[0]}" = bash ] || return 1
+  case "${replay_args[1]}" in
+    "$skill/scripts/launch.sh"|"$native_skill/scripts/launch.sh") replay_kind=launch ;;
+    "$skill/scripts/continuation.sh"|"$native_skill/scripts/continuation.sh")
+      [ "${#replay_args[@]}" -ge 4 ] && [ "${replay_args[2]}" = wake ] || return 1
+      replay_kind=wake ;;
+    *) return 1 ;;
+  esac
+}
+
+replay_backoff() {
+  local file="$state/$prov.backoff" count=0 delay tmp
+  if [ -f "$file" ]; then
+    count=$(tr -d '\r\n' < "$file") || return 1
+    if [[ "$count" =~ ^[0-9]+$ ]]; then count=$((10#$count)); else count=0; fi
+  fi
+  case "$count" in
+    0) delay=1800 ;;
+    1) delay=3600 ;;
+    2) delay=7200 ;;
+    *) delay=14400 ;;
+  esac
+  tmp=$(mktemp "$file.XXXXXX") || return 1
+  if ! { printf '%s\n' "$((count + 1))" > "$tmp" && mv -f -- "$tmp" "$file"; }; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  date_at "$(( $(date +%s) + delay ))" -u +%Y-%m-%dT%H:%M:%SZ
+}
+
+move_to_dead() {
+  printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$command" >> "$dead_file" &&
+    remove_replayed_line || return 1
+  dead_count=$((dead_count + 1))
+}
+
+move_to_reconcile() {
+  printf '# %s\n%s\t%s\t%s\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" "$command" >> "$reconcile_file" &&
+    remove_replayed_line || return 1
+  reconcile_count=$((reconcile_count + 1))
+}
+
+remove_replayed_line() {
+  set_failure_count "$command" 0 && replace_queue_line "$line"
+}
+
+if { [ "$run" = 1 ] || [ "$drop" = 1 ]; } && [ -s "$orphans" ]; then
+  if list_automations; then retry_orphans || exit 1; fi
+fi
+
+if [ "$run" = 1 ]; then
+  # The queue lock is released while running a command (a wake can call --drop).
+  # A separate provider lock lets another run distinguish a crash from a live replay.
+  replay_lock="$state/$prov.run.lock"
+  bash "$here/lock.sh" take "$replay_lock" 0 --pid "$$" || exit 1
+  replay_output=
+  trap 'release_locks; drop_lock "$replay_lock"; if [ -n "$replay_output" ]; then rm -f -- "$replay_output"; fi' EXIT
+  skill=$(cd "$here/.." && pwd) || exit 1
+  native_skill=$(absolute_folder "$skill") || exit 1
+  dead_file="$state/$prov.dead"
+  reconcile_file="$state/$prov.reconcile"
+  done_count=0 dead_count=0 reconcile_count=0 kept_count=0
+  kept_lines=()
+  read_head || exit 1
+  echo "provider: $prov"
+  remove_resume_automation || exit 1
+  quota_at=
+  while [ "$found" = 1 ]; do
+    command=${line#"$inflight"}
+    if ! read_replay_command "$command"; then
+      move_to_dead 'not allowed' || exit 1
+    elif [ "$command" != "$line" ] && [ "$replay_kind" = launch ]; then
+      move_to_reconcile 'interrupted run' - || exit 1
+    else
+      replay_output=$(mktemp "$state/$prov.stdout.XXXXXX") || exit 1
+      rm -f -- "$quota" || exit 1
+      if [ "$line" = "$command" ]; then
+        replace_queue_line "$line" "$inflight$command" || exit 1
+        line="$inflight$command"
+      fi
+      unlock || exit 1
+      echo "rerun: $command"
+      ORCHESTRATOR_RESUME_QUOTA="$quota" bash "${replay_args[@]:1}" | tee -- "$replay_output"
+      replay_status=("${PIPESTATUS[@]}")
+      rc=${replay_status[0]}
+      echo "exit: $rc"
+      acquire || exit 1
+      next=
+      if [ "$rc" = 3 ] && [ -s "$quota" ]; then
+        IFS= read -r next < "$quota"
+        next=${next%$'\r'}
+      fi
+      rm -f -- "$quota" || exit 1
+      receipt_status=1
+      if [ "$rc" != 0 ] && [ "$replay_kind" = launch ]; then
+        grep -q '^(whole answer: ' "$replay_output"
+        receipt_status=$?
+      fi
+      if [ "$rc" = 0 ]; then
+        remove_replayed_line || exit 1
+        done_count=$((done_count + 1))
+      elif [ -n "$next" ] && epoch_of "$next" >/dev/null; then
+        replace_queue_line "$line" "$command" front || exit 1
+        quota_at=$next
+        break
+      elif [ "$replay_kind" = launch ] && {
+        [ "${replay_status[1]}" != 0 ] || [ "$receipt_status" != 1 ]
+      }; then
+        move_to_reconcile 'start may have happened' "$rc" || exit 1
+      else
+        count=$(failure_count "$command") || exit 1
+        count=$((count + 1))
+        if [ "$count" -ge 3 ]; then
+          move_to_dead "failed 3 times, last exit $rc" || exit 1
+        else
+          set_failure_count "$command" "$count" && replace_queue_line "$line" "$command" || exit 1
+          kept_lines+=("$command")
+        fi
+      fi
+      rm -f -- "$replay_output" || exit 1
+      replay_output=
+    fi
+    read_head || exit 1
+  done
+
+  at=$quota_at
+  run_rc=0
+  if [ -s "$queue" ]; then
+    kept_count=$(awk 'END { print NR }' "$queue") || exit 1
+    run_rc=1
+    if [ -z "$at" ]; then
+      at=$(replay_backoff) || echo "resume.sh: could not set the replay backoff" >&2
+    fi
+  fi
+  unlock || exit 1
+  if [ -n "$at" ]; then
+    if bash "$here/resume.sh" "$ws" --provider "$prov" "$at" && [ -n "$quota_at" ]; then
+      run_rc=3
+    fi
+  fi
+  if [ "$kept_count" = 0 ]; then
+    echo "queue empty: resume the workspace (context.md, 'After a crash or restart, resume')"
+  fi
+  [ "$dead_count" = 0 ] || echo "attention: $dead_file"
+  [ "$reconcile_count" = 0 ] || echo "attention: $reconcile_file"
+  echo "run: $done_count done, $kept_count kept, $dead_count dead, $reconcile_count reconcile"
+  exit "$run_rc"
+fi
+
+if [ "$drop" = 1 ]; then
+  [ $# -ge 1 ] || usage
+  line=$(printf '%q ' "$@"); line=${line% }
+  if [ -f "$queue" ] && grep -qxF -e "$line" -e "$line"$'\r' -- "$queue"; then
+    set_failure_count "$line" 0 && replace_queue_line "$line" || exit 1
+    echo "dropped: $line"
+  fi
+  if [ ! -s "$queue" ]; then remove_resume_automation ' (queue empty)' || exit 1; fi
+  exit 0
+fi
+
 [ $# -ge 1 ] || usage; at=$1; shift
 epoch=$(epoch_of "$at") || { echo "resume.sh: not a time: $at" >&2; exit 2; }
 now=$(date +%s); [ "$epoch" -lt $((now + 60)) ] && epoch=$((now + 60))
 iso=$(date_at "$epoch" -u +%Y-%m-%dT%H:%M:%SZ) || exit 1
 
+appended=0
 if [ $# -gt 0 ]; then
   line=$(printf '%q ' "$@"); line=${line% }
-  append_line "$queue" "$line" -e "$inflight$line" || exit 1
+  if [ -f "$queue" ]; then
+    grep -qxF -e "$line" -e "$line"$'\r' -e "$inflight$line" -e "$inflight$line"$'\r' -- "$queue"
+    case $? in 0) appended=0 ;; 1) appended=1 ;; *) exit 1 ;; esac
+  else
+    appended=1
+  fi
+  if [ "$appended" = 1 ]; then append_line "$queue" "$line" || exit 1; fi
 fi
 
-schedule_failed() { echo "reset-at: $iso (not queued)"; exit 1; }
+schedule_failed() {
+  if [ "$appended" = 1 ] && ! replace_queue_line "$line"; then
+    echo "resume.sh: could not roll back the new command in $queue" >&2
+    exit 1
+  fi
+  echo "reset-at: $iso (not queued)"
+  exit 1
+}
 list_automations && retry_orphans || schedule_failed
 
 name="orchestrator-resume ${ws##*/} $prov"

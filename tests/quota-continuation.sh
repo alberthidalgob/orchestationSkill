@@ -163,7 +163,7 @@ workspace repeated-exhaustion
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit
 claude_at 99 "$(date -d '+5 hours' +%s)"            # at the wake, the weekly limit moved on
 dispatch ctx_a exited term_a
-replay
+expect_exit 3 replay
 [ "$(calls 'worker-start')" = 0 ] && [ "$(calls 'orchestration send')" = 0 ] || fail "resumed into an exhausted limit"
 [ "$(wc -l < "$queue")" = 1 ] && [ "$(live_automations)" = 1 ] || fail "not rearmed once: $(cat "$queue")"
 grep -q "^scheduled $(date -u -d "@$(( $(awk '$1 == "seven_day" { print $3 }' "$HOME/.claude/orchestrator-claude-limits") + 300 ))" +%Y-%m-%dT%H:%M:%SZ)" <<< "$(field "$cp_file" wake)" || fail "rearm time: $(field "$cp_file" wake)"
@@ -198,9 +198,9 @@ workspace schedule-failure
 claude_at 99 "$(date -d '+2 hours' +%s)"
 CREATE_FAIL=1 expect_exit 1 hit
 grep -q '^failed: ' <<< "$(field "$cp_file" wake)" || fail "failure not recorded: $(field "$cp_file" wake)"
-[ "$(wc -l < "$queue")" = 1 ] || fail "the wake was lost"
-bash "$scripts/resume.sh" "$ws" "$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)"    # the next resume.sh call
-[ "$(live_automations)" = 1 ] && [ "$(wc -l < "$queue")" = 1 ] || fail "the queued wake was not scheduled later"
+[ ! -s "$queue" ] || fail "the failed schedule left a wake queued"
+hit
+[ "$(live_automations)" = 1 ] && [ "$(wc -l < "$queue")" = 1 ] || fail "the second hit did not schedule a wake"
 bash "$scripts/reload.sh" "$ws" | grep -q "^- claude: 1 queued command(s), automation at .*resume.sh .* --run claude" || fail "reload does not show the queued wake"
 
 workspace quota-sources
