@@ -46,4 +46,22 @@ out=$(cd "$ws" && bash "$scripts/squeeze.sh" "$scratch/build.log" --max 2 --out 
 full=${out##*'squeeze: full output: '}
 [[ "$full" == 'my logs/'* ]] && cmp -s "$ws/$full" "$scratch/build.log" ||
   fail "squeeze did not honor an explicit output folder"
+
+# review.sh reads only the top-level review block, in either key order.
+rv="$scratch/rv"; mkdir -p "$rv/sup/sub" "$rv/sup/sub2"
+printf '%s\n' '{"level":"super","agents":{"review":{"agent":"codex","enabled":true,"phases":["x"]}},"review":{"enabled":false,"phases":["spec"]}}' > "$rv/sup/.orchestrator.json"
+printf '%s\n' '{"level":"sub"}' > "$rv/sup/sub/.orchestrator.json"
+bash "$scripts/review.sh" "$rv/sup/sub" spec >/dev/null && fail "review.enabled false in the example shape was ignored"
+printf '%s\n' '{"review":{"phases":["spec"],"enabled":false},"level":"super"}' > "$rv/sup/.orchestrator.json"
+bash "$scripts/review.sh" "$rv/sup/sub" spec >/dev/null && fail "review.enabled false with phases first was ignored"
+printf '%s\n' '{"agents":{"review":{"enabled":false,"phases":[]}},"level":"super"}' > "$rv/sup/.orchestrator.json"
+[ "$(bash "$scripts/review.sh" "$rv/sup/sub" code)" = on ] || fail "nested agents.review was read as the review block"
+printf '%s\n' '{"level":"super","review":{"enabled":true,"phases":["spec"]}}' > "$rv/sup/.orchestrator.json"
+[ "$(bash "$scripts/review.sh" "$rv/sup/sub" spec)" = on ] || fail "super phase list not used"
+bash "$scripts/review.sh" "$rv/sup/sub" code >/dev/null && fail "phase outside the super's list was on"
+printf '%s\n' '{"level":"sub","review":{"phases":[]}}' > "$rv/sup/sub/.orchestrator.json"
+bash "$scripts/review.sh" "$rv/sup/sub" spec >/dev/null && fail "explicit empty phases was not off"
+printf '%s\n' '{"level":"sub","review":{"enabled":true}}' > "$rv/sup/sub2/.orchestrator.json"
+printf '%s\n' '{"level":"super","review":{"enabled":false}}' > "$rv/sup/.orchestrator.json"
+[ "$(bash "$scripts/review.sh" "$rv/sup/sub2" code)" = on ] || fail "sub enabled did not win over the super"
 echo "script BOM, native paths, review phases and log destinations ok"
