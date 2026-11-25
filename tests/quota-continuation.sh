@@ -137,7 +137,8 @@ previous_wake=$(field "$cp_file" wake)
 expect_exit 3 replay codex
 [ "$(field "$cp_file" status)" = paused ] || fail "unknown reset settled the checkpoint"
 [ "$(calls 'orchestration send')" = 0 ] && [ "$(calls 'worker-start')" = 0 ] || fail "resumed into exhausted codex quota"
-[ "$(field "$cp_file" wake)" != "$previous_wake" ] && [ "$(calls 'automations create')" = 2 ] &&
+# Three creates: the hit's wake, the run's near retry (resume.sh --run), then the rearm.
+[ "$(field "$cp_file" wake)" != "$previous_wake" ] && [ "$(calls 'automations create')" = 3 ] &&
   [ "$(wc -l < "$ws/state/resume/codex.queue")" = 1 ] || fail "unknown reset did not schedule a new wake"
 grep -q '^unknown: .*gives no reset time' <<< "$(field "$cp_file" resets_at)" || fail "rearm lost the unknown reset reason"
 
