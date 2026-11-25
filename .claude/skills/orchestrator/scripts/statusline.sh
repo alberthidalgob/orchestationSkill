@@ -31,7 +31,8 @@ original_dir=$PWD
 orca_sl="${USERPROFILE:-$HOME}/.orca/agent-hooks/claude-statusline.cmd"
 forward=0
 if [ -n "$input" ] && [ -n "${ORCA_PANE_KEY:-}" ] && [ -f "$orca_sl" ] && command -v cmd.exe >/dev/null 2>&1; then
-  forward=1
+  if command -v timeout >/dev/null 2>&1; then timer=timeout; forward=1
+  elif command -v gtimeout >/dev/null 2>&1; then timer=gtimeout; forward=1; fi
 fi
 
 cache_key() {
@@ -70,8 +71,11 @@ if CDPATH= cd -- "$dir" 2>/dev/null && [ -f .orchestrator.json ]; then
 fi
 
 if [ "$forward" = 1 ]; then
-  ( cd "$original_dir" 2>/dev/null &&
-    printf '%s' "$input" | cmd.exe //c "$(cygpath -w "$orca_sl" 2>/dev/null || printf '%s' "$orca_sl")" >/dev/null 2>&1 & )
+  (
+    cd "$original_dir" || exit
+    hook=$(cygpath -w "$orca_sl" 2>/dev/null || printf '%s' "$orca_sl")
+    printf '%s' "$input" | "$timer" -k 1s 2s cmd.exe //c "$hook"
+  ) </dev/null >/dev/null 2>&1 &
 fi
 
 # Claude's real usage limits, account-wide, for launch.sh: one line per window,

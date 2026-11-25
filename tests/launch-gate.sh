@@ -112,7 +112,7 @@ printf '{"payload":{"rate_limits":{"primary":{"used_percent":90,"resets_at":%s}}
 TRACE=1 run_launch 0 --essential --no-resume --agent=codex --model=x
 expect_output "Codex's own quota 90 %"
 grep -Eq 'quota\.sh.* codex --model x$' "$scratch/stderr" || fail 'model was not forwarded to quota.sh'
-expected_args=$(printf 'orchestration\nworker-start\n--agent=codex\n--model=x\n--spec\ngate test\n--json\n')
+expected_args=$(printf 'orchestration\nworker-start\n--agent=codex\n--model=x\n--spec\ngate test\n--json\n--environment\nlocal\n')
 [ "$(cat "$ORCA_LOG")" = "$expected_args" ] || fail 'worker-start arguments changed'
 
 rm "$codex"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # spec.sh: fill the fixed parts of a worker specification (references/task-spec.md).
 #
-#   spec.sh <spec|tests|code|verify|review|generic> <folder> <task ID> [--out <file>]
+#   spec.sh <spec|tests|code|verify|review-tests|review-code|review|generic> <folder> <task ID> [--out <file>]
 #
 # Prints the specification unless --out is given. Edit only the marked task section.
 
@@ -10,9 +10,14 @@ die() { printf 'spec.sh: %s\n' "$*" >&2; exit 1; }
 [ "$#" -eq 3 ] || { [ "$#" -eq 5 ] && [ "$4" = --out ]; } ||
   die "usage: spec.sh <kind> <folder> <task ID> [--out <file>]"
 kind=$1; folder=$2; task=$3
-case "$kind" in spec|tests|code|verify|review|generic) ;; *) die "unknown kind: $kind" ;; esac
+review_phase=
+case "$kind" in
+  review-tests|review-code) review_phase=${kind#review-}; kind=review ;;
+  spec|tests|code|verify|review|generic) ;;
+  *) die "unknown kind: $kind" ;;
+esac
 [[ "$task" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "invalid task ID: $task"
-skill=$(cd "$(dirname "$0")/.." && pwd)
+skill=$(cd "$(dirname "$0")/.." && { pwd -W 2>/dev/null || pwd; })
 fields=$(awk -f "$skill/scripts/json-fields.awk" "$folder/.orchestrator.json")
 
 field() { printf '%s\n' "$fields" | awk -F '\t' -v path="$1" '$1 == path && $2 == "string" { print $3 }'; }
@@ -31,7 +36,12 @@ print_scope() {
     tests) printf 'Base your worktree on change branch \x60%s\x60 (or its named prime). Use \x60%s-tests\x60 and keep blind tests in \x60.orchestrator/%s/tests/\x60 until promotion.\n' "$task" "$task" "$task" ;;
     code) printf 'Base your worktree on change branch \x60%s\x60 (or its named prime). Use \x60%s-code-<implementation task>\x60.\n' "$task" "$task" ;;
     verify) printf 'Use the named code branch in a fresh worktree. When using the blind harness, bring in only \x60.orchestrator/%s/tests\x60 from \x60%s-tests\x60 without merging. Run the named groups and leave no commits or pushes.\n' "$task" "$task" ;;
-    review) printf 'Use a read-only worktree from the branch under review. Do not edit, commit or push. For code reviews, follow \x60%s/references/code-rules.md\x60.\n' "$skill" ;;
+    review)
+      printf 'Use a read-only worktree from the branch under review. Do not edit, commit or push.\n'
+      case "$review_phase" in
+        code) printf 'Follow \x60%s/references/code-rules.md\x60.\n' "$skill" ;;
+        '') printf 'For code reviews, follow \x60%s/references/code-rules.md\x60.\n' "$skill" ;;
+      esac ;;
     generic) printf 'Use the branch and write permissions given in the task section. Project data deletion requires explicit user approval of the listed targets before any deletion.\n' ;;
   esac
   case "$kind" in
@@ -45,13 +55,14 @@ print_scope() {
 print_blind_limits() {
   printf '\n### Blind limits\n\nProject mode: %s.\n' "${blind:-instructed}"
   [ "$blind" != off ] || return 0
-  case "$kind" in
-    tests) printf 'Read only the listed behavior documents, proposal, specs, contracts and test infrastructure. Do not read design.md, tasks.md or code.\n' ;;
-    code) printf 'Do not read or write tests, read test documents or receive the tests branch. Use only the behavior excerpts supplied for mixed documents.\n' ;;
-    review) printf 'Take the side under review. Tests reviewers follow the tests worker reading limits. Code reviewers follow the code worker reading limits. Apply the listed context allowlist for your phase.\n' ;;
+  case "$kind:$review_phase" in
+    tests:|review:tests) printf 'Read only the listed behavior documents, proposal, specs, contracts and test infrastructure. Do not read design.md, tasks.md or code.\n' ;;
+    code:|review:code) printf 'Do not read or write tests, read test documents or receive the tests branch. Use only the behavior excerpts supplied for mixed documents.\n' ;;
+    review:) printf 'Take the side under review. Tests reviewers follow the tests worker reading limits. Code reviewers follow the code worker reading limits.\n' ;;
   esac
-  case "$kind" in
-    code|review) printf '%s\n' "$fields" | awk -F '\t' '
+  [ "$kind" != review ] || printf 'Apply the listed context allowlist for your phase.\n'
+  case "$kind:$review_phase" in
+    code:|review:code) printf '%s\n' "$fields" | awk -F '\t' '
       $2 == "string" && ($1 ~ /^\/tests\/test_paths\/[0-9]+$/ || $1 ~ /^\/tests\/test_docs\/[0-9]+\/path$/) {
         print "- Restricted on the code side: " $3
       }' ;;

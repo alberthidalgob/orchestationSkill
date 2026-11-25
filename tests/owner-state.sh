@@ -93,9 +93,9 @@ reset=$(( $(date +%s) + 3600 ))
 printf '{"payload":{"rate_limits":{"primary":{"used_percent":10,"resets_at":%s}}}}\n' "$reset" > "$rollout"
 (cd "$scratch" && bash "$scripts/resume.sh" "$owner" --run codex)
 {
-  printf '%s\n' orchestration worker-start --agent codex --spec-file "$spec" --worktree "$worktree" --json
+  printf '%s\n' orchestration worker-start --agent codex --spec-file "$spec" --worktree "$worktree" --json --environment local
   printf '%s\n' orchestration worker-start --agent=codex \
-    "--spec-file=$spec" --worktree 'path:D:/other worktree' --json
+    "--spec-file=$spec" --worktree 'path:D:/other worktree' --json --environment local
 } > "$scratch/expected-start"
 cmp -s "$scratch/expected-start" "$ORCA_START" || fail 'replay changed the absolute paths'
 [ ! -s "$owner_state/codex.queue" ] && [ ! -e "$owner_state/codex.automation" ] || fail 'replay did not settle'
