@@ -40,10 +40,37 @@
 # never typed by hand (SI-011). Text is never used as a printf format, so a Windows path or a %
 # is written as it is; a | in a table cell becomes /.
 # Only bash, date, git, grep, sed, awk, sort, tail.
+#
+# Failures and recovery:
+# - Every write, append and rename is checked. A record that cannot be written exits nonzero; in a
+#   flush it stays queued with its body, and the summary counts it as still queued. A failed commit
+#   is reported, the records stay written, and it is not fatal.
+# - The lock is scripts/lock.sh (take/drop) on state/.record.lock, with ORCHESTRATOR_LOCK_TIMEOUT
+#   (default 30 s); a held lock exits 1 naming the holding pid.
+# - A flush commits only the files it touched, from a list read with a portable loop (no mapfile).
+#   If that list is empty or unreadable it commits nothing and says so; only `record.sh commit`
+#   with no files means "commit the whole folder".
+# - A flush killed half way replays without duplicates. Every queued record has a stable id (D-NNN
+#   for a decision, qNNN-... for the rest). Before a record runs, the flush leaves
+#   state/pending-records.d/<id>.maybe; while it exists (killed or failed run) the replay runs with
+#   RECORD_RESUME=1 and each append first checks whether that exact output is already there (a
+#   decision by its "### D-NNN" header and its index line, the rest by the exact line). Chosen over
+#   per-output progress files because an append and its marker cannot be made atomic, while the
+#   content check is exact for the one record that may be half written, and only for it, so two
+#   genuinely equal rows are never merged. Old rows with id "-" are checked the same way, only
+#   for the row after the .done count.
+# - RECORD_STOP_AT=<point> (tests only) kills the process, and its flush, at that point:
+#   decision-body, session-open, flush-row.
 
 export PATH="/usr/bin:/bin:$PATH"
+lock_sh="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lock.sh"
 
 die() { echo "record.sh: $*" >&2; exit 2; }
+stop_at() { [ "${RECORD_STOP_AT:-}" = "$1" ] || return 0; [ -n "${RECORD_FLUSH_PID:-}" ] && kill -9 "$RECORD_FLUSH_PID" 2>/dev/null; kill -9 $$; }
+app() { # app <file> <line>: append one line, checked; in a resumed replay, not if it is already there
+  if [ "${RECORD_RESUME:-}" = 1 ] && grep -qxF -- "$2" "$1" 2>/dev/null; then return 0; fi
+  printf '%s\n' "$2" >> "$1" || die "cannot write $1"
+}
 now() { if [ -n "${RECORD_AT:-}" ]; then printf '%s\n' "$RECORD_AT"; else date '+%Y-%m-%d %H:%M'; fi; }
 
 commit=1; queue=0
@@ -75,7 +102,7 @@ save() { # save <folder> <message> [<file>...]: commit only those files (paths i
   local d=$1 m=$2 rc=0; shift 2
   git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || return 0
   if [ $# -eq 0 ]; then
-    git_retry -C "$d" add -A -- . ':(exclude)state/.record.lock' ':(exclude)state/.record.lock.dead.*' ':(exclude)state/pending-records.flushing.*' || rc=$?
+    git_retry -C "$d" add -A -- . ':(exclude)state/.record.lock' ':(exclude)state/.record.lock.stale.*' ':(exclude)state/pending-records.flushing.*' || rc=$?
     if [ "$rc" = 0 ]; then
       git -C "$d" diff --cached --quiet 2>/dev/null && return 0
       git_retry -C "$d" commit -q -m "$m" || rc=$?
@@ -92,37 +119,18 @@ save() { # save <folder> <message> [<file>...]: commit only those files (paths i
   return 0
 }
 
-# A small local lock (mkdir, atomic): state/.record.lock holds an "owner" file (pid, host, start
-# time, command). A dead owner is reclaimed; a live one is waited for up to ORCHESTRATOR_LOCK_TIMEOUT
-# seconds (default 30), then exit 1 naming its pid. Kept local on purpose: swap for scripts/lock.sh later.
+# The record lock is scripts/lock.sh on state/.record.lock (owner-checked, stale owners reclaimed
+# safely). A live holder is waited for up to ORCHESTRATOR_LOCK_TIMEOUT seconds (default 30), then
+# lock.sh exits 1 naming its pid.
 lock_dir=
-lock_release() { [ -n "$lock_dir" ] && rm -rf "$lock_dir"; lock_dir=; }
+lock_release() { [ -n "$lock_dir" ] && bash "$lock_sh" drop "$lock_dir" --pid $$ >/dev/null 2>&1; lock_dir=; return 0; }
 lock_acquire() { # lock_acquire <folder>
-  local lk="$1/state/.record.lock" t=${ORCHESTRATOR_LOCK_TIMEOUT:-30} start=$SECONDS opid miss=0
-  mkdir -p "$1/state"
-  while :; do
-    if mkdir "$lk" 2>/dev/null; then
-      printf 'pid=%s\nhost=%s\nstarted=%s\ncommand=%s\n' "$$" "${HOSTNAME:-$(hostname 2>/dev/null)}" \
-        "$(date '+%Y-%m-%d %H:%M:%S')" "record.sh $cmd" > "$lk/owner"
-      lock_dir=$lk; return 0
-    fi
-    opid=$(sed -n 's/^pid=//p' "$lk/owner" 2>/dev/null | tr -d '\r' | head -1)
-    if [ -z "$opid" ]; then   # just created and no owner yet, or broken: give it ~2 s, then reclaim
-      miss=$((miss + 1))
-      if [ "$miss" -gt 20 ]; then rm -rf "$lk"; miss=0; fi
-      sleep 0.1; continue
-    elif ! kill -0 "$opid" 2>/dev/null; then   # dead owner: move it away (atomic), then retry
-      [ "$(sed -n 's/^pid=//p' "$lk/owner" 2>/dev/null | tr -d '\r' | head -1)" = "$opid" ] \
-        && mv "$lk" "$lk.dead.$$" 2>/dev/null && rm -rf "$lk.dead.$$"
-      continue
-    fi
-    miss=0
-    if [ $((SECONDS - start)) -ge "$t" ]; then
-      echo "record.sh: $lk is held by pid $opid (waited ${t}s): see its owner file; if that process is stuck, stop it" >&2
-      exit 1
-    fi
-    sleep 0.1
-  done
+  local lk="$1/state/.record.lock" t=${ORCHESTRATOR_LOCK_TIMEOUT:-30} rc=0
+  case "$t" in ''|*[!0-9]*) t=30 ;; esac
+  mkdir -p "$1/state" || die "cannot create $1/state"
+  bash "$lock_sh" take "$lk" "$t" --pid $$ || rc=$?
+  [ "$rc" = 0 ] || exit "$rc"
+  lock_dir=$lk
 }
 trap lock_release EXIT
 
@@ -136,7 +144,8 @@ next_id() { # the next D-NNN of a folder, counting the decisions still queued
 }
 
 flush_all() { # flush_all <folder>: replay stranded .flushing.<dead pid> files, then the queue; 1 if a row failed
-  local d=$1 q="$1/state/pending-records" w p work touched ok=0 bad=0 skipped=0 n idx done_n at id c args body err t files
+  local d=$1 q="$1/state/pending-records" w p work touched ok=0 bad=0 skipped=0 idx done_n at id c args body err files f
+  local mk="$1/state/pending-records.d" resume stranded rowok
   local -a works=()
   for w in "$q".flushing.*; do   # a flush killed half way leaves its rows here: replay them first
     p=${w##*.flushing.}
@@ -147,8 +156,10 @@ flush_all() { # flush_all <folder>: replay stranded .flushing.<dead pid> files, 
   done
   if [ -s "$q" ]; then work="$q.flushing.$$"; mv "$q" "$work" || die "cannot take $q"; works+=("$work"); fi
   [ ${#works[@]} -gt 0 ] || { echo "record.sh: nothing queued"; return 0; }
-  touched="$q.flushing.$$.files"; : > "$touched"
+  touched="$q.flushing.$$.files"; : > "$touched" || die "cannot write $touched"
+  export RECORD_FLUSH_PID=$$
   for work in "${works[@]}"; do
+    stranded=1; [ "$work" = "$q.flushing.$$" ] && stranded=0
     [ -f "$work.files" ] && [ "$work.files" != "$touched" ] && cat "$work.files" >> "$touched"
     done_n=0; [ -f "$work.done" ] && done_n=$(tr -dc '0-9' < "$work.done"); done_n=${done_n:-0}
     idx=0
@@ -156,29 +167,47 @@ flush_all() { # flush_all <folder>: replay stranded .flushing.<dead pid> files, 
       idx=$((idx + 1)); [ "$idx" -le "$done_n" ] && continue   # already written by the killed flush
       [ -n "$c" ] || continue
       eval "set -- $args"
-      body=/dev/null; [ "$id" != - ] && body="$d/state/pending-records.d/$id.body"
-      if [ "$c" = decision ] && [ "$id" != - ] && grep -qs "^- $id · " "$d/reports/decisions.md"; then
-        skipped=$((skipped + 1)); rm -f "$body"   # written before the kill: do not write it twice
+      body=/dev/null; [ "$c" = decision ] && [ "$id" != - ] && body="$mk/$id.body"
+      # a row that may be half written (a leftover .maybe: killed or failed run) is replayed with
+      # a check before each append; a legacy row without an id only when it is the one after .done
+      resume=0; rowok=0
+      [ "$id" != - ] && [ -e "$mk/$id.maybe" ] && resume=1
+      [ "$id" = - ] && [ "$stranded" = 1 ] && [ "$idx" -eq $((done_n + 1)) ] && resume=1
+      if [ "$c" = decision ] && [ "$id" != - ] && grep -qs "^- $id · " "$d/reports/decisions.md" \
+         && grep -qs "^### $id · " "$d/reports/tasks/$2/decisions.md"; then
+        skipped=$((skipped + 1)); rowok=1; rm -f "$body"   # written before the kill: do not write it twice
         printf '%s\n' reports/decisions.md "reports/tasks/$2/decisions.md" >> "$touched"
-      elif err=$(RECORD_AT="$at" RECORD_ID=$([ "$id" != - ] && echo "$id") RECORD_TOUCHED="$touched" \
-               bash "$0" --no-commit "$c" "$@" < "$body" 2>&1 >/dev/null); then
-        ok=$((ok + 1)); [ "$id" != - ] && rm -f "$body"
+      elif [ "$id" != - ] && ! { mkdir -p "$mk" && : > "$mk/$id.maybe"; } 2>/dev/null; then
+        bad=$((bad + 1)); printf '%s\t%s\t%s\t%s\n' "$at" "$id" "$c" "$args" >> "$q" || die "cannot requeue $c $args"
+        echo "record.sh: not written, still queued: $c $args: cannot write $mk/$id.maybe" >&2
+      elif err=$(RECORD_AT="$at" RECORD_ID=$([ "$c" = decision ] && [ "$id" != - ] && echo "$id") RECORD_RESUME=$resume \
+               RECORD_TOUCHED="$touched" bash "$0" --no-commit "$c" "$@" < "$body" 2>&1 >/dev/null); then
+        ok=$((ok + 1)); rowok=1; [ "$body" != /dev/null ] && rm -f "$body"
       else
-        bad=$((bad + 1)); printf '%s\t%s\t%s\t%s\n' "$at" "$id" "$c" "$args" >> "$q"
+        bad=$((bad + 1)); printf '%s\t%s\t%s\t%s\n' "$at" "$id" "$c" "$args" >> "$q" || die "cannot requeue $c $args"
         echo "record.sh: not written, still queued: $c $args: $err" >&2
       fi
-      echo "$idx" > "$work.done"
+      stop_at flush-row
+      echo "$idx" > "$work.done" || die "cannot write $work.done"
+      [ "$id" != - ] && [ "$rowok" = 1 ] && rm -f "$mk/$id.maybe"   # only now: until .done is written a replay must still check
     done < "$work"
     rm -f "$work" "$work.done"; [ "$work.files" = "$touched" ] || rm -f "$work.files"
   done
-  rmdir "$d/state/pending-records.d" 2>/dev/null
+  rmdir "$mk" 2>/dev/null
+  local nocommit=0
   if [ $((ok + skipped)) -gt 0 ]; then
-    mapfile -t files < <(sort -u "$touched")
-    save "$d" "records: $((ok + skipped)) flushed" "${files[@]}"
+    files=()
+    while IFS= read -r f; do f=${f%$'\r'}; [ -n "$f" ] && files+=("$f"); done < <(sort -u "$touched" 2>/dev/null)
+    if [ ${#files[@]} -gt 0 ]; then
+      save "$d" "records: $((ok + skipped)) flushed" "${files[@]}"
+    else   # never fall back to committing the whole folder
+      echo "record.sh: the list of files this flush touched is empty or unreadable: records are written, nothing was committed" >&2
+      nocommit=1
+    fi
   fi
   rm -f "$touched"
   echo "record.sh: $ok record(s) written in one commit${bad:+, $bad still queued}" | sed 's/, 0 still queued//'
-  [ "$bad" = 0 ]
+  [ "$bad" = 0 ] && [ "$nocommit" = 0 ]
 }
 
 # Everything that writes runs inside the lock; the flush's own replays (RECORD_LOCK_HELD) run
@@ -207,8 +236,8 @@ if [ "$queue" = 1 ]; then
     session) fa=${2:-} ;;
     *) die "--queue takes debug, decision, task or session, not '$cmd'" ;;
   esac
-  d=$(folder "$fa"); mkdir -p "$d/state"
-  q="$d/state/pending-records"; id=-
+  d=$(folder "$fa"); mkdir -p "$d/state" || die "cannot create $d/state"
+  q="$d/state/pending-records"; id="q$(date +%s)-$$-$RANDOM"   # every row has a stable id
   if [ "$cmd" = decision ]; then
     [ $# -eq 5 ] || die "usage: record.sh --queue decision <folder> <task ID> \"<title>\" \"<decided by>\" <yes|no>  (body on stdin)"
     case "$5" in yes|no) ;; *) die "correction must be yes or no, not '$5'" ;; esac
@@ -216,13 +245,14 @@ if [ "$queue" = 1 ]; then
     [ -t 0 ] && die "write the decision's fields on stdin (Context, Proposed, User chose, Decision, Reason...)"
     body=$(cat | tr -d '\r'); [ -n "$body" ] || die "empty decision body"
     printf '%s\n' "$body" | grep -q '^- Correction:' && die "do not put '- Correction:' in the body: it comes from the argument"
-    id=$(next_id "$d"); mkdir -p "$d/state/pending-records.d"
-    printf '%s\n' "$body" > "$d/state/pending-records.d/$id.body"
+    id=$(next_id "$d"); mkdir -p "$d/state/pending-records.d" || die "cannot create $d/state/pending-records.d"
+    printf '%s\n' "$body" > "$d/state/pending-records.d/$id.body" || die "cannot write the decision body"
   fi
   case "$cmd" in task) [ -n "${2:-}" ] && taskid "$2" ;; esac
-  printf '%s\t%s\t%s\t' "$(now)" "$id" "$cmd" >> "$q"
-  printf '%q ' "$@" >> "$q"; echo >> "$q"
-  [ "$id" != - ] && echo "$id"
+  printf '%s\t%s\t%s\t' "$(now)" "$id" "$cmd" >> "$q" || die "cannot write $q"
+  printf '%q ' "$@" >> "$q" || die "cannot write $q"
+  echo >> "$q" || die "cannot write $q"
+  [ "$cmd" = decision ] && echo "$id"
   exit 0
 fi
 
@@ -243,8 +273,8 @@ case "$cmd" in
 
   debug)
     [ $# -eq 3 ] || die "usage: record.sh debug <folder> \"<command>\" \"<answer fields>\""
-    d=$(folder "$1"); mkdir -p "$d/reports"
-    printf '%s · %s · %s\n' "$(now)" "$2" "$3" >> "$d/reports/debug.log"
+    d=$(folder "$1"); mkdir -p "$d/reports" || die "cannot create $d/reports"
+    app "$d/reports/debug.log" "$(now) · $2 · $3"
     save "$d" "debug: $(printf '%s' "$2" | cut -c1-60)" reports/debug.log
     ;;
 
@@ -260,18 +290,24 @@ case "$cmd" in
     # Only entry headers count: a citation such as super/D-015 in a text is not this folder's number.
     id=${RECORD_ID:-$(next_id "$d")}
     t=$(now)
-    mkdir -p "$d/reports/tasks/$task"
-    [ -f "$d/reports/decisions.md" ] || printf '# Decisions\n\n' > "$d/reports/decisions.md"
-    {
-      [ -s "$d/reports/tasks/$task/decisions.md" ] && echo
-      printf '### %s · %s · %s\n' "$id" "$t" "$title"
-      printf -- '- Decided by: %s\n' "$by"
-      printf -- '- Correction: %s\n' "$corr"
-      printf '%s\n' "$body"
-    } >> "$d/reports/tasks/$task/decisions.md"
+    mkdir -p "$d/reports/tasks/$task" || die "cannot create $d/reports/tasks/$task"
+    [ -f "$d/reports/decisions.md" ] || printf '# Decisions\n\n' > "$d/reports/decisions.md" || die "cannot write $d/reports/decisions.md"
+    tf="$d/reports/tasks/$task/decisions.md"
+    # Two outputs, each written once: in a resumed replay the task body is skipped when its header
+    # is there, and the index line when it is there.
+    if ! { [ "${RECORD_RESUME:-}" = 1 ] && grep -qs "^### $id · " "$tf"; }; then
+      {
+        [ -s "$tf" ] && echo
+        printf '### %s · %s · %s\n' "$id" "$t" "$title"
+        printf -- '- Decided by: %s\n' "$by"
+        printf -- '- Correction: %s\n' "$corr"
+        printf '%s\n' "$body"
+      } >> "$tf" || die "cannot write $tf"
+    fi
+    stop_at decision-body
     line="- $id · $t · $task · $title · $by"
     [ "$corr" = yes ] && line="$line · correction"
-    printf '%s\n' "$line" >> "$d/reports/decisions.md"
+    app "$d/reports/decisions.md" "$line"
     save "$d" "$task: $id $title" reports/decisions.md "reports/tasks/$task/decisions.md"
     echo "$id"
     ;;
@@ -279,37 +315,38 @@ case "$cmd" in
   task)
     [ $# -eq 3 ] || [ $# -eq 5 ] || die "usage: record.sh task <folder> <task ID> \"<status>\" [\"<title>\" \"<projects>\"]"
     d=$(folder "$1"); task=$2; status=$(cell "$3"); taskid "$task"
-    f="$d/state/tasks.md"; mkdir -p "$d/state" "$d/reports"
-    [ -f "$f" ] || printf '# Open tasks\n\n| ID | Title | Projects | Status |\n|----|-------|----------|--------|\n' > "$f"
-    [ -f "$d/reports/index.md" ] || printf '# Task history\n\n' > "$d/reports/index.md"
+    f="$d/state/tasks.md"; mkdir -p "$d/state" "$d/reports" || die "cannot create $d/state or $d/reports"
+    [ -f "$f" ] || printf '# Open tasks\n\n| ID | Title | Projects | Status |\n|----|-------|----------|--------|\n' > "$f" || die "cannot write $f"
+    [ -f "$d/reports/index.md" ] || printf '# Task history\n\n' > "$d/reports/index.md" || die "cannot write $d/reports/index.md"
     has=$(awk -F'|' -v id="$task" '{ c = $2; gsub(/^ +| +$/, "", c) } c == id { n++ } END { print n + 0 }' "$f")
     case "$status" in closed*|cancelled*) gone=1 ;; *) gone=0 ;; esac
     if [ "$has" = 0 ] && [ "$gone" = 0 ]; then
       [ $# -eq 5 ] || die "task $task is not in state/tasks.md: give its title and projects to add it"
-      printf '| %s | %s | %s | %s |\n' "$task" "$(cell "$4")" "$(cell "$5")" "$status" >> "$f"
+      app "$f" "| $task | $(cell "$4") | $(cell "$5") | $status |"
     else
       tmp="$f.tmp.$$"
       awk -F'|' -v OFS='|' -v id="$task" -v st=" $status " -v gone="$gone" '
         { c = $2; gsub(/^ +| +$/, "", c) }
         c == id { if (gone == 1) next; $5 = st }
-        { print }' "$f" > "$tmp" && mv "$tmp" "$f"
+        { print }' "$f" > "$tmp" && mv "$tmp" "$f" || { rm -f "$tmp"; die "cannot update $f"; }
     fi
-    printf -- '- %s · %s · %s\n' "$(now)" "$task" "$status" >> "$d/reports/index.md"
+    app "$d/reports/index.md" "- $(now) · $task · $status"
     save "$d" "$task: $status" state/tasks.md reports/index.md
     ;;
 
   session)
     sub=${1:-}; shift
     f_rows() { # $1 folder: make sure state/sessions.md exists
-      mkdir -p "$1/state" "$1/reports"
-      [ -f "$1/state/sessions.md" ] || printf '# Open sessions\n\n| Handle | Orca task | Project | Worktree | Role | Agent | Status | Since |\n|--------|-----------|---------|----------|------|-------|--------|-------|\n' > "$1/state/sessions.md"
+      mkdir -p "$1/state" "$1/reports" || die "cannot create $1/state or $1/reports"
+      [ -f "$1/state/sessions.md" ] || printf '# Open sessions\n\n| Handle | Orca task | Project | Worktree | Role | Agent | Status | Since |\n|--------|-----------|---------|----------|------|-------|--------|-------|\n' > "$1/state/sessions.md" || die "cannot write $1/state/sessions.md"
     }
     case "$sub" in
       open)
         [ $# -ge 8 ] && [ $# -le 9 ] || die "usage: record.sh session open <folder> <task ID> <handle> <orca task> <project> <worktree> <role> \"<agent · tier · model · effort>\" [\"<transcript>\"]"
         d=$(folder "$1"); task=$2; taskid "$task"; f_rows "$d"; t=$(now)
-        printf '| %s | %s | %s | %s | %s | %s | active | %s |\n' "$(cell "$3")" "$(cell "$4")" "$(cell "$5")" "$(cell "$6")" "$(cell "$7")" "$(cell "$8")" "$t" >> "$d/state/sessions.md"
-        printf -- '- %s · opened · %s · %s · %s · %s · %s · transcript: %s\n' "$t" "$3" "$task" "$7" "$8" "$6" "${9:-in the history of the agent at $6}" >> "$d/reports/sessions-log.md"
+        app "$d/state/sessions.md" "| $(cell "$3") | $(cell "$4") | $(cell "$5") | $(cell "$6") | $(cell "$7") | $(cell "$8") | active | $t |"
+        stop_at session-open
+        app "$d/reports/sessions-log.md" "- $t · opened · $3 · $task · $7 · $8 · $6 · transcript: ${9:-in the history of the agent at $6}"
         save "$d" "$task: session $3 opened ($7)" state/sessions.md reports/sessions-log.md
         ;;
       set|close)
@@ -324,9 +361,9 @@ case "$cmd" in
         awk -F'|' -v OFS='|' -v h="$h" -v st=" $(cell "$3") " -v rm="$([ "$sub" = close ] && echo 1)" '
           { c = $2; gsub(/^ +| +$/, "", c); split(c, w, " ") }
           w[1] == h { if (rm == 1) next; $8 = st }
-          { print }' "$f" > "$tmp" && mv "$tmp" "$f"
+          { print }' "$f" > "$tmp" && mv "$tmp" "$f" || { rm -f "$tmp"; die "cannot update $f"; }
         if [ "$sub" = close ]; then
-          printf -- '- %s · closed · %s · %s\n' "$(now)" "$h" "$3" >> "$d/reports/sessions-log.md"
+          app "$d/reports/sessions-log.md" "- $(now) · closed · $h · $3"
           save "$d" "session $h closed: $(printf '%s' "$3" | cut -c1-50)" state/sessions.md reports/sessions-log.md
         else
           save "$d" "session $h: $(printf '%s' "$3" | cut -c1-50)" state/sessions.md
