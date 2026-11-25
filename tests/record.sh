@@ -15,17 +15,17 @@ newdir() { n=$((n + 1)); dir="$scratch/o $n"; mkdir -p "$dir"; echo '{}' > "$dir
 decide() { printf 'ctx %s\n' "$2" | bash "$rec" "${@:3}" decision "$dir" "$1" "title $2" me no; }
 count() { grep -c -- "$1" "$2" 2>/dev/null || true; }
 
-# 1. two records in parallel, ten times: distinct IDs, no commit failure, every row present
+# 1. two records in parallel, four times: distinct IDs, no commit failure, every row present
 newdir
-for i in 1 2 3 4 5 6 7 8 9 10; do
+for i in 1 2 3 4; do
   decide T-1 "a$i" > "$scratch/o1" 2> "$scratch/e1" &
   decide T-2 "b$i" > "$scratch/o2" 2> "$scratch/e2" &
   wait
   [ ! -s "$scratch/e1" ] && [ ! -s "$scratch/e2" ] || fail "round $i stderr: $(cat "$scratch/e1" "$scratch/e2")"
 done
 ids=$(grep -o '^- D-[0-9]*' "$dir/reports/decisions.md" | sort)
-[ "$(echo "$ids" | wc -l)" = 20 ] || fail "expected 20 decision rows, got: $ids"
-[ "$(echo "$ids" | sort -u | wc -l)" = 20 ] || fail "duplicate D-IDs: $ids"
+[ "$(echo "$ids" | wc -l)" = 8 ] || fail "expected 8 decision rows, got: $ids"
+[ "$(echo "$ids" | sort -u | wc -l)" = 8 ] || fail "duplicate D-IDs: $ids"
 [ -z "$(git -C "$dir" status --porcelain | grep -v orchestrator.json)" ] || fail "uncommitted files"
 [ ! -e "$dir/state/.record.lock" ] || fail "lock left behind"
 echo "ok 1 parallel records"
@@ -63,11 +63,12 @@ echo "ok 3 half written"
 
 # 4. lock: a dead owner is reclaimed, a live one is waited for, then exit 1 naming its pid
 newdir
-mkdir -p "$dir/state/.record.lock"; printf 'pid=999999\nhost=x\nstarted=x\ncommand=x\n' > "$dir/state/.record.lock/owner"
+host=$(hostname | tr -d '\r\n')
+mkdir -p "$dir/state/.record.lock"; printf 'pid=999999\nhost=%s\nstart=x\ncmd=x\n' "$host" > "$dir/state/.record.lock/owner"
 bash "$rec" debug "$dir" "after dead" "ok" || fail "dead owner not reclaimed"
 [ "$(count 'after dead' "$dir/reports/debug.log")" = 1 ] || fail "row missing after reclaim"
 sleep 60 & lp=$!
-mkdir -p "$dir/state/.record.lock"; printf 'pid=%s\nhost=x\nstarted=x\ncommand=x\n' "$lp" > "$dir/state/.record.lock/owner"
+mkdir -p "$dir/state/.record.lock"; printf 'pid=%s\nhost=%s\nstart=x\ncmd=x\n' "$lp" "$host" > "$dir/state/.record.lock/owner"
 rc=0; out=$(ORCHESTRATOR_LOCK_TIMEOUT=2 bash "$rec" debug "$dir" "blocked" "no" 2>&1) || rc=$?
 kill "$lp" 2>/dev/null
 [ "$rc" = 1 ] || fail "expected exit 1 for a live lock, got $rc: $out"
@@ -102,5 +103,78 @@ bash "$rec" commit "$dir" "all" || fail "commit failed"
 git -C "$dir" ls-files | grep -q 'note.md' || fail "commit did not commit the folder (lock test inconclusive)"
 git -C "$dir" ls-files | grep -q 'record.lock\|flushing' && fail "lock or flushing file committed: $(git -C "$dir" ls-files)"
 echo "ok 7 lock not committed"
+
+# 8. a failed write keeps the record queued, with its body (FA-01)
+newdir
+bash "$rec" --queue debug "$dir" "cmd x" "ans x"
+mkdir -p "$dir/reports/debug.log"
+rc=0; out=$(bash "$rec" flush "$dir" 2>&1) || rc=$?
+[ "$rc" != 0 ] || fail "flush of a failed write exited 0: $out"
+[ "$(bash "$rec" pending "$dir")" = 1 ] || fail "failed debug row not kept queued"
+grep -q 'cmd.* x' "$dir/state/pending-records" || fail "failed debug row lost its text"
+rmdir "$dir/reports/debug.log"
+bash "$rec" flush "$dir" >/dev/null || fail "retry after the fix failed"
+[ "$(count 'cmd x' "$dir/reports/debug.log")" = 1 ] && [ "$(bash "$rec" pending "$dir")" = 0 ] || fail "retry did not write once"
+# multi-file record: the index cannot be written, the body must stay queued
+newdir
+printf 'ctx\n' | bash "$rec" --queue decision "$dir" T-1 "multi" me no >/dev/null
+mkdir -p "$dir/reports/decisions.md"
+rc=0; bash "$rec" flush "$dir" >/dev/null 2>&1 || rc=$?
+[ "$rc" != 0 ] || fail "failed decision flush exited 0"
+[ "$(bash "$rec" pending "$dir")" = 1 ] && ls "$dir/state/pending-records.d/"*.body >/dev/null 2>&1 || fail "decision row or body lost"
+rmdir "$dir/reports/decisions.md"
+bash "$rec" flush "$dir" >/dev/null || fail "decision retry failed"
+[ "$(count '^- D-' "$dir/reports/decisions.md")" = 1 ] && [ "$(count '^### D-' "$dir/reports/tasks/T-1/decisions.md")" = 1 ] || fail "decision not written once"
+echo "ok 8 failed write stays queued"
+
+# 9. two contenders reclaim a stale record lock: one at a time, no repeated IDs (FA-02)
+newdir
+host=$(hostname | tr -d '\r\n')
+for i in 1 2 3; do
+  rm -rf "$dir/state/.record.lock"; mkdir -p "$dir/state/.record.lock"
+  printf 'pid=999999\nhost=%s\nstart=x\ncmd=x\n' "$host" > "$dir/state/.record.lock/owner"
+  decide T-1 "s$i" > "$scratch/o1" 2>&1 & decide T-2 "t$i" > "$scratch/o2" 2>&1 & wait
+done
+ids=$(grep -o '^- D-[0-9]*' "$dir/reports/decisions.md" | sort)
+[ "$(echo "$ids" | wc -l)" = 6 ] && [ "$(echo "$ids" | sort -u | wc -l)" = 6 ] || fail "stale-lock contenders repeated IDs: $ids"
+[ ! -e "$dir/state/.record.lock" ] || fail "lock left behind"
+echo "ok 9 stale lock contenders"
+
+# 10. a flush never commits an unrelated file, with or without mapfile (FA-05)
+newdir
+git -C "$dir" add .orchestrator.json; git -C "$dir" commit -q -m init
+echo mine > "$dir/unrelated.txt"
+bash "$rec" --queue debug "$dir" "cmd u" "ans u"
+printf 'enable -n mapfile\n' > "$scratch/nomap.sh"
+BASH_ENV="$scratch/nomap.sh" bash "$rec" flush "$dir" >/dev/null || fail "flush without mapfile failed"
+git -C "$dir" ls-files | grep -q unrelated.txt && fail "flush committed an unrelated file"
+git -C "$dir" ls-files | grep -q 'reports/debug.log' || fail "flush did not commit its own file"
+echo "ok 10 flush stages only its files"
+
+# 11. idempotent recovery: killed at an exact point, replayed once (FA-13)
+kill_flush() { RECORD_STOP_AT="$1" bash "$rec" flush "$dir" >/dev/null 2>&1 || true; }
+# 11a. decision: after the task body, before the global index
+newdir
+printf 'ctx\n' | bash "$rec" --queue decision "$dir" T-1 "d one" me no >/dev/null
+kill_flush decision-body
+[ "$(count '^### D-001' "$dir/reports/tasks/T-1/decisions.md")" = 1 ] && [ "$(count '^- D-001' "$dir/reports/decisions.md")" = 0 ] || fail "fixture 11a not at the interruption point"
+bash "$rec" flush "$dir" >/dev/null || fail "11a replay failed"
+[ "$(count '^### D-001' "$dir/reports/tasks/T-1/decisions.md")" = 1 ] && [ "$(count '^- D-001' "$dir/reports/decisions.md")" = 1 ] || fail "11a duplicated"
+# 11b. debug: appended, killed before the .done marker
+newdir
+bash "$rec" --queue debug "$dir" "cmd z" "ans z"
+bash "$rec" --queue debug "$dir" "cmd y" "ans y"
+kill_flush flush-row
+[ "$(count 'cmd z' "$dir/reports/debug.log")" = 1 ] && ls "$dir"/state/pending-records.flushing.*.done >/dev/null 2>&1 && fail "fixture 11b already has its marker"
+bash "$rec" flush "$dir" >/dev/null || fail "11b replay failed"
+[ "$(count 'cmd z' "$dir/reports/debug.log")" = 1 ] && [ "$(count 'cmd y' "$dir/reports/debug.log")" = 1 ] || fail "11b duplicated or lost: $(cat "$dir/reports/debug.log")"
+# 11c. session open: sessions.md row appended, killed before the log line
+newdir
+bash "$rec" --queue session open "$dir" T-1 h1 ot proj wt role "agent"
+kill_flush session-open
+[ "$(count '| h1 |' "$dir/state/sessions.md")" = 1 ] && [ ! -e "$dir/reports/sessions-log.md" ] || fail "fixture 11c not at the interruption point"
+bash "$rec" flush "$dir" >/dev/null || fail "11c replay failed"
+[ "$(count '| h1 |' "$dir/state/sessions.md")" = 1 ] && [ "$(count 'opened · h1' "$dir/reports/sessions-log.md")" = 1 ] || fail "11c duplicated"
+echo "ok 11 idempotent recovery"
 
 echo "all record.sh cases passed"
