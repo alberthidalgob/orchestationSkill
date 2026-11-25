@@ -25,6 +25,25 @@ Checked (Orca 1.4.266, Claude Code 2.1.328) with a bot set up as below: the relo
 9. **Its context.** A chat cannot run `/clear` or `/compact` on itself (no terminal to send it to). At a task boundary, or past `limits.context.reset`, it writes everything down, runs `record.sh flush` and commits, and runs `orca bot new-chat` to start a fresh Home Chat; the hook reloads its memory there. Orca's bot rules allow `new-chat` only when the owner asks, so the setup writes the user's standing permission for it into `SOUL.md` (`templates/super-bot-SOUL.md`). To verify: that a bot can start its own new chat this way, and what happens to the turn that runs it.
 10. **A usage-limit wake.** The resume automation posts `Continue where you left off. Usage-limit queue due: run bash "<skill>/scripts/resume.sh" "<workspace>" --run <provider>.` in the bot's chat (`--once --by`). If the chat started after the wake was queued, its reload summary already shows it under "Usage limit"; otherwise run `bash <skill folder>/scripts/reload.sh <workspace>` first. Then run what that section says: `bash <skill folder>/scripts/resume.sh <workspace> --run <provider>` for a due queue, which also runs each task's `continuation.sh wake`; read its summary line (`run: N done, N kept, N dead, N reconcile`) and any `attention: <file>` it prints (`context.md`, "Resuming on its own"). Tested by fixture only (`tests/quota-continuation.sh`); to verify: that the bot's chat runs it as written.
 
+## Turn policy for a routine wake
+
+Orca wakes the bot when any worker reports, asks or stops, even while the owner is talking with it about something else. `SOUL.md` points here. Before each such turn:
+
+1. **Read `state/focus.md`**, not your memory of it. Anything the owner is discussing that is not a task or a project (the skill itself, the workspace, a question) is `setup`: no sub is in focus (`pile.md`, "Focus"). A wake never changes the focus.
+2. **Settle first, always.** Record what the mail settles (`worker_done`, a failure, a started session) with `record.sh --queue`, as the cycle says. That costs no chat message.
+3. **Route by the table.**
+
+   | What woke you | What you do |
+   |---------------|-------------|
+   | `worker_done` or a report from a sub in focus | Tell the owner in one or two lines. |
+   | The same from a sub out of focus, or while the focus is `setup` | Make sure its content is in the pile (`pile.sh list`). Show nothing. |
+   | An `ask` or an escalation that needs the owner's decision | In the chat with the owner: ask once, in the chat. Owner away: one `needs-you` item. |
+   | A routine status, a retry that worked, a notice with no decision | Nothing beyond step 2. |
+4. **When you do nothing,** end the turn with no text and no item: do not post a digest, open an item or announce that nothing happened. Only a decision the owner must take interrupts them.
+5. **Never** start work, change the focus, or switch the pile's order because of a wake. That is the owner's call.
+
+This is a rule for the model, not a guarantee: Orca may still show an empty or short bot message for a turn that ends silently. Check it on the live bot before relying on it.
+
 ## Setting it up
 
 The user creates the bot in Orca (it cannot be created from a terminal: `orca bot create --offer` runs only from a bot's chat) and names it, for example `super-orchestrator`. Then:

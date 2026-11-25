@@ -185,7 +185,7 @@ In the top-level `decisions.md`, one line per decision:
 
 **Corrections.** `Correction: yes` when the user chose something other than what you proposed, or set right something you assumed: a different option, a change to your proposal, "no, not like that". Choosing one of your options, or approving your proposal, is not a correction. For every correction, at the same moment:
 1. end its line in the top-level `decisions.md` with `· correction`,
-2. write a `corrected` signal in `memory/signals.md` that cites the decision (`D-008`), and rebuild `lessons.md` (`memory.md`).
+2. write a `corrected` signal in `memory/signals.md` that cites the decision (`D-008`); `lessons.md` is rebuilt at the task close (`memory.md`).
 
 The reload's Health section lists every correction whose ID no signal cites yet (`scripts/reload.sh`), so a missed one shows up at the next session start.
 
