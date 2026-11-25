@@ -26,6 +26,8 @@ check() { # check <file> <needs workspace: 0|1>
 }
 bash "$sk/scripts/render.sh" "$sk/templates/claude-settings.json" "$scratch/a.json" "$ws"; check "$scratch/a.json"
 bash "$sk/scripts/render.sh" "$sk/templates/bot-claude-settings.json" "$scratch/b.json" "$ws"; check "$scratch/b.json"
+grep -q 'reload\.sh.*--summary' "$scratch/b.json" || fail "bot reload has no summary flag"
+if grep -q 'reload\.sh.*--summary' "$scratch/a.json"; then fail "folder reload uses summary mode"; fi
 grep -q 'my workspace' "$scratch/b.json" || fail "workspace not substituted"
 bash "$sk/scripts/render.sh" "$sk/templates/bot-claude-settings.json" "$scratch/c.json" 2>/dev/null && fail "render.sh accepted a missing workspace"
 

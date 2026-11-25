@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Run with bash tests/reload.sh. Scratch workspaces and a stubbed Orca.
+set -eu
+scripts=$(cd "$(dirname "$0")/../.claude/skills/orchestrator/scripts" && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir -p "$scratch/bin"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 99' > "$scratch/bin/orca"
+chmod +x "$scratch/bin/orca"
+export PATH="$scratch/bin:$PATH"
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+ws="$scratch/my workspace"
+mkdir -p "$ws/state/resume" "$ws/memory"
+printf '%s\n' '{"level":"super","name":"test"}' > "$ws/.orchestrator.json"
+printf '%s\r\n' '# Focus' '- Task: T-focus · projects: demo' '## Open decisions' \
+  '- Open: Choose the demo deadline (item #17)' > "$ws/state/focus.md"
+printf '%s\n' 'A lesson for the whole workspace.' > "$ws/memory/lessons.md"
+printf '%s\n' '### A note for later' > "$ws/state/notes.md"
+printf '%s\n' 'queued command' > "$ws/state/resume/claude.queue"
+
+summary=$(bash "$scripts/reload.sh" --summary "$ws")
+grep -q 'Task: T-focus' <<< "$summary" || fail "summary omitted the focus task"
+grep -q 'Choose the demo deadline' <<< "$summary" || fail "summary omitted the open decision"
+grep -q '^## Health$' <<< "$summary" || fail "summary omitted health"
+grep -q '^## Usage limit$' <<< "$summary" || fail "summary omitted the usage limit"
+grep -q '^- claude: 1 queued command(s)' <<< "$summary" || fail "summary omitted the queued command"
+if grep -qE 'A lesson|A note|## Configuration|## Session lock|## Pile|## Open tasks' <<< "$summary"; then
+  fail "summary printed full memory"
+fi
+workspace=$(cd "$ws" && (pwd -W 2>/dev/null || pwd))
+[ "${summary##*$'\n'}" = "Full memory: bash \"$scripts/reload.sh\" \"$workspace\"" ] ||
+  fail "summary did not end with the full reload command"
+full=$(bash "$scripts/reload.sh" "$ws")
+grep -q 'A lesson for the whole workspace' <<< "$full" || fail "full reload omitted lessons"
+grep -q 'A note for later' <<< "$full" || fail "full reload omitted note titles"
+
+sub="$scratch/sub"
+project="$scratch/demo project"
+mkdir -p "$sub" "$project"
+project_path=$(cd "$project" && (pwd -W 2>/dev/null || pwd))
+printf '{"level":"sub","name":"demo","projects":[{"path":"%s"}]}\n' "$project_path" > "$sub/.orchestrator.json"
+printf '%s\n' 'A project rule.' > "$project/AGENTS.md"
+hash=$(sha256sum < "$project/AGENTS.md" | cut -c1-12 | tr 'a-f' 'A-F')
+fingerprint() {
+  printf '%s\r\n' '## Fingerprints' '| File | SHA-256 | Checked |' '|---|---|---|' \
+    "| AGENTS.md | $1 | 2026-11-25 |" > "$sub/PROJECT-MAP.md"
+  bash "$scripts/reload.sh" "$sub"
+}
+
+result=$(fingerprint "$hash")
+grep -q '^All 1 files unchanged' <<< "$result" || fail "upper-case hash prefix did not match"
+for bad_hash in '' ABCDEF01234 GBCDEF012345; do
+  result=$(fingerprint "$bad_hash")
+  grep -Fqx -- '- AGENTS.md: changed (bad hash)' <<< "$result" || fail "invalid hash accepted: '$bad_hash'"
+done
+printf '%s\n' 'A different rule.' > "$project/AGENTS.md"
+result=$(fingerprint "$hash")
+grep -Fqx -- '- AGENTS.md: changed' <<< "$result" || fail "valid mismatching prefix did not report change"
+echo "reload ok"
