@@ -90,6 +90,27 @@ no_live_sessions() {
     END { for (i in seen) if (state[i] != "done") exit 0; exit 1 }'
 }
 
+report_independent_session() {
+  local lock="$folder/state/lock.md" id worktree
+  [ -r "$lock" ] || return 0
+  id=$(awk '
+    { sub(/\r$/, ""); sub(/^- /, "") }
+    /^Identity: / {
+      identity = $2
+      gsub(/^\140|\140$/, "", identity)
+    }
+    /^Kind: \140?agent session([[:space:]\140]|$)/ { independent = 1 }
+    END { if (independent && identity ~ /^orca_session_id:[A-Za-z0-9_.-]+$/) print identity }
+  ' "$lock")
+  [ -n "$id" ] || return 0
+  worktree=$(cd "$folder" && (pwd -W 2>/dev/null || pwd)) || return 1
+  if bash "$here/session.sh" alive "$id" "path:$worktree"; then
+    printf 'independent session %s: open\n' "$id"
+  elif [ "$?" = 2 ]; then
+    printf 'independent session %s: unverified\n' "$id"
+  fi
+}
+
 integration_ref() {
   local ref
   if ref=$(git -C "$1" symbolic-ref -q refs/remotes/origin/HEAD); then
@@ -413,6 +434,7 @@ review_project() {
 
 config=$(json_fields < "$folder/.orchestrator.json")
 [ "$(field "$config" /level)" = sub ] || die "expected a sub's .orchestrator.json"
+report_independent_session
 if [ -n "$retained" ]; then
   redundant_cleanup "$retained" "$@"
   exit 0

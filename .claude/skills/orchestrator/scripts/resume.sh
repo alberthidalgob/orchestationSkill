@@ -22,7 +22,8 @@
 # which is also printed by reload.sh ("Usage limit"). The command removes the automation,
 # reruns queued commands in order, and schedules another run if a command refuses on quota
 # (exit 3 with the new time in $ORCHESTRATOR_RESUME_QUOTA, as launch.sh and continuation.sh do).
-# An unconfirmed dispatch stays in the queue for explicit reconciliation.
+# An unconfirmed start goes to the reconciliation file, with a launch retry command when Orca
+# gave an operation ID.
 # --drop removes a queued command that is not in flight (continuation.sh done, or a wake run by
 # hand), and the automation with it when the queue is left empty.
 # Prints "resume-at: <ISO time>" and "resume-automation: <id>" on success.
@@ -465,7 +466,11 @@ move_to_dead() {
 }
 
 move_to_reconcile() {
-  printf '# %s\n%s\t%s\t%s\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" "$command" >> "$reconcile_file" &&
+  {
+    printf '# %s\n' "$1"
+    if [ -n "${3:-}" ]; then printf '# %s\n' "$3"; fi
+    printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" "$command"
+  } >> "$reconcile_file" &&
     remove_replayed_line || return 1
   reconcile_count=$((reconcile_count + 1))
 }
@@ -536,7 +541,8 @@ if [ "$run" = 1 ]; then
       elif [ "$replay_kind" = launch ] && {
         [ "${replay_status[1]}" != 0 ] || [ "$receipt_status" != 1 ]
       }; then
-        move_to_reconcile 'start may have happened' "$rc" || exit 1
+        recovery=$(sed -n '/^Retry from the same directory and host: MSYS_NO_PATHCONV=1 orca agent launch /p' "$replay_output" | tail -1)
+        move_to_reconcile 'start may have happened' "$rc" "$recovery" || exit 1
       else
         count=$(failure_count "$command") || exit 1
         count=$((count + 1))
