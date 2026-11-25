@@ -12,7 +12,7 @@
 #
 # Can also be run by hand: reload.sh [--summary] [<orchestrator folder>]. With a folder it
 # never reads stdin, so it does not wait for one that stays open (SI-017).
-# Only bash, grep, sed, awk, git, sha256sum and timeout. Always exits 0: a failing
+# Only bash, grep, sed, tr, awk, git, sha256sum and timeout. Always exits 0: a failing
 # hook must not block a session.
 
 export PATH="/usr/bin:/bin:$PATH"   # a hook run through cmd /c may start bash without them
@@ -41,10 +41,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 if [ "$(field hookEventName)" = PreInvocation ]; then   # Antigravity
   n=$(printf '%s' "$input" | sed -n 's/.*"invocationNum"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
   if [ "${n:-0}" != 0 ]; then echo '{}'; exit 0; fi
-  out=$(RELOAD_SOURCE="turn start" bash "$0" "${options[@]}" "$dir" < /dev/null 2>/dev/null)
+  out=$(RELOAD_SOURCE="turn start" bash "$0" "${options[@]}" "$dir" < /dev/null 2>/dev/null |
+    LC_ALL=C tr -d '\000-\010\013\014\016-\037')
   [ -n "$out" ] || { echo '{}'; exit 0; }
-  printf '{"injectSteps":[{"ephemeralMessage":"%s"}]}\n' "$(printf '%s' "$out" | awk '
-    { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, ""); printf "%s%s", (NR > 1 ? "\\n" : ""), $0 }')"
+  esc=$(printf '%s' "$out" | sed 's/\\/\\\\/g; s/"/\\"/g; s/'$'\t''/\\t/g; s/'$'\r''//g' |
+    awk '{ printf "%s%s", (NR > 1 ? "\\n" : ""), $0 }')
+  printf '{"injectSteps":[{"ephemeralMessage":"%s"}]}\n' "$esc"
   exit 0
 fi
 [ "$source" = manual ] && [ -n "${RELOAD_SOURCE:-}" ] && source=$RELOAD_SOURCE
