@@ -44,7 +44,7 @@ If the agent has no entry for that tier, launch it without `--model` (it uses it
 **Read cheap, understand strong.** Reading and understanding are two jobs, done by two tiers:
 - **Reading** (`light`): going through files, logs, transcripts or long documents to find what matters. The reader returns **extracts, not conclusions**: each finding with its `path:line` and the decisive lines quoted verbatim, plus what it looked for and did not find.
 - **Understanding** (the tier of the task, usually `strong`): deciding what the extracts mean. Whoever decides opens the original lines for anything a decision rests on, and never decides on a paraphrase alone.
-- The reader follows the same reading rules as whoever sends it: project rules, and the blind rules of `references/sdd-cycle.md` (a reader for the code session never opens the test side).
+- The reader follows the same reading rules as whoever sends it: project rules, and the blind rules of `references/blind-tests.md` (a reader for the code session never opens the test side).
 - A short file you are going to decide on is read directly: a separate reader only pays off for bulky reading.
 
 **Inside an orchestrator:** delegate bulky reading (onboarding, reports, transcripts for the audit, fingerprint checks) to subagents of the `light` tier when your agent supports subagents with their own model, or to a `light` worker when it does not (`references/agent-support.md`). Keep the decisions for yourself.

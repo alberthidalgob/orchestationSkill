@@ -44,7 +44,7 @@ Read your role file now, before acting, and only that one:
 | Agents, tiers, models, reading cheap | `references/agents-and-tiers.md`, `references/agent-support.md` |
 | Messages between sessions | `references/communication.md` |
 | Specifications | `references/task-spec.md` |
-| The cycle: spec, test, code, verify, review, short path, fix rounds | `references/sdd-cycle.md`, `references/code-rules.md` |
+| The cycle: spec, test, code, verify, review, short path, fix rounds | `references/sdd-cycle.md` (and the files it lists), `references/code-rules.md` |
 | Focus and pile | `references/pile.md` |
 | Records, tasks, decisions, sessions: format and scripts | `references/reports.md` |
 | Memory and the contracts map | `references/memory.md` |

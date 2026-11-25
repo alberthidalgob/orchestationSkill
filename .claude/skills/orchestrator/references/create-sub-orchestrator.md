@@ -110,7 +110,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 
 The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent and the model" in `SKILL.md`). The skeleton inherits the super's `agents` block when it has one; the super adjusts it only if the user chose agents for this project.
 
-`blind` is `instructed` by default (`sdd-cycle.md`, "Blind mode"); the user can set it to `off` for this project. The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
+`blind` is `instructed` by default (`blind-tests.md`, "Blind mode"); the user can set it to `off` for this project. The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 
 The super copies `language`, `debug`, `limits`, `tiers`, `agents` and `review` from its own file when it creates the skeleton (without a `review` block the sub gets the default phases `spec` and `code`), because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
 
