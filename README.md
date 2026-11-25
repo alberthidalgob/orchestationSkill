@@ -27,7 +27,7 @@ user
 - **Decisions with the user**, with an optional autonomous mode. Every decision is logged in append-only reports.
 - **Autonomous mode on prime branches:** every branch in use gets a prime copy (A → A'), where the orchestrators commit, push, open and merge PRs, and undo freely. The originals are never touched. Everything enters a prime through a PR, so the user can integrate all of it or only some PRs (dependencies are checked). Primes are never reused across runs; pending PRs of an old prime can be carried into a new one. Each pair is cleaned up, and discarded work stays recoverable in an archive tag.
 - **Not tied to one agent:** the skill is a standard Agent Skill, and every orchestrator folder has an `AGENTS.md` (read by Codex, Antigravity and others) with a `CLAUDE.md` that imports it. What differs between agents is in `references/agent-support.md`: Claude Code verified, Antigravity and Codex to verify.
-- **Role tiers.** The super defaults to `standard` and passes the user's reasoning to subs. Subs default to `strong` and do the project-level reasoning. Workers that write run `standard`. Reading and checking run `light`. A worker that fails twice is not moved up: the sub splits the task or thinks it through.
+- **Role tiers.** The super and the subs default to `standard`; a sub uses `strong` for one step at a time (design, a hard plan, the analysis of a failure). Workers that write run `standard`. Reading and checking run `light`. A worker that fails twice is not moved up: the sub splits the task or thinks it through.
 - **Agent and model tiers per session:** the `agents` block sets the agent per role (`sub`, `spec`, `test`, `code`); the skill speaks only of three tiers (`light`, `standard`, `strong`), and each agent's `tiers` block maps them to its own models. Changing provider or model is editing that table, never the skill.
 - **Two languages:** the orchestrators talk to you in your language and write every file and inter-session message in the files language (default English).
 - **SDD cycle with blind tests:** spec → design → plan → tests ‖ code → verify → promotion. Blind mode per project: `instructed` (default: separate branches, instructions and an audit of what each session read), `off`, or `enforced` (pending). Contract tests check both sides of every contract between projects. The test session never sees the code and the code session never sees the tests; only the sub sees both and classifies each failure as code, test or documentation.
@@ -38,7 +38,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 
 ```
 .claude/skills/orchestrator/       the skill (installed for your user, see Usage)
-├── SKILL.md                       roles, tree, decisions, Orca
+├── SKILL.md                       critical rules and a map of the files
 ├── templates/
 │   ├── AGENTS.md                  copied into every orchestrator folder: the role rules
 │   ├── CLAUDE.md                  copied too: imports AGENTS.md for Claude Code

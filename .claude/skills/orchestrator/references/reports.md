@@ -38,7 +38,7 @@ Each kind of record has its own file, always in the same place, and kinds are ne
 | Decisions | What was decided, by whom, why | — | `decisions.md`, `tasks/<id>/decisions.md` |
 | Known issues | Problems found and not fixed now | `issues.md` | `issues-log.md` |
 | Notes | Ideas and intentions for later | `notes.md` | `notes-log.md` |
-| Sessions | Who is working now | `sessions.md` | in `decisions.md` |
+| Sessions | Who is working now | `sessions.md` | in `sessions-log.md` |
 | Prime branches | Autonomous mode (sub) | `branches.md` | in `decisions.md` |
 | Focus and pile | What is being dealt with, and what the subs left for the super | `focus.md` (super and subs) | sub: `outbox.md`; super: `pile-log.md` (`pile.md`) |
 | Lessons, contracts | What was learned | in `memory/` (`memory.md`) | `memory/signals.md` |
@@ -134,7 +134,7 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 
 ## Records
 
-The records are written only by `scripts/record.sh` and `scripts/orca.sh`, one call per event, never by hand. Each call writes the right file in the right format, with the clock's time, and commits only the files it wrote. Writing them by hand cost several calls on a large context and drifted from the formats (seen in the alpha: about 40 % of a sub's calls were bookkeeping, and `state/sessions.md` kept 16 closed sessions).
+The records are written only by `scripts/record.sh` and `scripts/orca.sh`, one call per event, never by hand. Each call writes the right file in the right format, with the clock's time, and commits only the files it wrote. Writing them by hand cost several calls on a large context and drifted from the formats.
 
 | Event | One call |
 |---|---|
@@ -152,9 +152,9 @@ The records are written only by `scripts/record.sh` and `scripts/orca.sh`, one c
 
 ## Times and encoding
 
-- **Every time comes from the clock** at the moment of writing, never typed or estimated: `bash <skill folder>/scripts/record.sh now` prints it (`YYYY-MM-DD HH:MM`). Times written by hand drifted up to 30 minutes in the alpha (SI-011).
+- **Every time comes from the clock** at the moment of writing, never typed or estimated: `bash <skill folder>/scripts/record.sh now` prints it (`YYYY-MM-DD HH:MM`). Times written by hand drift.
 - **Decisions are written with `record.sh`:** `record.sh decision <your folder> <task ID> "<title>" "<decided by>" <yes|no>`, with the other fields on stdin (Context, Proposed, User chose, Decision, Reason...). It takes the next D-NNN, stamps the time, writes the entry and the line in `decisions.md` (with `· correction`), prints the ID and commits. The signal of a correction is still yours.
-- **Files are UTF-8.** Append from bash or with the agent's file tools, never with Windows PowerShell 5.1 `Add-Content` or `Set-Content`, which write the ANSI code page (seen in the alpha: `·` written as one byte, SI-001).
+- **Files are UTF-8.** Append from bash or with the agent's file tools, never with Windows PowerShell 5.1 `Add-Content` or `Set-Content`, which write the ANSI code page.
 - `<skill folder>` is the folder of this skill's `SKILL.md`, wherever it is installed (for Claude Code, usually `~/.claude/skills/orchestrator`); `scripts/render.sh` fills it, with the absolute path of bash, into the settings templates.
 
 ## Decision entry
@@ -222,7 +222,7 @@ The code session and the test session never read this file.
 - Agent: the agent, its tier, and the model and effort used (for example `<provider> · strong · <resolved model ID> · high`).
 - Status: active, idle or blocked.
 
-It lives in `state/`, not in `reports/`, because it is updated in place instead of appended: when a session closes, its row is removed. Opening and closing a session are decisions, so their history stays in `decisions.md`.
+It lives in `state/`, not in `reports/`, because it is updated in place instead of appended: when a session closes, its row is removed. Their history goes to `sessions-log.md`, never to `decisions.md`.
 
 **`reports/sessions-log.md`** keeps every session for good, so you can always find the transcript of a session that is already closed. One line when a session opens and one when it closes, never edited:
 

@@ -33,7 +33,7 @@ Only the super-orchestrator does this.
    ```
    orca repo add --path "{sub folder path}" --kind folder --json
    ```
-   Then give the entry its own name, so it is not confused with the project's entry (both would be called `<project>`; seen in the alpha):
+   Then give the entry its own name, so it is not confused with the project's entry (both would be called `<project>`):
    ```
    orca project setup-update --setup "{repo id from the answer}" --display-name "sub · {name}" --json
    ```
@@ -45,17 +45,17 @@ Only the super-orchestrator does this.
    - `--keep-open` is required: without it, Orca closes the sub as soon as it reports its first task. The sub must stay open for the next ones. Its dispatch ID, in the receipt, identifies it in its lock (`SKILL.md`).
    - Record the receipt in `state/sessions.md`: the dispatch ID and the Orca task ID (`task_…`), which a retry needs. If the receipt says `outcome_unknown` or `turn_start_unobserved`, the task may not have reached the sub: follow `references/orca-failures.md`.
    - Use absolute paths; never `cd` into the sub's folder (`SKILL.md`).
-   - Everything the sub needs at start goes **inside the specification**: never send it a message right after `worker-start` with notes you forgot. A message to a dispatch that has not taken its task yet, or has just finished, can start a second session in the same folder (seen in the alpha, SI-019).
+   - Everything the sub needs at start goes **inside the specification**: never send it a message right after `worker-start` with notes you forgot. A message to a dispatch that has not taken its task yet, or has just finished, can start a second session in the same folder.
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
-   - The agent and its tier (`strong`: the subs are the ones who think) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
+   - The agent and its tier (`standard`; `strong` only for one step: design, a hard plan, or the analysis of a failure) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
    - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.
-6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`.
+6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`. Tell it also the routing rule: before it asks or reports it checks its focus (unknown or stale counts as out of focus), and out of focus it puts the question or the full report in the pile and ends the turn with an `ask` or one `worker_done` with the pile ID, never by staying idle (`pile.md`, "Closing a turn: worker_done or ask").
 
 After the skeleton is created, the folder belongs to the sub. The super no longer edits it.
 
-**Verified:** a Claude Code session started in a sub's folder loads its own `AGENTS.md` and `CLAUDE.md` (2026-11-10). The skill is found if it is installed for the user in the agent's skills folder (`agent-support.md`).
+**Checked:** a Claude Code session started in a sub's folder loads its own `AGENTS.md` and `CLAUDE.md`. The skill is found if it is installed for the user in the agent's skills folder (`agent-support.md`).
 
-**Verified (2026-11-10):** `orca repo add --kind folder` accepts a folder nested in another registered folder workspace. Such a folder is a project root for Orca, and its entry cannot be removed from the CLI (`orca worktree rm` answers "Cannot delete the project root workspace"): the user removes it in the Orca app (remove the project), which forgets the entry and keeps the folder. Closing a sub does not need it: the entry stays for the next session.
+**Checked:** `orca repo add --kind folder` accepts a folder nested in another registered folder workspace. Such a folder is a project root for Orca, and its entry cannot be removed from the CLI (`orca worktree rm` answers "Cannot delete the project root workspace"): the user removes it in the Orca app (remove the project), which forgets the entry and keeps the folder. Closing a sub does not need it: the entry stays for the next session.
 
 ## `.orchestrator.json` template (sub)
 

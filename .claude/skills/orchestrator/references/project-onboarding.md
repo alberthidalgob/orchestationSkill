@@ -15,7 +15,7 @@ Worker sessions do work inside the project, and their agent loads its own instru
 
 ## An orchestration that already exists
 
-Before anything else, check whether someone is already working in the project (seen in the alpha: another orchestrator with a worker running a long computation):
+Before anything else, check whether someone is already working in the project:
 
 - other sessions in the project or its worktrees: `orca terminal list --json`,
 - worktrees you did not create: `orca worktree list --json`, `git -C <project> worktree list`,
@@ -107,7 +107,7 @@ Idea from Anthropic's claude-code-setup; our own text. Once per project, after t
 
 ## An empty or new project
 
-A new repository has no rules, docs or tests to map (SM-003, SM-011):
+A new repository has no rules, docs or tests to map:
 
 - Set `status: none` in the `tests` and `promotion` blocks (checked, nothing there yet), with `null` for every command and empty lists. `{}` would read as "onboarding not done".
 - Each absence that matters (no tests, no CI, no rule files) is a known issue of the project, not a gap of the map.
