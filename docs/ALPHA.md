@@ -30,7 +30,7 @@ Run these in order. Each one builds on the previous. After each, write what happ
 | 1 | "Set up the orchestrator" | Path questions and checks, languages, files created, local git, Orca registration, the super starts as an Orca bot (or a terminal) |
 | 2 | Add a project | Registered in Orca as git; the skill checks where Orca creates worktrees; no setup script is asked for |
 | 3 | Restart the super, and open a second super session | The lock: the first is recognized as its own, the second refuses to act |
-| 4 | A one-project task, blind mode `off` | Sub created with `--keep-open`, onboarding, `PROJECT-MAP.md`, plan with tiers; each worktree created, memory turned off and checked, worker started in it, then cleaned up |
+| 4 | A one-project task, blind mode `off` | Sub started as an independent session (`launch.sh --independent`, no `--keep-open`), onboarding, `PROJECT-MAP.md`, plan with tiers; each worktree created, memory turned off and checked, worker started in it, then cleaned up |
 | 5 | The same with blind mode `instructed` | Branches per side, audit of each blind session, verify session, failure reports in terms of the documentation |
 | 6 | Two tasks at once, on two projects | Only the focus sub talks directly; the other leaves items in its outbox; the super takes them in order (answers first, then `waiting`), closes them, and asks a question with `interrupt: no` |
 | 7 | A task across two projects with a contract | Contracts map with revision, contract tests on both sides, stub for the consumer |
