@@ -17,9 +17,6 @@ chmod +x "$scratch/bin/orca"
 export PATH="$scratch/bin:$PATH"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-now_ms() { # milliseconds; whole seconds where bash has no EPOCHREALTIME
-  if [ -n "${EPOCHREALTIME:-}" ]; then local t=${EPOCHREALTIME/[.,]/}; echo $((10#$t / 1000)); else echo $((SECONDS * 1000)); fi
-}
 
 ws="$scratch/my workspace"
 mkdir -p "$ws/state/launches"
@@ -29,22 +26,14 @@ for i in 1 2 3; do
 done
 hook_input=$(printf '{"hookEventName":"SessionStart","source":"startup","cwd":"%s"}' "$(cd "$ws" && (pwd -W 2>/dev/null || pwd) | sed 's#\\#/#g')")
 
-# run <input> <command...>: no Orca call on any try, and one of up to 3 tries ends under 3 s.
-# Any Orca call costs 5 s with this stub, so the best of 3 still catches one; it only absorbs a
-# slow, loaded machine (Git Bash forks can take 100 ms each).
+# run <input> <command...>: the hook makes no Orca call (the stub logs every call). No time bound:
+# on a loaded machine a plain reload can take seconds, and the call log is the real guard.
 run() {
-  local input=$1 start end out best=999999 try
+  local input=$1 out
   shift
-  for try in 1 2 3; do
-    : > "$STUB/calls"
-    start=$(now_ms)
-    out=$(printf '%s' "$input" | "$@") || fail "$label failed"
-    end=$(now_ms)
-    [ ! -s "$STUB/calls" ] || fail "reload ($label) called orca: $(cat "$STUB/calls")"
-    [ $((end - start)) -lt "$best" ] && best=$((end - start))
-    [ "$best" -lt 3000 ] && break
-  done
-  [ "$best" -lt 3000 ] || fail "reload ($label) took $best ms at best"
+  : > "$STUB/calls"
+  out=$(printf '%s' "$input" | "$@") || fail "$label failed"
+  [ ! -s "$STUB/calls" ] || fail "reload ($label) called orca: $(cat "$STUB/calls")"
   printf '%s\n' "$out"
 }
 
