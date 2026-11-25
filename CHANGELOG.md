@@ -40,6 +40,13 @@
 - `launch.sh` (779a6a2): a resume that could not be queued is reported as not queued; one retry with the agent's default model after a pre-start unknown-model rejection, with a warning naming the tier to fix.
 - `resume.sh` (275f208, 4c0716e): no `--model` for a tier without one; starts go through `launch.sh`; a modeled tier's automation uses `--extra-agent-args` without `--reuse-session` (Orca refuses the pair), so it runs in a fresh session.
 - `view.sh` (3a365fa): new; builds the view of a mixed document from exact heading titles (`project-onboarding.md`).
+- `review.sh` (4a9b795): reads only the top-level `review` block (`/review/enabled`, `/review/phases/<n>` with `json-fields.awk`), so a nested `agents.review` is never taken for it; an explicit empty `phases` list is off.
+- `cleanup.sh` (4a9b795): ordinary cleanup refuses whenever any agent session is listed in the worktree, even one in state `done`, and says why it kept the worktree.
+- `reload.sh` (4a9b795): the completion guidance follows the session kind: an independent sub (`Kind: agent session` in its lock) mails its report to the super; other sessions send `worker_done`. Full and summary reloads.
+- Docs (4a9b795): a discard tags every unmerged work-branch tip as `archive/<prime>/<work branch>` before deleting it (`autonomous-mode.md`); a session opened by the resume automation only runs `resume.sh <folder> --run <provider>` and takes no lock (`context.md`, `session-lock.md`).
+- `resume.sh` (cbb974e): the automation is named `orchestrator-resume <base> <provider> <checksum of the folder>` and is only touched when its prompt proves the same folder and provider (older names are still recognised); the wake is at least 120 s ahead and rounded up to a whole minute; the prompt now runs only the replay: `This session only runs: bash "<skill>/scripts/resume.sh" "<folder>" --run <provider>. …`.
+- `launch.sh` (dc4296f): a spec piped on stdin (`--spec-file -`) is saved to `state/launches/specs/<stamp>-<pid>.md` before the start, so the queued line and the argv record replay the same text; `--independent` accepts `--environment local` only.
+- `orca.sh`, `session.sh` (dc4296f, 56cc3ef): `orca.sh` pins `orchestration`, `automations` and `agent` (not `agent hooks`) to `--environment local` unless a target is given; `session.sh` goes through `orca.sh`, so an exported `ORCA_ENVIRONMENT` never reroutes it.
 
 ### Background (moved out of the skill's files)
 The skill's files no longer carry incident IDs or "seen in the alpha" notes. The history is here. Each ID is one incident of the alpha, with the rule it led to:
