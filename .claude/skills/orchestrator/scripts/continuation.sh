@@ -5,6 +5,7 @@
 #   continuation.sh hit  <folder> --task T --dispatch D --terminal H --agent A [--model M]
 #                        [--worktree W] --step S --done X --next N -- <worker-start arguments...>
 #   continuation.sh hit  <folder> --task T --session ID --agent A [--model M]
+#                        [--terminal H] [--pane P]
 #                        [--worktree W] --step S --done X --next N -- <independent launch arguments...>
 #   continuation.sh wake <folder> <task>
 #   continuation.sh scan <folder>
@@ -37,8 +38,9 @@
 #       A wake that finds the limit still at 95 % or more rearms at the reset or with backoff
 #       if there is no reset time. Under resume.sh --run it
 #       hands the new time back (exit 3), otherwise it queues it.
-#       For an independent sub, send the checkpoint to its listed session ID. A complete list
-#       without that ID allows a new independent launch. If Orca explicitly refuses terminal
+#       For an independent sub, send the checkpoint to its listed session ID. If the ID is absent,
+#       check its recorded terminal or pane and send there if it is still live. A confirmed exit
+#       or two complete inventories without the session allow a new launch. If Orca explicitly refuses terminal
 #       session ID mail before sending, resolve the same session's current pane and use its handle.
 #       An independent launch awaiting its ID keeps its terminal, pane and operation receipt.
 #       The next wake or hit looks up the ID by pane. Wakes rearm while the receipt is unresolved.
@@ -296,14 +298,14 @@ save_argv() {
 }
 
 hit() {
-  local task="" dispatch="" session="" terminal="" agent="" model="" worktree="" step="" done_="" next=""
+  local task="" dispatch="" session="" terminal="" agent="" model="" worktree="" step="" done_="" next="" pane=""
   local -a identity=()
   local from_scan=0
   if [ "${1:-}" = --scan ]; then from_scan=1; shift; fi
   while [ $# -ge 2 ]; do
     case "$1" in
       --task) task=$2 ;; --dispatch) dispatch=$2 ;; --terminal) terminal=$2 ;; --agent) agent=$2 ;;
-      --session) session=${2%$'\r'} ;;
+      --session) session=${2%$'\r'} ;; --pane) pane=${2%$'\r'} ;;
       --model) model=$2 ;; --worktree) worktree=$2 ;; --step) step=$2 ;; --done) done_=$2 ;; --next) next=$2 ;;
       --) break ;;
       *) usage ;;
@@ -318,7 +320,7 @@ hit() {
       path:?*) worktree="path:$(absolute_path "${worktree#path:}" "$(pwd -W 2>/dev/null || pwd)")" || exit 1 ;;
     esac
   else
-    [ -n "$dispatch" ] || usage
+    [ -n "$dispatch" ] && [ -z "$pane" ] || usage
     identity=(dispatch "$dispatch")
   fi
   shift
@@ -362,6 +364,12 @@ hit() {
       exit 0
     fi
     [ -z "$previous_session" ] || identity+=(previous_session "$previous_session")
+    if [ -n "$session" ] && [ "${session#orca_session_id:}" = "${current_session#orca_session_id:}" ]; then
+      [ -n "$terminal" ] || terminal=$(value "$file" terminal)
+      if [ -z "$pane" ]; then
+        pane=$(value "$file" session_pane); [ -n "$pane" ] || pane=$(value "$file" pane)
+      fi
+    fi
     current_dispatch=$(value "$file" dispatch)
     previous_dispatch=$(value "$file" previous_dispatch)
     if [ "$status" = superseded ] && [ -n "$dispatch" ] &&
@@ -380,6 +388,7 @@ hit() {
   fi
   argv=$(save_argv "$@") || exit 1
   reading=$(wake_time "$agent" "$model") || exit 1
+  [ -z "$pane" ] || identity+=(session_pane "$pane")
   if [ -n "$dispatch" ] && [ -n "$previous_agent" ] && [ "$previous_agent" != "$agent" ]; then
     drop_wake "$task" "$previous_agent" || exit 1
   fi
@@ -443,24 +452,32 @@ terminal_listed() {
     $1 ~ /^\/result\/terminals\/[0-9]+\/handle$/ && $3 == handle { found = 1 } END { exit !found }'
 }
 
-# terminal_status <handle> [<pane> [<worktree>]]: 0 listed, 1 absent, 2 unavailable or incomplete
+# terminal_status <handle> [<pane> [<worktree> [handle]]]: 0 live, 1 gone, 2 unverifiable.
+# With the final argument, print the current handle of the single matching live terminal.
 terminal_status() {
   local terminals
   local -a args=(terminal list)
   [ -z "${3:-}" ] || args+=(--worktree "$3")
   terminals=$(orca_read "${args[@]}") || return 2
   [ "$(field "$terminals" /ok literal)" = true ] || return 2
-  HANDLE="$1" PANE="${2:-}" awk -F '\t' '
+  HANDLE="$1" PANE="${2:-}" OUTPUT="${4:-}" awk -F '\t' '
     $1 == "/result/terminals" && $2 == "[" { array = 1 }
     $1 == "/result/truncated" && $3 == "true" { truncated = 1 }
-    $1 ~ /^\/result\/terminals\/[0-9]+\/(handle|tabId|leafId)$/ && $2 == "string" {
+    $1 ~ /^\/result\/terminals\/[0-9]+\/(handle|tabId|leafId|state)$/ && $2 == "string" {
       split($1, path, "/"); rows[path[4],path[5]] = $3; seen[path[4]] = 1
     }
     END {
       for (i in seen) {
-        if (ENVIRON["HANDLE"] != "" && rows[i,"handle"] == ENVIRON["HANDLE"]) exit 0
-        if (ENVIRON["PANE"] != "" && rows[i,"tabId"] ":" rows[i,"leafId"] == ENVIRON["PANE"]) exit 0
+        if (!((ENVIRON["HANDLE"] != "" && rows[i,"handle"] == ENVIRON["HANDLE"]) ||
+              (ENVIRON["PANE"] != "" && rows[i,"tabId"] ":" rows[i,"leafId"] == ENVIRON["PANE"]))) continue
+        if (rows[i,"state"] == "exited") { exited = 1; continue }
+        if (ENVIRON["OUTPUT"] == "") exit 0
+        handle = rows[i,"handle"]
+        matches++
       }
+      if (matches > 1 || (matches == 1 && handle !~ /^term_[A-Za-z0-9_.-]+$/)) exit 2
+      if (matches == 1) { print handle; exit 0 }
+      if (exited) exit 1
       exit (array && !truncated ? 1 : 2)
     }' <<< "$terminals"
 }
@@ -659,7 +676,7 @@ resolve_pending_session() {
   id=$(bash "$here/session.sh" pane "$pane" "$selector")
   case $? in
     0)
-      valid_session_id "$id" && set_fields "$file" status paused session "$id" || return 2
+      valid_session_id "$id" && set_fields "$file" status paused session "$id" session_pane "$pane" pane '' || return 2
       return 0 ;;
     1) ;;
     *) return 2 ;;
@@ -729,41 +746,22 @@ new_independent_session() {
     return 1
   fi
   set_fields "$file" status resumed launch_pending_at '' previous_session "$session" session "$id" terminal "$terminal" \
-    resumed "new session $stamp" wake done
+    session_pane "$pane" resumed "new session $stamp" wake done
 }
 
 session_terminal() {
-  local session=$1 selector=$2 pane terminals
-  local -a args=(terminal list)
+  local session=$1 selector=$2 pane
   pane=$(bash "$here/session.sh" pane-for-id "$session" "$selector") || return 1
-  [ -z "$selector" ] || args+=(--worktree "$selector")
-  terminals=$(orca_read "${args[@]}") || return 1
-  [ "$(field "$terminals" /ok literal)" = true ] || return 1
-  PANE="$pane" awk -F '\t' '
-    $1 ~ /^\/result\/terminals\/[0-9]+\/(handle|tabId|leafId)$/ && $2 == "string" {
-      split($1, path, "/")
-      rows[path[4],path[5]] = $3
-      seen[path[4]] = 1
-    }
-    END {
-      for (i in seen) {
-        if (rows[i,"tabId"] ":" rows[i,"leafId"] == ENVIRON["PANE"] &&
-            rows[i,"handle"] ~ /^term_[A-Za-z0-9_.-]+$/) {
-          handle = rows[i,"handle"]
-          matches++
-        }
-      }
-      if (matches != 1) exit 1
-      print handle
-    }' <<< "$terminals"
+  terminal_status '' "$pane" "$selector" handle
 }
 
 mail_checkpoint() {
-  local task=$1 session=$2 selector=$3 body=$4 sent rc handle
+  local task=$1 session=$2 selector=$3 body=$4 handle=${5:-} sent rc to
   local -a mail=(--type dispatch --subject "[$task] continue" --body-file "$body")
-  sent=$(orca_read --keep-error orchestration send --to "orca_session_id:${session#orca_session_id:}" "${mail[@]}")
+  to=${handle:-orca_session_id:${session#orca_session_id:}}
+  sent=$(orca_read --keep-error orchestration send --to "$to" "${mail[@]}")
   rc=$?
-  if [ "$rc" != 0 ] && [ "$(field "$sent" /error/code)" = session_caller_terminal_agent ]; then
+  if [ -z "$handle" ] && [ "$rc" != 0 ] && [ "$(field "$sent" /error/code)" = session_caller_terminal_agent ]; then
     handle=$(session_terminal "$session" "$selector") || return 1
     sent=$(orca_read orchestration send --to "$handle" "${mail[@]}")
     rc=$?
@@ -773,11 +771,30 @@ mail_checkpoint() {
     [ "$(field "$sent" /delivery)" != follow_up ]
 }
 
+# Return the terminal handle when an unlisted session still has a live terminal.
+# Exit 1 means confirmed gone. Exit 0 with no handle means mail the listed session ID.
+independent_destination() {
+  local file=$1 session=$2 selector=$3 terminal pane
+  bash "$here/session.sh" alive "$session" "$selector"
+  case $? in
+    0) return 0 ;;
+    1) ;;
+    *) return 2 ;;
+  esac
+  terminal=$(value "$file" terminal)
+  pane=$(value "$file" session_pane); [ -n "$pane" ] || pane=$(value "$file" pane)
+  if [ -n "$terminal$pane" ]; then
+    terminal_status "$terminal" "$pane" "$selector" handle
+  else
+    bash "$here/session.sh" alive "$session" "$selector"
+  fi
+}
+
 wake_independent() {
-  local file=$1 task=$2 session=$3 session_listed=$4 selector body native
+  local file=$1 task=$2 session=$3 session_listed=$4 selector body native handle=""
   selector=$(independent_worktree "$file") || return 1
   if [ "$session_listed" != 1 ]; then
-    bash "$here/session.sh" alive "$session" "$selector"
+    handle=$(independent_destination "$file" "$session" "$selector")
     case $? in
       0) ;;
       1)
@@ -795,14 +812,14 @@ wake_independent() {
     rm -f "$body"
     return 1
   fi
-  if ! mail_checkpoint "$task" "$session" "$selector" "$native"; then
+  if ! mail_checkpoint "$task" "$session" "$selector" "$native" "$handle"; then
     rm -f "$body"
     echo "continuation.sh: mail to independent session $session for $task was not confirmed: reconcile before retrying" >&2
     return 1
   fi
   rm -f "$body"
   set_fields "$file" status resumed resumed "same session $(iso_of "$(date +%s)")" wake done || return 1
-  echo "wake: $task resumed by mail in independent session $session"
+  echo "wake: $task resumed by mail in independent session $session${handle:+ via $handle}"
 }
 
 send_continue() {
@@ -865,7 +882,8 @@ wake() {
   if [ -n "$(value "$file" launch_pending_at)" ]; then
     reconcile_launch "$file" "$task"; exit 1
   fi
-  if [ "$status" = awaiting_session ] || [ -n "$(value "$file" pane)" ]; then
+  session=$(value "$file" session)
+  if [ "$status" = awaiting_session ] || { [ -z "$session" ] && [ -n "$(value "$file" pane)" ]; }; then
     resolve_pending_session "$file"
     case $? in
       0) session_listed=1 ;;
