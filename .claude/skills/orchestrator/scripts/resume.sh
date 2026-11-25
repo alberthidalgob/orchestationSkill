@@ -30,11 +30,14 @@
 # gave an operation ID.
 # --drop removes a queued command that is not in flight (continuation.sh done, or a wake run by
 # hand), and the automation with it when the queue is left empty.
+# --drop --task <id> | --task-title <title> removes every queued start of that task (launch.sh
+# calls it after Orca accepts a start launched by hand). The replay also skips and drops a queued
+# start whose task already has a dispatch in state/launches/ that Orca reports live.
 # Prints "resume-at: <ISO time>" and "resume-automation: <id>" on success.
 # When scheduling fails, it prints "reset-at: <ISO time> (not queued)" and exits 1.
 
 here=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> [--provider P] --drop <command>... | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
+usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> [--provider P] --drop <command>... | resume.sh <workspace> [--provider P] --drop --task <id> | --task-title <title> | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 absolute_folder() { CDPATH= cd -P -- "$1" && (pwd -W 2>/dev/null || pwd); }
 ws=${1//$'\r'/}; ws=${ws//\\//}; shift
@@ -408,7 +411,8 @@ date_at() {
   date -d "@$seconds" "$@" 2>/dev/null || date -r "$seconds" "$@"
 }
 
-read_replay_command() {
+# decode_words <line>: the shell words of a queued or recorded line in replay_args, never run.
+decode_words() {
   local rest=$1 word token decoded
   local ansi="^[[:blank:]]*\\\$'(([^'\\\\]|\\\\.)*)'([[:blank:]]+|$)"
   local escape='^([^\\]*)\\(.)(.*)$'
@@ -434,6 +438,10 @@ read_replay_command() {
     fi
     replay_args+=("$word")
   done
+}
+
+read_replay_command() {
+  decode_words "$1" || return 1
   [ "${#replay_args[@]}" -ge 3 ] && [ "${replay_args[0]}" = bash ] || return 1
   case "${replay_args[1]}" in
     "$skill/scripts/launch.sh"|"$native_skill/scripts/launch.sh") replay_kind=launch ;;
@@ -442,6 +450,65 @@ read_replay_command() {
       replay_kind=wake ;;
     *) return 1 ;;
   esac
+}
+
+# start_task <first index>: the --task-title and --task of the start words in replay_args from
+# that index (launch.sh's own flags allowed first), in task_title and task_id.
+start_task() {
+  local i=$1 arg
+  task_title= task_id=
+  while [ "$i" -lt "${#replay_args[@]}" ]; do
+    arg=${replay_args[i]}
+    case "$arg" in
+      --) break ;;
+      --task-title) task_title=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
+      --task-title=*) task_title=${arg#*=} ;;
+      --task) task_id=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
+      --task=*) task_id=${arg#*=} ;;
+      --provider|--spec-file|--spec|--prompt|--on|--worktree|--agent|--terminal|--deps|--parent|\
+      --name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
+      --from|--retry-request|--item|--for|--environment|--pairing-code|--model|--effort)
+        i=$((i + 2)); continue ;;
+    esac
+    i=$((i + 1))
+  done
+}
+
+# same_task <title> <id>: the start decoded in replay_args (a queued launch.sh line) names it.
+same_task() {
+  start_task 3
+  { [ -n "$1" ] && [ "$task_title" = "$1" ]; } || { [ -n "$2" ] && [ "$task_id" = "$2" ]; }
+}
+
+# live_dispatch: the queued start in replay_args already has a dispatch recorded by launch.sh in
+# its owner's state/launches/ that Orca reports live (its id in live_id). replay_args is kept.
+live_dispatch() {
+  local -a queued=("${replay_args[@]}")
+  local title id rec saved fields found=1
+  start_task 3
+  title=$task_title id=$task_id
+  live_id=
+  if [ -n "$title$id" ]; then
+    for rec in "${queued[2]}/state/launches"/*.argv; do
+      [ -f "$rec" ] || continue
+      saved=$(awk -F '\t' '$1 == "argv" { sub(/^[^\t]*\t/, ""); sub(/\r$/, ""); print; exit }' "$rec")
+      decode_words "$saved" || continue
+      start_task 0
+      { [ -n "$title" ] && [ "$task_title" = "$title" ]; } || { [ -n "$id" ] && [ "$task_id" = "$id" ]; } || continue
+      live_id=$(awk -F '\t' '$1 == "dispatch" { sub(/\r$/, "", $2); print $2; exit }' "$rec")
+      [ -n "$live_id" ] || live_id=$(basename "$rec" .argv)
+      if fields=$(orca_ --whole orchestration worker-show --dispatch "$live_id" --json 2>/dev/null |
+        awk -f "$here/json-fields.awk") &&
+        grep -qxF $'/ok\tliteral\ttrue' <<< "$fields" &&
+        grep -qxF $'/result/liveness\tstring\tlive' <<< "$fields"; then
+        found=0
+        break
+      fi
+      live_id=
+    done
+  fi
+  replay_args=("${queued[@]}")
+  return "$found"
 }
 
 # A cut replay is retried 5 minutes on, not at the next backoff.
@@ -528,6 +595,9 @@ if [ "$run" = 1 ]; then
     command=${line#"$inflight"}
     if ! read_replay_command "$command"; then
       move_to_dead 'not allowed' || exit 1
+    elif [ "$replay_kind" = launch ] && live_dispatch; then
+      echo "skipped: ${task_title:-$task_id} has a live dispatch $live_id"
+      remove_replayed_line || exit 1
     elif [ "$command" != "$line" ] && [ "$replay_kind" = launch ]; then
       move_to_reconcile 'interrupted run' - || exit 1
     else
@@ -609,6 +679,36 @@ if [ "$run" = 1 ]; then
   [ "$reconcile_count" = 0 ] || echo "attention: $reconcile_file"
   echo "run: $done_count done, $kept_count kept, $dead_count dead, $reconcile_count reconcile"
   exit "$run_rc"
+fi
+
+if [ "$drop" = 1 ] && { [ "${1:-}" = --task ] || [ "${1:-}" = --task-title ]; }; then
+  # --drop --task <id> | --task-title <title> (both allowed): every queued start of that task.
+  want_title= want_id=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --task) [ $# -ge 2 ] || usage; want_id=$2; shift 2 ;;
+      --task-title) [ $# -ge 2 ] || usage; want_title=$2; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  [ -n "$want_title$want_id" ] || usage
+  skill=$(cd "$here/.." && pwd) || exit 1
+  native_skill=$(absolute_folder "$skill") || exit 1
+  lines=()
+  if [ -f "$queue" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do lines+=("${line%$'\r'}"); done < "$queue"
+  fi
+  dropped=0
+  for line in "${lines[@]}"; do
+    [[ "$line" != "$inflight"* ]] || continue
+    read_replay_command "$line" && [ "$replay_kind" = launch ] &&
+      same_task "$want_title" "$want_id" || continue
+    set_failure_count "$line" 0 && replace_queue_line "$line" || exit 1
+    echo "dropped: $line"
+    dropped=1
+  done
+  if [ "$dropped" = 1 ] && [ ! -s "$queue" ]; then remove_resume_automation ' (queue empty)' || exit 1; fi
+  exit 0
 fi
 
 if [ "$drop" = 1 ]; then
