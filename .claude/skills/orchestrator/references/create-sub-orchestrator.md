@@ -22,7 +22,7 @@ Only the super-orchestrator does this.
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory and reloads the sub's memory at every session start and compaction (`memory.md`, "When to read"). It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified). Add the equivalent setting of every other agent that can run the sub and has a memory (`agent-support.md`),
    - `.agents\hooks.json`: a copy of `templates/agy-hooks.json` with `<skill folder>` replaced by the absolute path of this skill's folder (forward slashes), so an Antigravity session reloads the sub's memory at each turn (`memory.md`). On macOS and Linux, replace the Git Bash path by `bash`. Check that the file parses. Add it even if the sub runs on Claude today: the agent of a sub can change (`references/context.md`),
    - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`),
-   - `.gitignore` with `views/`,
+   - `.gitignore` with `views/`, `state/resume/`, `state/.launch.lock/`, `state/launches/` and `state/continuation/` (the usage-limit state, never committed),
    - `.gitattributes` with `* text=auto eol=lf`,
    - the selected `icon.png` at the folder root, included in the skeleton commit before registration,
    - its own local git repository: `git init`, with no remote, and a first commit of the skeleton. This commit is part of the skeleton, the only thing the super writes in a sub's folder; after it, only the sub commits there. The super's repository ignores `subs/`, so the two never mix, and each keeps its own Claude Code memory space (`memory.md`).

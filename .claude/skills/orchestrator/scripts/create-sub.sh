@@ -117,7 +117,7 @@ esac
 put .codex/hooks.json < <(sed "s#<skill folder>#$fs#g; s# <workspace, only for a super bot>##g" "$t/codex-hooks.json")
 put .codex/config.toml < "$t/codex-config.toml"
 for k in state reports memory; do [ -d "$d/$k" ] || { mkdir -p "$d/$k"; : > "$d/$k/.keep"; done_="$done_ $k/"; }; done
-put .gitignore < <(printf '%s\n' views/ state/resume/ state/.launch.lock/)
+put .gitignore < <(printf '%s\n' views/ state/resume/ state/.launch.lock/ state/launches/ state/continuation/)
 put .gitattributes < <(printf '* text=auto eol=lf\n')
 if [ -e "$d/icon.png" ] || [ -L "$d/icon.png" ]; then
   kept="$kept icon.png"
