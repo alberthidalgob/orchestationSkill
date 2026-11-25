@@ -15,7 +15,7 @@ Only the super-orchestrator does this.
    ```
    bash "{skill folder}/scripts/create-sub.sh" "{workspace}" "{sub name}" "{project path}" ["{project name}"] --icon "{absolute PNG path}"
    ```
-   Pass `--no-icon` when the user explicitly chooses the default or defers selection. An already staged `icon.png` is reused. Use `--no-register` if registration must wait, and complete step 4 before launch. The script writes missing skeleton files, commits the skeleton and lists what it wrote and kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, the `agents` block. For a manual setup, create the same files in `<workspace>\subs\<name>\`:
+   Pass `--no-icon` when the user explicitly chooses the default or defers selection. A supplied PNG must be a real PNG of at most 256 KiB. An already staged `icon.png` is kept: if a different PNG is supplied, the script keeps the existing artwork and marks the icon selection as pending. Use `--no-register` if registration must wait, and complete step 4 before launch. The script writes missing skeleton files, commits only the skeleton paths it newly wrote (a rerun leaves unrelated staged changes alone) and lists what it wrote and kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, adjust the inherited `agents` block. For a manual setup, create the same files in `<workspace>\subs\<name>\`:
    - `.orchestrator.json` (template below). Write Windows paths with forward slashes or doubled backslashes, and check that the file parses after writing it (`workspace-setup.md`, step 7),
    - `CONTEXT.md` (template below),
    - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it; the import is inside the sub's folder, so it asks nothing). The sub needs its own copies: as its own git repository, some agents stop looking at its root, and Claude Code does not follow the workspace's import from it (`agent-support.md`),
@@ -107,11 +107,11 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 }
 ```
 
-The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent and the model" in `SKILL.md`). The super fills it only if the user chose agents for this project; otherwise it leaves it out.
+The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent and the model" in `SKILL.md`). The skeleton inherits the super's `agents` block when it has one; the super adjusts it only if the user chose agents for this project.
 
 `blind` is `instructed` by default (`sdd-cycle.md`, "Blind mode"); the user can set it to `off` for this project. The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 
-The super copies `language`, `debug`, `limits` and `tiers` from its own file when it creates the skeleton, because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
+The super copies `language`, `debug`, `limits`, `tiers`, `agents` and `review` from its own file when it creates the skeleton (without a `review` block the sub gets the default phases `spec` and `code`), because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
 
 The project's worktrees are created and kept by Orca, so the file holds no worktree path.
 

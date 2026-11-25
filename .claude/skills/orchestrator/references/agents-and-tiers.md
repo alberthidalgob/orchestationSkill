@@ -20,7 +20,7 @@ Every session you create runs an agent, and optionally a model and an effort lev
 3. The `agents` block of the super's `.orchestrator.json`.
 4. If nothing is set: `claude`.
 
-Inside an `agents` block, a role key (`super`, `sub`, `spec`, `test`, `code`, `review`) wins over `default`. The `review` role should be another provider than the writers' (`references/sdd-cycle.md`, "Review").
+A new sub's block starts as a copy of the super's. Inherited entries are then local to the sub and win over later changes in the super until the super synchronizes them. Inside an `agents` block, a role key (`super`, `sub`, `spec`, `test`, `code`, `review`) wins over `default`. The `review` role should be another provider than the writers' (`references/sdd-cycle.md`, "Review").
 
 **Which tier:**
 - **Orchestrator defaults.** The super and the subs run `standard`. A sub uses `strong` for one step at a time: design, a hard plan, or the analysis of a failure. Reading and verifying use `light`. The super's own model is the user's choice. Every worker that writes (spec, test, code, integration) runs `standard`. Every session that only reads or runs and reports (reading documents and transcripts, searching, the verify session) runs `light`. A role's `tier` in `agents` can change this, with the user's OK.
