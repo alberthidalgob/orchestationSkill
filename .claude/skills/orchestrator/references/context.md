@@ -77,7 +77,7 @@ Facts about Orca:
 - **The next task goes to the same terminal**, once the sub has reported `worker_done` for the previous one:
 
   ```
-  orca orchestration worker-start --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the sub's term_…}" --json
+  bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the sub's term_…}"
   ```
 
   Run it through `launch.sh` (step 1 of "When the usage limit stops everything"), with `--provider <the sub's agent>` when it is not Claude: with no `--agent`, that is how the start is checked against the right limit.

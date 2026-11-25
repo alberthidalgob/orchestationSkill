@@ -35,12 +35,12 @@ Only the super-orchestrator does this.
    ```
    Then give the entry its own name, so it is not confused with the project's entry (both would be called `<project>`):
    ```
-   orca project setup-update --setup "{repo id from the answer}" --display-name "sub · {name}" --json
+   bash "{skill folder}/scripts/orca.sh" "{your folder}" project setup-update --setup "{repo id from the answer}" --display-name "sub · {name}"
    ```
    Check the script's `Orca repoIcon` line, or run `orca repo show --repo id:<repo id> --json` for a manual setup or an existing registration. Record the result in the decision, including any pending fallback, using [Icons at registration](workspace-setup.md#icons-at-registration). Resolve registration failures before launch. Keep the workspace registered as a folder even if the icon needs the settings picker.
 5. **Launch the sub's session** in that folder, so it starts there and finds its own `.orchestrator.json` first:
    ```
-   orca orchestration worker-start --spec-file "{spec file}" --worktree "path:{sub folder path}" --keep-open --agent "{agent}" --model "{model of its tier}" [--effort "{level}"] --json
+   bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{spec file}" --worktree "path:{sub folder path}" --keep-open --agent "{agent}" --model "{model of its tier}" [--effort "{level}"]
    ```
    - `--keep-open` is required: without it, Orca closes the sub as soon as it reports its first task. The sub must stay open for the next ones. Its dispatch ID, in the receipt, identifies it in its lock (`SKILL.md`).
    - Record the receipt in `state/sessions.md`: the dispatch ID and the Orca task ID (`task_…`), which a retry needs. If the receipt says `outcome_unknown` or `turn_start_unobserved`, the task may not have reached the sub: follow `references/orca-failures.md`.

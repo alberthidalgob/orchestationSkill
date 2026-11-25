@@ -126,7 +126,7 @@ Each project sets how blind its sessions are, in the `blind` field of the sub's 
 | Mode | What it means | Status |
 |------|---------------|--------|
 | `instructed` | Blind by instruction, by branch and by audit (below). The other side may be on disk, but the session is told what it may read, never receives the other side's branch, and the sub checks afterwards what it read. | **Default in the alpha** |
-| `enforced` | The other side is not on disk at all: Orca creates each blind worktree already filtered with `git sparse-checkout`. | Pending: Orca must create the filtered worktree, since the orchestrators never make checkouts themselves |
+| `enforced` | The other side is not on disk at all: Orca creates each blind worktree already filtered with `git sparse-checkout`. | Pending: the sub prepares each worktree itself (`roles/sub.md`, step 4), so it could apply the filter there; until it does, no session is filtered |
 | `off` | No blind tests: the project's own way of working (for example, TDD, where the implementer writes the tests). | For projects where the user resolved a rules conflict this way |
 
 `off` is also the standard answer to a conflict with the cycle, such as a project that requires TDD: the user can choose it for that project (`project-onboarding.md`).
