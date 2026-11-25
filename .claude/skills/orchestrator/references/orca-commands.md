@@ -14,3 +14,4 @@
 - **Helpers use only what is always there:** the shell, `git` and the agent's own tools. Never rely on Python or any other runtime being installed.
 - **When something fails in Orca** (a start that fails, a prompt not delivered, a retry, a session stopped on an error, an `escalation` with `stopReason`, Orca not answering): follow `references/orca-failures.md`. Never run a failed `worker-start` again blindly, and never mark a reported failure as completed.
 
+- **Bot-only commands** (the super bot's chat; subs and workers never use them): `orca automations watch-pr "<owner/repo>#<n>" --bot "<name>" [--for <length>] [--prompt "<text>"]` and `orca bot connectors` (`references/super-bot.md`, "Orca's own features").
