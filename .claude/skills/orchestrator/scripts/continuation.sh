@@ -31,7 +31,8 @@
 # wake  sends the next step to the original session when its dispatch is live and its terminal
 #       is listed. A successful read of a dispatch that is no longer live allows one new session
 #       through launch.sh, which retires the previous dispatch's launch record once the replacement
-#       is recorded. An `unverifiable` liveness is never "gone" (see the rule in wake). A wake
+#       is recorded. A start blocked before Orca leaves the checkpoint paused and keeps its wake
+#       without counting a failed replay. An `unverifiable` liveness is never "gone" (see the rule in wake). A wake
 #       that finds no checkpoint, a task already resumed, or a completed task only cleans up.
 #       A wake that finds the limit still at 95 % or more rearms at the reset or with backoff
 #       if there is no reset time. Under resume.sh --run it
@@ -350,7 +351,8 @@ hit() {
         1) ;; # Both inventories confirmed that the replacement is gone.
         *) echo "continuation.sh: the replacement pane for $task still needs reconciliation" >&2; exit 1 ;;
       esac
-    elif [ "$status" = resuming ] && [ -n "$(value "$file" launch_retry)" ]; then
+    elif [ "$status" = reconcile ] || [ -n "$(value "$file" launch_pending_at)" ] ||
+         { [ "$status" = resuming ] && { [ -n "$dispatch" ] || [ -n "$(value "$file" launch_retry)" ]; }; }; then
       reconcile_launch "$file" "$task"; exit 1
     elif [ "${current_session#orca_session_id:}" = pending ]; then
       echo "continuation.sh: reconcile the pending session for $task in Orca before retrying" >&2; exit 1
@@ -550,51 +552,84 @@ append_checkpoint() {
   } > "$tmp" && mv -f -- "$tmp" "$spec" || { rm -f -- "$tmp"; return 1; }
 }
 
-# Uses the caller's start array and sets its out variable.
+# Failure before an Orca start keeps the paused record and its queue retry count.
+before_start_failed() {
+  local file=$1 task=$2 reason=$3 wake epoch
+  if [ -n "$(value "$file" launch_pending_at)" ]; then
+    set_fields "$file" launch_pending_at '' || return 1
+  fi
+  echo "continuation.sh: launch for $task did not reach Orca ($reason); checkpoint is still paused" >&2
+  if [ -n "${ORCHESTRATOR_RESUME_QUOTA:-}" ]; then
+    wake=$(value "$file" wake); wake=${wake#scheduled }; wake=${wake%% *}
+    epoch=$(epoch_of "$wake" 2>/dev/null) || epoch=0
+    [ "$epoch" -gt "$now" ] || epoch=$(( now + 300 ))
+    rearm "$file" "$task" "$(value "$file" agent)" "$epoch" "$(value "$file" resets_at)" "the launch did not reach Orca"
+  fi
+  return 1
+}
+
+# Uses the caller's start array and assigns out and receipt (the Orca answer path).
 start_from_checkpoint() {
-  local file=$1 task=$2 refusal rc next epoch
-  refusal=$(mktemp) || return 1
-  if ! set_fields "$file" status resuming resuming_at "$(iso_of "$(date +%s)")"; then
-    rm -f "$refusal"; return 1
+  local file=$1 task=$2 refusal rc next="" epoch
+  refusal=$(mktemp) || { before_start_failed "$file" "$task" 'could not create a launch handback file'; return 1; }
+  # If this process is interrupted inside launch.sh, reconcile before starting again.
+  if ! set_fields "$file" launch_pending_at "$(iso_of "$(date +%s)")"; then
+    rm -f -- "$refusal"; return 1
   fi
   out=$(ORCHESTRATOR_RESUME_QUOTA="$refusal" bash "$here/launch.sh" "$folder" "${start[@]}"); rc=$?
-  if [ "$rc" = 3 ] && [ -s "$refusal" ]; then
-    IFS= read -r next < "$refusal"; rm -f "$refusal"
-    set_fields "$file" status paused || return 1
-    epoch=$(epoch_of "${next%$'\r'}") || return 1
-    printf '%s\n' "$out"
-    rearm "$file" "$task" "$(value "$file" agent)" "$epoch" "$(value "$file" resets_at)"
+  out=${out//$'\r'/}
+  if [ -s "$refusal" ]; then IFS= read -r next < "$refusal"; fi
+  rm -f -- "$refusal"
+  printf '%s\n' "$out"
+  receipt=$(sed -n 's/^(whole answer: \(.*\))$/\1/p' <<< "$out")
+  if [ "$rc" = 3 ] && [ -z "$receipt" ]; then
+    [ -n "$next" ] || next=$(sed -n 's/^resume-at: \([^ ]*\)$/\1/p; s/^reset-at: \([^ ]*\) (not queued)$/\1/p' <<< "$out" | head -1)
+    if [ -n "$next" ] && epoch=$(epoch_of "${next%$'\r'}" 2>/dev/null); then
+      set_fields "$file" launch_pending_at '' || return 1
+      rearm "$file" "$task" "$(value "$file" agent)" "$epoch"
+    fi
   fi
-  rm -f "$refusal"
   return "$rc"
 }
 
 new_session() {
-  local file=$1 task=$2 out rc reply receipt dispatch previous_dispatch
+  local file=$1 task=$2 out rc reply receipt dispatch previous_dispatch outcome terminal stamp
   local -a start=()
   if ! read_argv "$(value "$file" argv)"; then
-    echo "continuation.sh: missing or invalid original worker-start arguments for $task: reconcile the checkpoint" >&2
-    return 1
+    before_start_failed "$file" "$task" 'missing or invalid original worker-start arguments'; return 1
   fi
-  append_checkpoint "$file" "$task" || return 1
+  append_checkpoint "$file" "$task" || { before_start_failed "$file" "$task" 'could not prepare the resume spec'; return 1; }
   start_from_checkpoint "$file" "$task"; rc=$?
-  receipt=$(printf '%s\n' "$out" | sed -n 's/^(whole answer: \(.*\))$/\1/p')
-  if [ "$rc" = 0 ] && [ -r "$receipt" ] && reply=$(awk -f "$here/json-fields.awk" "$receipt") &&
-     [ "$(field "$reply" /ok literal)" = true ]; then
+  if [ -r "$receipt" ] && reply=$(awk -f "$here/json-fields.awk" "$receipt"); then
+    outcome=$(field "$reply" /result/state)
     dispatch=$(field "$reply" /result/dispatchId)
+    if [ "$(field "$reply" /error/code)" = outcome_unknown ]; then
+      outcome=outcome_unknown
+      [ -n "$dispatch" ] || dispatch=$(field "$reply" /error/details/dispatchId)
+    fi
   fi
+  if [ -z "$dispatch" ] && [ -z "$receipt" ]; then
+    before_start_failed "$file" "$task" "launch.sh exited $rc without a start receipt"; return 1
+  fi
+  stamp=$(iso_of "$(date +%s)") || return 1
   if [ -z "$dispatch" ]; then
-    printf '%s\n' "$out"
-    echo "continuation.sh: launch for $task gave no confirmed dispatch (exit $rc): reconcile before retrying" >&2
+    set_fields "$file" status reconcile resuming_at "$stamp" launch_pending_at '' || return 1
+    reconcile_launch "$file" "$task"
     return 1
   fi
   previous_dispatch=$(value "$file" dispatch)
-  set_fields "$file" status resumed previous_dispatch "$previous_dispatch" dispatch "$dispatch" \
-    terminal "$(field "$reply" /result/terminal)" resumed "new session $(iso_of "$(date +%s)")" wake done || return 1
+  terminal=$(field "$reply" /result/terminal)
+  set_fields "$file" status resuming resuming_at "$stamp" launch_pending_at '' previous_dispatch "$previous_dispatch" \
+    dispatch "$dispatch" terminal "$terminal" || return 1
+  if [ "$rc" != 0 ] || [ "$outcome" = outcome_unknown ] || [ "$(field "$reply" /ok literal)" != true ]; then
+    echo "continuation.sh: Orca reported dispatch $dispatch for $task (exit $rc, state ${outcome:-unknown})" >&2
+    reconcile_launch "$file" "$task"
+    return 1
+  fi
+  set_fields "$file" status resumed resumed "new session $stamp" wake done || return 1
   if [[ "$previous_dispatch" =~ ^[A-Za-z0-9_.-]+$ ]] && [ "$previous_dispatch" != "$dispatch" ]; then
     rm -f -- "$folder/state/launches/$previous_dispatch.argv" || return 1
   fi
-  printf '%s\n' "$out"
 }
 
 independent_worktree() {
@@ -643,8 +678,13 @@ resolve_pending_session() {
 }
 
 reconcile_launch() {
-  local file=$1 task=$2 retry
-  echo "continuation.sh: reconcile the launch for $task attempted at $(value "$file" resuming_at) before retrying" >&2
+  local file=$1 task=$2 retry dispatch attempted
+  attempted=$(value "$file" launch_pending_at); [ -n "$attempted" ] || attempted=$(value "$file" resuming_at)
+  echo "continuation.sh: reconcile the launch for $task attempted at $attempted before retrying" >&2
+  if [ -n "$(value "$file" previous_dispatch)" ]; then
+    dispatch=$(value "$file" dispatch)
+    [ -z "$dispatch" ] || echo "continuation.sh: recorded dispatch $dispatch" >&2
+  fi
   retry=$(value "$file" launch_retry)
   [ -z "$retry" ] || printf '%s\n' "$retry" >&2
 }
@@ -658,36 +698,38 @@ defer_session_lookup() {
 }
 
 new_independent_session() {
-  local file=$1 task=$2 session=$3 out rc id terminal pane operation retry
+  local file=$1 task=$2 session=$3 out rc receipt id terminal pane operation retry stamp
   local -a start=()
   if ! read_argv "$(value "$file" argv)"; then
-    echo "continuation.sh: missing or invalid independent launch arguments for $task" >&2
-    return 1
+    before_start_failed "$file" "$task" 'missing or invalid independent launch arguments'; return 1
   fi
   start=(--independent "${start[@]}")
-  append_checkpoint "$file" "$task" || return 1
+  append_checkpoint "$file" "$task" || { before_start_failed "$file" "$task" 'could not prepare the resume spec'; return 1; }
   start_from_checkpoint "$file" "$task"; rc=$?
-  out=${out//$'\r'/}
-  printf '%s\n' "$out"
   id=$(printf '%s\n' "$out" | sed -n 's/^session-id: \([^ ]*\).*$/\1/p')
   read -r terminal pane operation < <(printf '%s\n' "$out" | sed -n 's/^session: term=\([^ ]*\) pane=\([^ ]*\) op=\([^ ]*\)$/\1 \2 \3/p')
+  retry=$(sed -n '/^Retry from the same directory and host: .* --retry-launch /p' <<< "$out")
+  if [ -z "$receipt$operation$retry" ]; then
+    before_start_failed "$file" "$task" "launch.sh exited $rc without a start receipt"; return 1
+  fi
+  stamp=$(iso_of "$(date +%s)") || return 1
   if [ "$rc" != 0 ] || [ -z "$terminal" ] || [ -z "$pane" ] || [ -z "$operation" ]; then
-    retry=$(sed -n '/^Retry from the same directory and host: .* --retry-launch /p' <<< "$out")
-    [ -z "$retry" ] || set_fields "$file" launch_retry "$retry" || return 1
+    set_fields "$file" status reconcile resuming_at "$stamp" launch_pending_at '' launch_retry "$retry" || return 1
     echo "continuation.sh: launch for $task gave no confirmed independent session (exit $rc): reconcile before retrying" >&2
     return 1
   fi
   if [ "$id" = pending ]; then
-    set_fields "$file" status awaiting_session previous_session "$session" session '' \
+    set_fields "$file" status awaiting_session launch_pending_at '' previous_session "$session" session '' \
       terminal "$terminal" pane "$pane" operation "$operation" || return 1
     defer_session_lookup "$file" "$task"
   fi
   if ! valid_session_id "$id"; then
+    set_fields "$file" status reconcile resuming_at "$stamp" launch_pending_at '' || return 1
     echo "continuation.sh: launch for $task gave an invalid independent session ID: reconcile before retrying" >&2
     return 1
   fi
-  set_fields "$file" status resumed previous_session "$session" session "$id" terminal "$terminal" \
-    resumed "new session $(iso_of "$(date +%s)")" wake done
+  set_fields "$file" status resumed launch_pending_at '' previous_session "$session" session "$id" terminal "$terminal" \
+    resumed "new session $stamp" wake done
 }
 
 session_terminal() {
@@ -817,9 +859,12 @@ wake() {
       echo "wake: $task was already resumed ($(value "$file" resumed)): only the wake is cleaned up"
       set_fields "$file" wake done || exit 1
       drop_wake "$task" "$agent"; exit $? ;;
-    resuming)
+    resuming|reconcile)
       reconcile_launch "$file" "$task"; exit 1 ;;
   esac
+  if [ -n "$(value "$file" launch_pending_at)" ]; then
+    reconcile_launch "$file" "$task"; exit 1
+  fi
   if [ "$status" = awaiting_session ] || [ -n "$(value "$file" pane)" ]; then
     resolve_pending_session "$file"
     case $? in
