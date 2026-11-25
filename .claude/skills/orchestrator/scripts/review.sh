@@ -15,7 +15,7 @@
 
 [ $# -eq 2 ] || { echo "usage: review.sh <sub folder> <phase>" >&2; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-dir=$(printf '%s' "$1" | tr '\' '/'); phase=$2
+dir=$(printf '%s' "$1" | tr '\\' '/'); phase=$2
 tab=$(printf '\t')
 
 # fields <file>: the tab-separated path/type/value rows, empty when missing or invalid.
