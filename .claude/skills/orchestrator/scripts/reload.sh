@@ -156,6 +156,12 @@ for q in "$resume_state"/*.queue; do
   resume_command=$(printf '%q ' bash "$here/resume.sh" "$PWD" --run "$p")
   limit+="- $p: $(grep -c . "$q") queued command(s), $at. When the queue is due, run \`${resume_command% }\`."$'\n'
 done
+# Workers stopped on a limit that never ran `hit` are found by their launch record (full mode only,
+# and only when a record exists: no record, no Orca call).
+if [ "${compact:-0}" != 1 ] && compgen -G "state/launches/*.argv" > /dev/null; then
+  scanned=$(bash "$here/continuation.sh" scan . 2>&1 | grep '^scan:') || true
+  [ -z "$scanned" ] || limit+="$scanned"$'\n'
+fi
 checkpoints=$(bash "$here/continuation.sh" show . 2>/dev/null)
 if [ -n "$checkpoints" ]; then
   limit+="Tasks stopped mid-work by a usage limit (state/continuation/):"$'\n'"$checkpoints"$'\n'

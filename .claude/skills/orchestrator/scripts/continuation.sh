@@ -5,6 +5,7 @@
 #   continuation.sh hit  <folder> --task T --dispatch D --terminal H --agent A [--model M]
 #                        [--worktree W] --step S --done X --next N -- <worker-start arguments...>
 #   continuation.sh wake <folder> <task>
+#   continuation.sh scan <folder>
 #   continuation.sh done <folder> <task>
 #   continuation.sh show <folder>
 #
@@ -25,10 +26,16 @@
 #       so the next resume.sh call for that provider schedules it.
 # wake  sends the next step to the original session when its dispatch is live and its terminal
 #       is listed. A successful read of a dispatch that is no longer live allows one new session
-#       through launch.sh. A wake that finds no checkpoint, a task already resumed, or a task Orca
+#       through launch.sh; an `unverifiable` liveness is never "gone" (see the rule in wake). A wake that finds no checkpoint, a task already resumed, or a task Orca
 #       reports completed only cleans up. A wake that finds the limit still at 95 % or more
 #       rearms: under resume.sh --run it hands the new time back (exit 3), otherwise it queues it.
 #       Two wakes at once: the second finds the task's lock held and does nothing.
+# scan  finds workers stopped on a usage limit that never ran `hit` themselves: for each
+#       state/launches/<dispatch>.argv (written by launch.sh) with no checkpoint, it reads the worker
+#       (worker-show) and, when the worker is not busy, the last 40 lines of its terminal; a limit
+#       message of its agent (limit_patterns below) runs `hit` with the recorded argv. A record of a
+#       completed task, or of an ended worker whose terminal is gone, is deleted; a failed read keeps it.
+#       Exit 0 all handled or skipped, 1 a hit failed.
 # done  clears the task's checkpoint and its pending wake. Run it when the task is complete.
 # show  prints the open checkpoints of <folder>, for reload.sh.
 #
@@ -36,7 +43,7 @@
 # resume.sh --run (the new time is in $ORCHESTRATOR_RESUME_QUOTA).
 
 here=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: continuation.sh hit|wake|done|show <folder> ... (see the header)" >&2; exit 2; }
+usage() { echo "usage: continuation.sh hit|wake|done|show|scan <folder> ... (see the header)" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 command=$1; folder=${2//$'\r'/}; folder=${folder//\\//}; shift 2
 [ -f "$folder/.orchestrator.json" ] || { echo "continuation.sh: not an orchestrator folder: $folder" >&2; exit 1; }
@@ -89,6 +96,19 @@ take_lock() {
 iso_of() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; }
 epoch_of() { date -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s; }
 now=$(date +%s)
+
+# The limit messages of each agent, one extended regex per agent, matched case-insensitively
+# against the last lines of a worker's terminal by `scan`. ADD OR FIX A STRING HERE ONLY.
+# NOT VERIFIED LIVE: these are the messages as documented or remembered, not read from a real
+# stop. Other agents have none, so they are not scanned by text.
+limit_patterns() {
+  case "$1" in
+    claude) echo "usage limit reached|[0-9]+-hour limit reached|weekly limit reached|you.{1,3}ve hit your limit|limit reached .* resets" ;;
+    codex) echo "you.{1,3}ve hit your usage limit|usage limit has been reached" ;;
+    antigravity) echo "resource_exhausted|quota exceeded" ;;
+    *) echo "" ;;
+  esac
+}
 
 # wake_time <provider> <model>: the wake epoch, or "backoff/unknown<TAB><why>"
 wake_time() {
@@ -259,6 +279,16 @@ terminal_listed() {
   [ -n "$1" ] || return 1
   terminals=$(orca_read terminal list) || return 1
   [ "$(field "$terminals" /ok literal)" = true ] || return 1
+  printf '%s\n' "$terminals" | awk -F '\t' -v handle="$1" '
+    $1 ~ /^\/result\/terminals\/[0-9]+\/handle$/ && $3 == handle { found = 1 } END { exit !found }'
+}
+
+# terminal_status <handle>: 0 listed, 1 not listed, 2 the list could not be read
+terminal_status() {
+  local terminals
+  terminals=$(orca_read terminal list) || return 2
+  [ "$(field "$terminals" /ok literal)" = true ] || return 2
+  [ -n "$1" ] || return 1
   printf '%s\n' "$terminals" | awk -F '\t' -v handle="$1" '
     $1 ~ /^\/result\/terminals\/[0-9]+\/handle$/ && $3 == handle { found = 1 } END { exit !found }'
 }
@@ -441,6 +471,30 @@ wake() {
     2) echo "continuation.sh: could not read the task status of $task" >&2; exit 1 ;;
   esac
   liveness=$(field "$shown" /result/liveness)
+  state=$(field "$shown" /result/state)
+  # "unverifiable" is never "gone" by itself: Orca could not tell, and a live session can be
+  # unverifiable too (a second session would be a duplicate).
+  #   live                                  -> deliver to its listed terminal
+  #   unverifiable, terminal still listed   -> exit 1, reconcile
+  #   unverifiable, terminal not listed, state abandoned|failed|cancelled|exited -> gone
+  #   unverifiable otherwise                -> exit 1, reconcile
+  #   any other value (exited, ...)         -> gone
+  # A failed terminal list is exit 1, never gone.
+  terminal=$(field "$shown" /result/terminal)
+  [ -n "$terminal" ] || terminal=$(value "$file" terminal)
+  if [ "$liveness" = unverifiable ]; then
+    terminal_status "$terminal"; listed=$?
+    if [ "$listed" = 2 ]; then
+      echo "continuation.sh: could not list the terminals to judge $task: reconcile before retrying" >&2; exit 1
+    fi
+    if [ "$listed" = 0 ]; then
+      echo "reconcile: $task is unverifiable and its terminal is still listed" >&2; exit 1
+    fi
+    case "$state" in
+      abandoned|failed|cancelled|exited) liveness=gone ;;
+      *) echo "reconcile: $task is unverifiable (state: ${state:-unknown}) and cannot be called gone" >&2; exit 1 ;;
+    esac
+  fi
   if [ "$liveness" = live ]; then
     terminal=$(field "$shown" /result/terminal)
     [ -n "$terminal" ] || terminal=$(value "$file" terminal)
@@ -481,10 +535,69 @@ show() {
   done
 }
 
+# scan: see the header. A worker that is running a turn is never matched. Orca has no field that
+# says so plainly (orca-verify.md item 5), so "busy" is: activity is working, or a stage that is
+# neither settled nor input_accepted; a missing stage and activity leave the decision to the text.
+scan() {
+  [ $# = 0 ] || usage
+  local launches="$folder/state/launches" rec id agent model name term shown liveness activity stage state
+  local text lines patterns task rc=0 listed answer
+  local -a start
+  for rec in "$launches"/*.argv; do
+    [ -f "$rec" ] || continue
+    id=$(value "$rec" dispatch); [ -n "$id" ] || id=$(basename "$rec" .argv)
+    awk -F '\t' -v id="$id" '$1 == "dispatch" { sub(/\r$/, "", $2); if ($2 == id) f = 1 } END { exit !f }' "$store"/*.tsv 2>/dev/null &&
+      continue
+    agent=$(value "$rec" agent); model=$(value "$rec" model); name=$(value "$rec" name); term=$(value "$rec" terminal)
+    if ! shown=$(orca_read orchestration worker-show --dispatch "$id") || [ "$(field "$shown" /ok literal)" != true ]; then
+      echo "scan: could not read $id: skipped this time" >&2; continue
+    fi
+    task_completed "$shown"
+    case $? in
+      0) rm -f "$rec"; continue ;;
+      2) echo "scan: could not read the task status of $id: skipped this time" >&2; continue ;;
+    esac
+    liveness=$(field "$shown" /result/liveness)
+    activity=$(field "$shown" /result/activity); stage=$(field "$shown" /result/stage); state=$(field "$shown" /result/state)
+    t=$(field "$shown" /result/terminal); [ -z "$t" ] || term=$t
+    if [ "$liveness" != live ]; then
+      terminal_status "$term"; listed=$?
+      if [ "$listed" = 2 ]; then echo "scan: could not list the terminals for $id: skipped this time" >&2; continue; fi
+      if [ "$listed" = 1 ]; then
+        rm -f "$rec"; echo "scan: $id ended without a checkpoint"; continue
+      fi
+    fi
+    [ "$activity" != working ] || continue
+    case "$stage" in ''|settled|input_accepted) ;; *) continue ;; esac
+    patterns=$(limit_patterns "$agent"); [ -n "$patterns" ] || continue
+    [ -n "$term" ] || continue
+    if ! answer=$(orca_read terminal read --terminal "$term") || [ "$(field "$answer" /ok literal)" != true ]; then
+      echo "scan: could not read the terminal of $id: skipped this time" >&2; continue
+    fi
+    text=$(printf '%s\n' "$answer" | awk -F '\t' '$2 == "string" { s = $3; gsub(/\\r/, "", s); gsub(/\\n/, "\n", s); print s }' | tail -n 40)
+    printf '%s\n' "$text" | grep -Eiq -- "$patterns" || continue
+    task=$(printf '%s' "${name:-$id}" | tr -c 'A-Za-z0-9_.-' '_')
+    start=()
+    if ! read_argv "$(value "$rec" argv)"; then
+      echo "scan: the recorded argv of $id is invalid: skipped" >&2; rc=1; continue
+    fi
+    echo "scan: $id stopped on its usage limit: hit $task"
+    set -- --task "$task" --dispatch "$id" --terminal "$term" --agent "$agent"
+    [ -z "$model" ] || set -- "$@" --model "$model"
+    if ! ( bash "$here/continuation.sh" hit "$folder" "$@" --step "unknown (found by scan)" \
+             --done "unknown (found by scan)" --next "continue the task from its spec and its last commit" -- "${start[@]}" ); then
+      echo "scan: hit failed for $task ($id)" >&2; rc=1
+    fi
+    set --
+  done
+  exit "$rc"
+}
+
 case "$command" in
   hit) hit "$@" ;;
   wake) wake "$@" ;;
   done) finish "$@" ;;
   show) show "$@" ;;
+  scan) scan "$@" ;;
   *) usage ;;
 esac

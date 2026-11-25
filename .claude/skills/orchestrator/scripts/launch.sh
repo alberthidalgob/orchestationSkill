@@ -270,4 +270,93 @@ check_limits "$limits"
 [ "$needs_backoff" = 0 ] || back_off
 [ "$refused_until" = 0 ] || refused "$refused_until"
 rm -f "$backoff_file"
-bash "$here/orca.sh" "$dir" orchestration worker-start "$@"
+
+# Record every start (continuation.sh scan finds a worker stopped on a usage limit by it):
+# state/launches/<dispatch>.argv, "key TAB value" per line, written atomically. A failed write
+# is reported and never changes the exit code; the start is never retried.
+absolute_path() {
+  local path=${1//$'\r'/}
+  path=${path//\\//}
+  case "$path" in
+    /*)
+      if command -v cygpath >/dev/null 2>&1; then cygpath -am -- "$path"
+      else printf '%s\n' "$path"; fi ;;
+    [a-zA-Z]:/*) printf '%s\n' "$path" ;;
+    *) printf '%s/%s\n' "${2%/}" "$path" ;;
+  esac
+}
+
+# Same logic as save_argv in continuation.sh (copied, not sourced).
+save_argv() {
+  local cwd i arg saved
+  local -a words=("$@")
+  cwd=$(pwd -W 2>/dev/null || pwd) || return 1
+  for ((i=0; i<${#words[@]}; i++)); do
+    arg=${words[i]}
+    case "$arg" in
+      --) break ;;
+      --spec-file)
+        i=$((i + 1))
+        [ -z "${words[i]:-}" ] || words[i]=$(absolute_path "${words[i]}" "$cwd") || return 1 ;;
+      --spec-file=?*)
+        words[i]="--spec-file=$(absolute_path "${arg#*=}" "$cwd")" || return 1 ;;
+      --worktree)
+        i=$((i + 1))
+        case "${words[i]:-}" in
+          path:?*) words[i]="path:$(absolute_path "${words[i]#path:}" "$cwd")" || return 1 ;;
+        esac ;;
+      --worktree=path:?*)
+        words[i]="--worktree=path:$(absolute_path "${arg#--worktree=path:}" "$cwd")" || return 1 ;;
+      --spec|--task-title|--task|--retry-of|--retry-request|--agent|--model|--effort|--terminal)
+        i=$((i + 1)) ;;
+    esac
+  done
+  printf -v saved '%q ' "${words[@]}"
+  printf '%s\n' "${saved% }"
+}
+
+# record_launch <orca.sh stdout> <worker-start words...>
+record_launch() {
+  local out=$1 id term agent="" model="" name="" i arg saved tmp folder
+  shift
+  id=$(printf '%s' "$out" | sed -n 's/.*dispatchId"\{0,1\}[[:space:]]*[=:][[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+  [ -n "$id" ] || return 0
+  [[ "$id" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "launch.sh: could not record the launch of $id" >&2; return 0; }
+  term=$(printf ' %s' "$out" | sed -n 's/.*[^A-Za-z]terminal"\{0,1\}[[:space:]]*[=:][[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+  local -a w=("$@")
+  for ((i=0; i<${#w[@]}; i++)); do
+    arg=${w[i]}
+    case "$arg" in
+      --) break ;;
+      --agent) agent=${w[i+1]:-}; i=$((i + 1)) ;;
+      --agent=*) agent=${arg#*=} ;;
+      --model) model=${w[i+1]:-}; i=$((i + 1)) ;;
+      --model=*) model=${arg#*=} ;;
+      --name) name=${w[i+1]:-}; i=$((i + 1)) ;;
+      --name=*) name=${arg#*=} ;;
+    esac
+  done
+  [ -n "$agent" ] || agent=$prov
+  folder="$dir/state/launches"
+  if saved=$(save_argv "$@") && mkdir -p "$folder" && tmp=$(mktemp "$folder/.$id.XXXXXX") &&
+     {
+       printf 'argv\t%s\n' "$saved"
+       printf 'dispatch\t%s\n' "$id"
+       printf 'terminal\t%s\n' "$term"
+       printf 'agent\t%s\n' "$agent"
+       printf 'model\t%s\n' "$(printf '%s' "$model" | tr '\t\r\n' '   ')"
+       printf 'name\t%s\n' "$(printf '%s' "$name" | tr '\t\r\n' '   ')"
+       printf 'started\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+     } > "$tmp" && mv -f "$tmp" "$folder/$id.argv"; then
+    :
+  else
+    [ -z "${tmp:-}" ] || rm -f "$tmp"
+    echo "launch.sh: could not record the launch of $id" >&2
+  fi
+  return 0
+}
+
+out=$(bash "$here/orca.sh" "$dir" orchestration worker-start "$@"); rc=$?
+printf '%s\n' "$out"
+record_launch "$out" "$@"
+exit "$rc"
