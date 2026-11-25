@@ -177,7 +177,7 @@ show_full_memory() {
   fi
 }
 
-# Usage limit: what the resume automation runs (context.md, "Resuming on its own").
+# Usage limit: what the resume automation runs (usage-limits.md, "Resuming on its own").
 # Printed only when the current folder has a queued command or an open checkpoint.
 show_usage_limit() {
   limit=""

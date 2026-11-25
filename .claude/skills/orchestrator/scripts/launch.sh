@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# launch.sh: start a sub or a worker only within the usage check (references/context.md,
+# launch.sh: start a sub or a worker only within the usage check (references/usage-limits.md,
 # "When the usage limit stops everything").
 #
 #   launch.sh <your folder> [--essential] [--no-resume] [--provider P] <worker-start arguments...>

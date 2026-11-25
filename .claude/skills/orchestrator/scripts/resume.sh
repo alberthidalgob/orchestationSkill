@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# resume.sh: the automatic resume after a usage limit (references/context.md, "Resuming on its own").
+# resume.sh: the automatic resume after a usage limit (references/usage-limits.md, "Resuming on its own").
 #
 #   resume.sh <workspace> [--provider P] <resume time, ISO> [<command>...]   queue, schedule
 #   resume.sh <workspace> --run [P]                                          what the run does
@@ -578,7 +578,7 @@ if [ "$run" = 1 ]; then
     fi
   fi
   if [ "$kept_count" = 0 ]; then
-    echo "queue empty: resume the workspace (context.md, 'After a crash or restart, resume')"
+    echo "queue empty: resume the workspace (usage-limits.md, 'After a crash or restart, resume')"
   fi
   [ "$dead_count" = 0 ] || echo "attention: $dead_file"
   [ "$reconcile_count" = 0 ] || echo "attention: $reconcile_file"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # quota.sh: the one place that reads an agent's own usage limit, for launch.sh and
-# continuation.sh (references/context.md, "When the usage limit stops everything").
+# continuation.sh (references/usage-limits.md, "When the usage limit stops everything").
 #
 #   quota.sh <provider> [--model M]
 #

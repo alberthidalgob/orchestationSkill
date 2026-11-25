@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# continuation.sh: carry on a task that a usage limit stopped mid-work (references/context.md,
+# continuation.sh: carry on a task that a usage limit stopped mid-work (references/usage-limits.md,
 # "When the usage limit stops everything" and "Resuming on its own").
 #
 #   continuation.sh hit  <folder> --task T --dispatch D --terminal H --agent A [--model M]
