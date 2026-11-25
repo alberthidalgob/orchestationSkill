@@ -30,6 +30,9 @@ case "$1 ${2:-}" in
   'terminal list')
     echo '{"ok":true,"result":{"truncated":false,"totalCount":0,"hostScope":{"hostIds":["local"]}}}' ;;
   'agent list')
+    if [ "${CANDIDATE_CHAT:-}" = yes ]; then
+      echo '{"ok":true,"result":{"truncated":false,"agents":[{"orcaSessionId":"id_chat","kind":"chat","state":"done"}],"hostScope":{"hostIds":["local"]}}}'; exit 0
+    fi
     if [ "${INDEPENDENT_OPEN:-}" = yes ]; then
       echo '{"ok":true,"result":{"agents":[{"orcaSessionId":"id_sub","paneKey":"tab:leaf","kind":"terminal","state":"done"}]}}'
     else
@@ -103,6 +106,11 @@ grep -Fq 'no verified keep-branch policy' "$scratch/error" || fail "retain host 
 cleanup --apply
 [ ! -e "$edge" ] && exists_branch ordinary || fail "ordinary cleanup failed to remove checkout and preserve its branch"
 ! grep -Fq -- '--delete-branch' "$ORCA_CALLS" || fail "ordinary cleanup asked Orca to delete a branch"
+
+add_worktree chatdone
+out=$(CANDIDATE_CHAT=yes cleanup --apply)
+[[ "$out" == *"kept worktree $CANDIDATE"*"still listed"* && -d "$edge" ]] || fail "a listed done chat did not keep the checkout with a reason"
+git -C "$repo" worktree remove "$edge"; git -C "$repo" branch -q -D chatdone
 
 add_worktree missing
 rm "$edge/.git"

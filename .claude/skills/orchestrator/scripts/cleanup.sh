@@ -84,10 +84,11 @@ no_live_sessions() {
     [ "$(field "$terminals" /result/totalCount)" = 0 ] || return 1
   agents=$(read_orca agent list --worktree "path:$1") || return 1
   [ "$(field "$agents" /result/truncated)" = false ] || return 1
-  ! printf '%s\n' "$agents" | awk -F '\t' '
-    $1 ~ /^\/result\/agents\/[0-9]+$/ { split($1, p, "/"); seen[p[4]] = 1 }
-    $1 ~ /^\/result\/agents\/[0-9]+\/state$/ { split($1, p, "/"); state[p[4]] = $3 }
-    END { for (i in seen) if (state[i] != "done") exit 0; exit 1 }'
+  # A done agent in Orca is open and idle: any listed agent row keeps the checkout.
+  printf '%s\n' "$agents" | awk -F '\t' '
+    $1 == "/result/agents" && $2 == "[" { array = 1 }
+    $1 ~ /^\/result\/agents\// { busy = 1 }
+    END { exit !(array && !busy) }'
 }
 
 report_independent_session() {
@@ -378,8 +379,11 @@ review_worktree() {
     approval+=("unmerged branch $branch in $repo (worktree $path)")
     return 0
   fi
-  [ -z "$changes" ] && registered_checkout "$path" "$ref" "$commit" &&
-    no_live_sessions "$path" || return 0
+  [ -z "$changes" ] && registered_checkout "$path" "$ref" "$commit" || return 0
+  if ! no_live_sessions "$path"; then
+    approval+=("kept worktree $path (a terminal or agent session is still listed there, even if done)")
+    return 0
+  fi
   if [ -z "$runtime" ]; then
     approval+=("finished worktree $path (local Orca host has no verified keep-branch policy)")
     return 0
