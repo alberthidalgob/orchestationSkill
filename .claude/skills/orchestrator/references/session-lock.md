@@ -14,7 +14,7 @@ The active session is recorded in `state/lock.md`, with its identity, its kind a
 - **No lock:** write yours and carry on.
 - **A lock with your identity:** it is yours, from before a compaction. Carry on.
 - **A lock with another identity:** check whether that session is alive, as above.
-  - Alive: do nothing in this folder; tell the user that another session is the active one, and which.
+  - Alive: do nothing in this folder; tell the user that another session is the active one, and which. One exception: a session opened by the usage-limit resume automation runs only `bash <skill>/scripts/resume.sh <folder> --run <provider>`, even then (the replay holds its own lock). It does not take this folder's lock and does nothing else (`references/context.md`, step 3 of the usage-limit queue).
   - Gone (its dispatch is settled or closed, its terminal is not listed, or `session.sh alive` finds its session ID absent from a complete `orca agent list`): replace the lock with yours, tell the user, and record the decision.
   - A predecessor of yours: a sub reopened by a `send` is a new dispatch whose `worker-show` gives `followUpOf: <the dispatch in the lock>` (`references/context.md`). Replace the lock with no question and no decision; note the new dispatch in `state/sessions.md`.
   - Orca does not answer, or the identity cannot be checked: ask the user whether to take over.

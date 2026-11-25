@@ -67,6 +67,23 @@ for mode in "" "--summary"; do
   if grep -q "Out of focus: a question goes to the pile" <<< "$out"; then fail "super reload $mode printed the routing rule"; fi
 done
 
+# Completion guidance follows the session kind in state/lock.md.
+mkdir -p "$sub/state"
+for kind in 'dispatch (sub)' 'agent session (independent sub)'; do
+  printf '%s\r\n' '- Identity: x' "- Kind: $kind" > "$sub/state/lock.md"
+  for mode in "" "--summary"; do
+    out=$(bash "$scripts/reload.sh" $mode "$sub")
+    if [ "${kind%% *}" = agent ]; then
+      grep -q 'mail it to the super' <<< "$out" && ! grep -q 'one `worker_done`' <<< "$out" ||
+        fail "independent sub $mode was not told to mail its report"
+    else
+      grep -q 'one `worker_done`' <<< "$out" && ! grep -q 'mail it to the super' <<< "$out" ||
+        fail "dispatched sub $mode lost the worker_done sentence"
+    fi
+  done
+done
+rm "$sub/state/lock.md"
+
 # Both JSON hooks strip control bytes and still preserve escaped text and line breaks.
 printf 'hook marker: A\000\010\013\014\016\033\037B\t"C:\\dir"\r\nnext line\n' > "$ws/memory/lessons.md"
 agy=$(printf '%s\n' '{"hookEventName":"PreInvocation","invocationNum":0}' |
