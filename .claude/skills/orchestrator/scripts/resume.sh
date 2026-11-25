@@ -18,7 +18,9 @@
 # terminal owner it starts in the owner's workspace and can reuse that automation's own session.
 # A terminal owner's tier without a model uses the agent's default.
 # Orca's list confirms which automations exist. Failed removals go in state/resume/P.orphans
-# for retry on the next call. The prompt tells the owner to run resume.sh <workspace> --run P,
+# for retry on the next call. The automation name carries a digest of the owner path, so equal folder
+# names never collide; a legacy name without it is ours only by saved id or a prompt naming this
+# folder. The prompt makes the new session run only resume.sh <workspace> --run P,
 # which is also printed by reload.sh ("Usage limit"). The command removes the automation,
 # reruns queued commands in order, and schedules another run if a command refuses on quota
 # (exit 3 with the new time in $ORCHESTRATOR_RESUME_QUOTA, as launch.sh and continuation.sh do).
@@ -314,12 +316,13 @@ list_automations() {
     return 1
   fi
   automations=$(printf '%s\n' "$fields" | awk -F '\t' '
-    $1 ~ /^\/result\/automations\/[0-9]+\/(id|name)$/ && $2 == "string" {
+    $1 ~ /^\/result\/automations\/[0-9]+\/(id|name|prompt)$/ && $2 == "string" {
       split($1, path, "/")
       if (path[5] == "id" && $3 ~ /^[[:alnum:]_][[:alnum:]_-]*$/) ids[path[4]] = $3
       if (path[5] == "name") names[path[4]] = $3
+      if (path[5] == "prompt") { p = $3; gsub(/[\t\r\n]+/, " ", p); prompts[path[4]] = p }
     }
-    END { for (i in ids) printf "%s\t%s\n", ids[i], names[i] }
+    END { for (i in ids) printf "%s\t%s\t%s\n", ids[i], names[i], prompts[i] }
   ')
 }
 
@@ -596,7 +599,9 @@ fi
 
 [ $# -ge 1 ] || usage; at=$1; shift
 epoch=$(epoch_of "$at") || { echo "resume.sh: not a time: $at" >&2; exit 2; }
-now=$(date +%s); [ "$epoch" -lt $((now + 60)) ] && epoch=$((now + 60))
+# Cron has minute resolution plus day and month: a missed minute recurs a year later.
+now=$(date +%s); [ "$epoch" -lt $((now + 120)) ] && epoch=$((now + 120))
+epoch=$(( (epoch + 59) / 60 * 60 ))
 iso=$(date_at "$epoch" -u +%Y-%m-%dT%H:%M:%SZ) || exit 1
 
 appended=0
@@ -621,7 +626,9 @@ schedule_failed() {
 }
 list_automations && retry_orphans || schedule_failed
 
-name="orchestrator-resume ${ws##*/} $prov"
+digest=$(printf %s "$ws" | cksum | awk '{ printf "%08x", $1 }') || schedule_failed
+legacy_name="orchestrator-resume ${ws##*/} $prov"
+name="$legacy_name $digest"
 saved_id= old= kept= candidates=()
 if [ -f "$idf" ]; then
   read -r saved_id old < "$idf"
@@ -630,9 +637,14 @@ if [ -f "$idf" ]; then
 fi
 # Only the local receipt gives us a confirmed time. Treat a matching name without that
 # receipt as later and replace it, since keeping it could miss the requested wake.
-while IFS=$'\t' read -r id listed_name; do
+# Orca's list is global: only the saved id, the exact scoped name, or a legacy (digest-free)
+# name whose prompt names this folder and provider is ours. Never remove another owner's.
+legacy_proof="\"$ws\" --run $prov"
+while IFS=$'\t' read -r id listed_name listed_prompt; do
   [ -n "$id" ] || continue
-  [ "$id" = "$saved_id" ] || [ "$listed_name" = "$name" ] || continue
+  if [ "$id" != "$saved_id" ] && [ "$listed_name" != "$name" ]; then
+    [ "$listed_name" = "$legacy_name" ] && [[ "${listed_prompt//\\/}" == *"$legacy_proof"* ]] || continue
+  fi
   candidates+=("$id")
   if [ "$id" = "$saved_id" ] && [ -n "$old" ] &&
     old_epoch=$(epoch_of "$old") && [ "$old_epoch" -le "$epoch" ]; then
@@ -642,7 +654,7 @@ done <<< "$automations"
 
 if [ -z "$kept" ]; then
   skill=$(cd "$here/.." && pwd) || schedule_failed
-  prompt="Continue where you left off. Usage-limit queue due: run bash \"$skill/scripts/resume.sh\" \"$ws\" --run $prov."
+  prompt="This session only runs: bash \"$skill/scripts/resume.sh\" \"$ws\" --run $prov. It does not take the folder's session lock, does no other work, and ends its turn after the command."
   bot=$(field /bot)
   if [ -n "$bot" ]; then
     destination=(--bot "$bot" --runs-in chat --once --by "$iso")

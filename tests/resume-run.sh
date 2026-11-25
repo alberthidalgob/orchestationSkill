@@ -11,7 +11,7 @@ scripts="$skill/scripts"
 export PATH="$scratch/bin:$PATH" TMPDIR="$scratch/tmp"
 export ORCA_LOG="$scratch/orca" REPLAY_LOG="$scratch/replayed"
 export UNALLOWED_LOG="$scratch/unallowed" UNALLOWED_TARGET="$scratch/never remove"
-export REPLAY_VALUE="$scratch/value" QUOTA_TIME=2090-01-02T03:04:05Z
+export REPLAY_VALUE="$scratch/value" QUOTA_TIME=2090-01-02T03:04:00Z
 export FAIL_STDOUT='failed on stdout' FAIL_STDERR='failed on stderr' FAIL_EXIT=1
 export START_RECEIPT='(whole answer: /tmp/a.json)' WAKE_FAIL_EXIT=3
 automation=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
