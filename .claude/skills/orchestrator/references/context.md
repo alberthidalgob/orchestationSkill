@@ -16,7 +16,7 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
 ## The rules
 
 1. **One session, one piece of work.** A session's context only grows. Start a fresh session for each new piece of work instead of sending it to a session that has done another: the files, the branch and the reports carry everything a new session needs.
-   - **Workers:** each round of fixes after a review is a **new worker** in the same worktree, with the findings in its specification (a path to the review report), never a follow-up to the worker that wrote the first version. The follow-up is only for a short answer to that worker's own question.
+   - **Workers:** a small fix after a review goes to the worker that wrote the code, if it was opened with `--keep-open` and its context is still small; otherwise it is a **new worker** in the same worktree, with the findings in its specification (a path to the review report). `references/sdd-cycle.md`, "Fix rounds", has the steps.
    - **Subs:** each new task goes to the sub's same terminal ("Giving a sub its next task"), and the sub resets itself at the end of a task once its context is past `reset`.
    - **The super:** it resets itself at each task boundary and whenever the context passes the threshold.
 2. **Thresholds** (`limits.context` in `.orchestrator.json`; defaults below). The status line shows each session's context, yellow from `reset` and red from `hard` (`scripts/statusline.sh`).
