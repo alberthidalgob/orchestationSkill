@@ -2,23 +2,28 @@
 # cleanup.sh: review a sub's finished work at a task boundary (roles/sub.md).
 #
 #   cleanup.sh <folder> [--apply]
-#   cleanup.sh <folder> [--apply] --retain <worktree-path> -- <candidate-path>...
+#   cleanup.sh <folder> [--apply] --retain <worktree-path> [--delete-branch] -- <candidate-path>...
 #
-# Dry run by default. The explicit worktree mode preserves candidate branches.
+# Dry run by default. Branch deletion requires --retain and --delete-branch.
 
 set -euo pipefail
 die() { printf 'cleanup.sh: %s\n' "$*" >&2; exit 1; }
-[ "$#" -ge 1 ] || die "usage: cleanup.sh <folder> [--apply] [--retain <path> -- <candidate-path>...]"
+usage() { die "usage: cleanup.sh <folder> [--apply] [--retain <path> [--delete-branch] -- <candidate-path>...]"; }
+[ "$#" -ge 1 ] || usage
 folder=$(cd "$1" && pwd)
 shift
-apply=''
+apply=''; retained=''; delete_branch=''
 if [ "${1:-}" = --apply ]; then apply=$1; shift; fi
 if [ "$#" -gt 0 ]; then
-  [[ "$#" -ge 4 && "$1" == --retain && "$3" == -- ]] ||
-    die "usage: cleanup.sh <folder> [--apply] [--retain <path> -- <candidate-path>...]"
+  [[ "$#" -ge 4 && "$1" == --retain && -n "$2" ]] || usage
+  retained=$2
+  shift 2
+  if [ "$1" = --delete-branch ]; then delete_branch=$1; shift; fi
+  [[ "$#" -ge 2 && "$1" == -- ]] || usage
+  shift
 fi
 here=$(cd "$(dirname "$0")" && pwd)
-safe=(); approval=(); releases=(); worktrees=(); sessions=(); tasks=()
+safe=(); approval=(); releases=(); worktrees=(); prunes=(); sessions=(); tasks=()
 
 json_fields() { awk -f "$here/json-fields.awk"; }
 
@@ -98,7 +103,7 @@ integration_ref() {
   fi
 }
 
-# The explicit mode relies on the local host's advertised keep-branch policy,
+# Both modes rely on the local host's advertised keep-branch policy,
 # not on the CLI version or its help output (the CLI can talk to older hosts).
 branch_policy_host() {
   local status
@@ -110,6 +115,32 @@ branch_policy_host() {
       $3 == "worktree.remove-branch-policy.v1" { found = 1 }
       END { exit !found }' || return 1
   field "$status" /result/runtime/runtimeId
+}
+
+remove_worktree() {
+  local runtime=$1 selector=$2 path=$3 repo=$4 ref=$5 head=$6 receipt tip
+  shift 6
+  [ "$(branch_policy_host)" = "$runtime" ] || die "Orca host changed; preview again: $path"
+  receipt=$(change_orca --full worktree rm --worktree "$selector" "$@" | json_fields) ||
+    die "Orca removal failed for $path"
+  [ "$(field "$receipt" /ok)" = true ] && [ ! -e "$path" ] ||
+    die "could not confirm removal of $path"
+  tip=$(git -C "$repo" rev-parse --verify --quiet "$ref") || tip=''
+  if [ "$#" -gt 0 ] && [ -z "$tip" ]; then
+    printf 'Removed %s and branch %s\n' "$path" "${ref#refs/heads/}"
+  else
+    [ "$tip" = "$head" ] || die "could not verify retained branch $ref after removing $path"
+    printf 'Removed %s; retained branch %s at %s\n' "$path" "${ref#refs/heads/}" "$head"
+  fi
+}
+
+worktree_changes() {
+  git -c core.fsmonitor=false -C "$1" status --porcelain=v1 --untracked-files=all --ignore-submodules=none
+}
+
+index_visible() {
+  # Git status can omit tracked files marked assume-unchanged or skip-worktree.
+  git -C "$1" ls-files -v | awk '/^[a-zS] / { hidden=1 } END { exit hidden }'
 }
 
 workspace_fields() {
@@ -243,9 +274,8 @@ redundant_candidate() {
   for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD REBASE_HEAD rebase-apply rebase-merge sequencer BISECT_START; do
     [ ! -e "$git_dir/$marker" ] || return 1
   done
-  # Git status can omit tracked files marked assume-unchanged or skip-worktree.
-  git -C "$path" ls-files -v | awk '/^[a-zS] / { hidden=1 } END { exit hidden }' || return 1
-  changes=$(git -c core.fsmonitor=false -C "$path" status --porcelain=v1 --untracked-files=all --ignored --ignore-submodules=none) || return
+  index_visible "$path" || return 1
+  changes=$(worktree_changes "$path") || return
   [ -z "$changes" ] &&
     [ "$(field "$retained" /id)" = "$keeper_repo::$keeper" ] &&
     [ "$(field "$retained" /address/worktree)" = "$keeper_selector" ] &&
@@ -256,8 +286,8 @@ redundant_candidate() {
 }
 
 redundant_cleanup() {
-  local keeper keeper_fields keeper_head keeper_repo keeper_selector common_dir runtime caller path candidate proof ref head i receipt
-  local paths=() proofs=()
+  local keeper keeper_fields keeper_head keeper_repo keeper_selector common_dir runtime caller path candidate proof ref head i
+  local paths=() proofs=() branch_option=()
   caller=$(git rev-parse --show-toplevel 2>/dev/null || :)
   keeper=$(git_path "$1") || die "retained path must be a Git worktree root"
   shift
@@ -271,6 +301,7 @@ redundant_cleanup() {
     [ "$(field "$keeper_fields" /id)" = "$keeper_repo::$keeper" ] &&
     [ "$(field "$keeper_fields" /head)" = "$keeper_head" ] || die "Orca could not verify $keeper"
   runtime=$(branch_policy_host) && [ -n "$runtime" ] || die "local Orca host has no verified keep-branch policy"
+  [ -z "$delete_branch" ] || branch_option+=("$delete_branch")
   no_open_records
   for candidate in "$@"; do
     if path=$(git_path "$candidate") &&
@@ -278,7 +309,11 @@ redundant_cleanup() {
       proof=$(redundant_candidate "$path"); then
       if printf '%s\n' "${paths[@]}" | grep -Fxq -- "$path"; then continue; fi
       ref=$(printf '%s\n' "$proof" | sed -n '2p')
-      printf 'Would remove %s (keep branch %s)\n' "$path" "${ref#refs/heads/}"
+      if [ -n "$delete_branch" ]; then
+        printf 'Would remove %s and ask Orca to delete branch %s if safe\n' "$path" "${ref#refs/heads/}"
+      else
+        printf 'Would remove %s (keep branch %s)\n' "$path" "${ref#refs/heads/}"
+      fi
       paths+=("$path"); proofs+=("$proof")
     else
       printf 'Keeping %s (not verified as idle, clean and redundant)\n' "$candidate"
@@ -288,18 +323,11 @@ redundant_cleanup() {
   for i in "${!paths[@]}"; do
     path=${paths[i]}
     no_open_records
-    [ "$(branch_policy_host)" = "$runtime" ] &&
-      proof=$(redundant_candidate "$path") &&
+    proof=$(redundant_candidate "$path") &&
       [ "$proof" = "${proofs[i]}" ] || die "worktree or host changed; preview again: $path"
     ref=$(printf '%s\n' "$proof" | sed -n '2p')
     head=$(printf '%s\n' "$proof" | sed -n '3p')
-    receipt=$(change_orca --full worktree rm --worktree "${proof%%$'\n'*}" | json_fields) ||
-      die "Orca removal failed for $path"
-    [ "$(field "$receipt" /ok)" = true ] && [ ! -e "$path" ] ||
-      die "could not confirm removal of $path"
-    [ "$(git -C "$keeper" rev-parse --verify "$ref")" = "$head" ] ||
-      die "could not verify retained branch $ref after removing $path"
-    printf 'Removed %s; retained branch %s at %s\n' "$path" "${ref#refs/heads/}" "$head"
+    remove_worktree "$runtime" "${proof%%$'\n'*}" "$path" "$keeper" "$ref" "$head" "${branch_option[@]}"
   done
 }
 
@@ -313,58 +341,79 @@ no_open_records() {
 }
 
 review_worktree() {
-  local path=$1 ref=$2 repo=$3 workers=$4
-  local changes commit base branch workspace
-  workspace=$(printf '%s\n' "$workers" | awk -F '|' -v path="$path" '
-    $6 == path { seen = 1; if ($3 != "released" || $5 != "exited") busy = 1 }
-    END { if (seen && !busy) print path }')
-  [ -n "$workspace" ] || return 0
+  local path=$1 ref=$2 repo=$3
+  local changes commit base branch
   [[ "$ref" == refs/heads/* ]] || return 0
   branch=${ref#refs/heads/}
-  changes=$(git -C "$path" status --porcelain=v1 --untracked-files=all --ignored --ignore-submodules=none)
+  if ! changes=$(worktree_changes "$path") || ! index_visible "$path"; then
+    approval+=("worktree $path (could not verify a clean checkout)")
+    return 0
+  fi
   if [ -n "$changes" ]; then
     approval+=("worktree $path and its changed or extra files"$'\n'"$changes")
   fi
-  commit=$(git -C "$repo" rev-parse --verify "$ref")
-  if ! base=$(integration_ref "$repo") || ! git -C "$repo" merge-base --is-ancestor "$commit" "$base"; then
+  if ! commit=$(git -C "$repo" rev-parse --verify "$ref") ||
+    ! base=$(integration_ref "$repo") || ! git -C "$repo" merge-base --is-ancestor "$commit" "$base"; then
     approval+=("unmerged branch $branch in $repo (worktree $path)")
     return 0
   fi
-  [ -z "$changes" ] && no_live_sessions "$path" || return 0
-  safe+=("finished worktree $path")
-  if [[ "$branch" != main && "$branch" != master && "$base" != */"$branch" ]] &&
-      [ -z "$(git -C "$repo" for-each-ref --format='%(upstream)' "$ref")" ] &&
-      git -C "$repo" merge-base --is-ancestor "$commit" HEAD; then
-    safe+=("merged branch $branch in $repo")
-  else
-    branch=''
+  [ -z "$changes" ] && registered_checkout "$path" "$ref" "$commit" &&
+    no_live_sessions "$path" || return 0
+  if [ -z "$runtime" ]; then
+    approval+=("finished worktree $path (local Orca host has no verified keep-branch policy)")
+    return 0
   fi
-  worktrees+=("$path" "$repo" "$ref" "$commit" "$base" "$branch")
+  safe+=("finished worktree $path (keep branch $branch)")
+  worktrees+=("$path" "$repo" "$ref" "$commit" "$base")
 }
 
+idle_worker_path() {
+  printf '%s\n' "$workers" | awk -F '|' -v path="$1" '
+    $6 == path { seen = 1; if ($3 != "released" || $5 != "exited") busy = 1 }
+    END { exit !(seen && !busy) }' &&
+    printf '%s\n' "$owned_paths" | grep -Fxq -- "$1"
+}
+
+worktree_listing() { git -C "$1" worktree list --porcelain -z | tr '\0' '\n'; }
+
 review_project() {
-  local repo=$1 paths entry path='' ref='' main=1
-  paths=$(git -C "$repo" worktree list --porcelain -z | tr '\0' '\n')
+  local repo=$1 paths entry path='' ref='' main=1 prunable=0 prune_blocked=0
+  local stale=()
+  paths=$(worktree_listing "$repo")
   while IFS= read -r entry; do
     case "$entry" in
       'worktree '*) path=${entry#worktree } ;;
       'branch '*) ref=${entry#branch } ;;
+      prunable|prunable\ *) prunable=1 ;;
       '')
-        if [ "$main" -eq 0 ] && [ -n "$path" ] &&
-          printf '%s\n' "$owned_paths" | grep -Fxq -- "$path"; then
-          review_worktree "$path" "$ref" "$repo" "$workers"
+        if [ "$prunable" -eq 1 ]; then
+          if [ ! -e "$path" ] && [ ! -L "$path" ] && idle_worker_path "$path"; then
+            stale+=("$path")
+          else
+            prune_blocked=1
+          fi
+        elif [ "$main" -eq 0 ] && [ -n "$path" ] && idle_worker_path "$path"; then
+          review_worktree "$path" "$ref" "$repo"
         fi
-        main=0; path=''; ref=''
+        main=0; path=''; ref=''; prunable=0
         ;;
     esac
   done <<< "$paths"$'\n'
+  [ "${#stale[@]}" -gt 0 ] || return 0
+  # Git prunes a whole repository at once, so do not prune another worker's record.
+  if [ "$prune_blocked" -eq 0 ]; then
+    for path in "${stale[@]}"; do safe+=("prunable worktree $path (keep branch)"); done
+    prunes+=("$repo" "$paths")
+  else
+    for path in "${stale[@]}"; do
+      approval+=("prunable worktree $path (repository also has out-of-scope prunable worktrees)")
+    done
+  fi
 }
 
 config=$(json_fields < "$folder/.orchestrator.json")
 [ "$(field "$config" /level)" = sub ] || die "expected a sub's .orchestrator.json"
-if [ "$#" -gt 0 ]; then
-  retained=$2
-  shift 3
+if [ -n "$retained" ]; then
   redundant_cleanup "$retained" "$@"
   exit 0
 fi
@@ -397,6 +446,7 @@ while IFS='|' read -r dispatch terminal terminal_state state liveness workspace 
   esac
 done <<< "$workers"
 workers=$normalized_workers
+runtime=$(branch_policy_host) || runtime=''
 
 while IFS= read -r repo; do
   repo=$(local_path "$repo") || die "unsupported project path"
@@ -425,22 +475,26 @@ for item in "${approval[@]}"; do printf -- '- %s\n' "$item"; done
 printf 'List any separately requested project files or data for the user before deleting them.\n'
 [ "$apply" = --apply ] || exit 0
 
-if [ "${#worktrees[@]}" -gt 0 ]; then
+if [ "${#worktrees[@]}" -gt 0 ] || [ "${#prunes[@]}" -gt 0 ]; then
   current_workers=$(worker_inventory)
   [ "$current_workers" = "$(printf '%s\n' "$original_workers")" ] || die "worker inventory changed; preview again"
 fi
-for ((index=0; index<${#worktrees[@]}; index+=6)); do
+for ((index=0; index<${#prunes[@]}; index+=2)); do
+  repo=${prunes[index]}
+  [ "$(worktree_listing "$repo")" = "${prunes[index+1]}" ] || die "worktree inventory changed; preview again: $repo"
+  git -C "$repo" worktree prune --expire now
+done
+for ((index=0; index<${#worktrees[@]}; index+=5)); do
   path=${worktrees[index]}; repo=${worktrees[index+1]}; ref=${worktrees[index+2]}
-  commit=${worktrees[index+3]}; base=${worktrees[index+4]}; branch=${worktrees[index+5]}
+  commit=${worktrees[index+3]}; base=${worktrees[index+4]}
   [ "$(git -C "$path" symbolic-ref HEAD)" = "$ref" ] &&
     [ "$(git -C "$path" rev-parse HEAD)" = "$commit" ] &&
-    [ -z "$(git -C "$path" status --porcelain=v1 --untracked-files=all --ignored --ignore-submodules=none)" ] &&
+    registered_checkout "$path" "$ref" "$commit" &&
+    index_visible "$path" &&
+    changes=$(worktree_changes "$path") && [ -z "$changes" ] &&
     git -C "$repo" merge-base --is-ancestor "$commit" "$base" &&
     no_live_sessions "$path" || die "worktree changed; preview again: $path"
-  change_orca worktree rm --worktree "path:$path"
-  if [ -n "$branch" ] && [ "$(git -C "$repo" rev-parse --verify --quiet "$ref")" = "$commit" ]; then
-    git -C "$repo" branch -d -- "$branch"
-  fi
+  remove_worktree "$runtime" "path:$path" "$path" "$repo" "$ref" "$commit"
 done
 for dispatch in "${releases[@]}"; do
   change_orca orchestration worker-release --dispatch "$dispatch"
