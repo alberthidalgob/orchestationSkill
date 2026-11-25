@@ -216,7 +216,7 @@ The code session and the test session never read this file.
 | Handle | Orca task | Project | Worktree | Role | Agent | Status | Since |
 ```
 
-- Handle: the dispatch ID (or the terminal handle). Orca task: the `task_…` of its start, which a retry needs (`SKILL.md`).
+- Handle: the `orca_session_id:` of an independent sub (with its terminal handle and pane key), or the dispatch ID (or the terminal handle) of a worker or an older sub. Orca task: the `task_…` of its start (an independent sub has none; keep its `operationId` instead), which a retry needs (`SKILL.md`).
 - Role: sub, spec, test, code, verify or integration.
 - Agent: the agent, its tier, and the model and effort used (for example `<provider> · strong · <resolved model ID> · high`).
 - Status: active, idle or blocked.
@@ -226,8 +226,8 @@ It lives in `state/`, not in `reports/`, because it is updated in place instead 
 **`reports/sessions-log.md`** keeps every session for good, so you can always find the transcript of a session that is already closed. One line when a session opens and one when it closes, never edited:
 
 ```markdown
-- 2026-11-16 10:20 · opened · <handle or dispatch ID> · <task ID> · <role> · <agent · tier · model> · <worktree or folder> · transcript: <where to find it>
-- 2026-11-16 11:05 · closed · <handle or dispatch ID> · <reason>
+- 2026-11-16 10:20 · opened · <session ID, handle or dispatch ID> · <task ID> · <role> · <agent · tier · model> · <worktree or folder> · transcript: <where to find it>
+- 2026-11-16 11:05 · closed · <session ID, handle or dispatch ID> · <reason>
 ```
 
 Where to find a transcript: for Claude Code, `~/.claude/projects/<the folder's path, with every byte that is not a letter or a digit turned into "-">/<session>.jsonl` (for example, `C:\Git\x` gives `C--Git-x`). It is kept even with the automatic memory off (verified), but Claude Code deletes old transcripts after `cleanupPeriodDays` (30 days by default); for any worker, `orca orchestration worker-read --dispatch <id> --source transcript`; for any agent, `orca search`.

@@ -63,12 +63,12 @@ The message follows `communication.md`: reports compact with the status first; q
 
 ## Closing a turn: worker_done or ask
 
-Orca wakes the super each time any sub ends a turn. A sub out of focus that only "stays idle" also raises "stopped without reporting". So a sub never ends a turn quietly. Before it asks or reports, it checks its `state/focus.md`. An unknown or stale focus counts as out of focus.
+Orca wakes the super each time any sub ends a turn. A sub out of focus that only "stays idle" also raises "stopped without reporting". So a sub never ends a turn quietly. Before it asks or reports, it checks its `state/focus.md`. An unknown or stale focus counts as out of focus. An independent sub has no Dispatch, so Orca raises no "stopped without reporting" for it and sends no `worker_done` into the super's Run: it closes the same way by mailing the super a `worker_done`-shaped report (outcome, pile ID, three sentences) or its question (`communication.md`, "Messages to subs"), and it still never ends a turn quietly.
 
 - **In focus:** ask with `orca orchestration ask`, or report as `communication.md` says.
 - **Out of focus, with a question:** `pile.sh add <your folder> <task ID> question waiting`, then `ask` or wait, as this file says.
-- **Out of focus, done:** add the full report to the pile first (`pile.sh add <your folder> <task ID> report -`). Then send exactly one `worker_done` with the outcome, the pile ID and three short sentences. For example: "Task completed. Report queued as P-project-001. No user decision is pending."
-- **`worker_done` is always required,** even when the report itself stays in the pile.
+- **Out of focus, done:** add the full report to the pile first (`pile.sh add <your folder> <task ID> report -`). Then send exactly one `worker_done` (an independent sub: the same content as mail to the super) with the outcome, the pile ID and three short sentences. For example: "Task completed. Report queued as P-project-001. No user decision is pending."
+- **The closing message is always required** (`worker_done`, or its mail form for an independent sub), even when the report itself stays in the pile.
 
 ## The order to take items
 
@@ -98,7 +98,7 @@ Only these wake the super with content:
 - messages from a sub about the focus task (or the focus project, when the focus has no task),
 - answers to questions marked `interrupt: yes`.
 
-**Orca still wakes the super** when any sub ends a turn: that is how Orca works, and it cannot be turned off from the skill. That is why a sub out of focus closes every turn with a `worker_done` or an `ask` ("Closing a turn: worker_done or ask"). When the notice comes from a sub out of focus, the super does not show it, does not act on it and does not read the sub's output: its content is in the pile. It ends its turn with no reply: in Claude Code the status line refreshes by itself; with another agent, only the short status line. A sub that reported directly while out of focus is reminded once to use the pile.
+**Orca still wakes the super** when a sub that has a Dispatch ends a turn, and an independent sub's mail wakes it the same way: that is how Orca works, and it cannot be turned off from the skill. That is why a sub out of focus closes every turn with a `worker_done` or an `ask` ("Closing a turn: worker_done or ask"). When the notice comes from a sub out of focus, the super does not show it, does not act on it and does not read the sub's output: its content is in the pile. It ends its turn with no reply: in Claude Code the status line refreshes by itself; with another agent, only the short status line. A sub that reported directly while out of focus is reminded once to use the pile.
 
 ## Status line
 
