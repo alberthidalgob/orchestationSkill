@@ -48,7 +48,7 @@ event "$now" "$repeat" '' '[]' 4000 0 0 0 > "$main/session/subagents/x.jsonl"
 event "$now" "$repeat" '' '[]' 5000 0 0 0 > "$main-subs-a/a.jsonl"
 event "$now" "$repeat" '' '[]' 6000 0 0 0 > "$extra/worker.jsonl"
 event "$now" '' '' '[]' 96000 0 0 0 > "$main-old/sibling.jsonl"
-event "$now" '' '' '[]' 95000 0 0 0 > "$extra-subs-b/sibling.jsonl"
+event "$now" '' '' '[]' 1000 0 0 0 > "$extra-subs-b/child.jsonl"
 event "$now" '' '' '[]' 19000 0 0 0 > "$main/old.jsonl"
 touch -d '-2 days' "$main/old.jsonl" 2>/dev/null ||
   touch -t "$(date -v -2d +%Y%m%d%H%M.%S)" "$main/old.jsonl"
@@ -59,8 +59,9 @@ grep -Fq '| super | main | sonnet | 2 | 3k | 3k | 5k | 30% | 3k |' <<< "$report"
 grep -Fq '| super · subagent | x | sonnet | 1 |' <<< "$report" || fail 'subagent row missing'
 grep -Fq '| sub a | a | sonnet | 1 |' <<< "$report" || fail 'sub row missing'
 grep -Fq "| worker $(basename "$extra") | worker | sonnet | 1 |" <<< "$report" || fail 'worker row missing'
+grep -Fq "| worker subs-b | child | sonnet | 1 |" <<< "$report" || fail 'worktree under the --also folder missing'
 total=$(tokens --hours 5 --total)
-[ "$total" = 20000 ] || fail "expected 20000 input tokens in the window, got $total"
+[ "$total" = 21000 ] || fail "expected 21000 input tokens in the window, got $total"
 oldest=$(tokens --hours 5 --oldest)
 [ "$oldest" = "${older%Z}" ] || fail "expected oldest call at $older, got $oldest"
 
@@ -73,9 +74,9 @@ event "$now" '' '' '[{"id":"nested","requestId":"nested","toolUseResult":false}]
 event "$now" '' '' '[{"id":"nested","requestId":"nested"}]' 3000 0 0 0 >> "$main/fallback.jsonl"
 
 report=$(tokens --hours 5)
-grep -Fq '| **Total** | | | **8** |' <<< "$report" || fail "expected eight calls: $report"
+grep -Fq '| **Total** | | | **9** |' <<< "$report" || fail "expected nine calls: $report"
 total=$(tokens --hours 5 --total)
-[ "$total" = 27000 ] || fail "expected 27000 input tokens after resume and fallback, got $total"
+[ "$total" = 28000 ] || fail "expected 28000 input tokens after resume and fallback, got $total"
 total=$(tokens --hours 0 --total)
-[ "$total" = 63000 ] || fail "expected 63000 all-time input tokens, got $total"
+[ "$total" = 64000 ] || fail "expected 64000 all-time input tokens, got $total"
 echo 'Claude token accounting passed'

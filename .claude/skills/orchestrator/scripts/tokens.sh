@@ -8,7 +8,7 @@
 # are left out, Codex has its own quota). --oldest prints the UTC time of the oldest Claude
 # call in the window, from which launch.sh works out when the window turns.
 # Reads Claude Code's transcripts (~/.claude/projects/<encoded folder>/) for
-# the workspace, its subs and each exact --also folder, including their subagents.
+# the workspace, its subs (<ws>-subs-*), and each --also folder and the folders under it, including their subagents.
 # The last line for each requestId (or message.id) within a label supplies usage.
 # Tool results carrying subagent totals are skipped. One row per session with
 # calls in the window: model, calls, context of the last call and the largest,
@@ -67,7 +67,9 @@ claude_rows() {
   [ "$hours" -gt 0 ] && age=(-mmin "-$((10#$hours * 60 + 60))")
   for pre in "${prefixes[@]}"; do
     dirs=("$projects/$pre")
-    [ "$first" = 1 ] && dirs+=("$projects/$pre"-subs-*)
+    # The workspace: only its own subs, never a sibling such as <ws>-old.
+    # An --also folder (the workers' worktrees folder): each worktree under it.
+    if [ "$first" = 1 ]; then dirs+=("$projects/$pre"-subs-*); else dirs+=("$projects/$pre"-*); fi
     for d in "${dirs[@]}"; do
       [ -d "$d" ] || continue
       if [ "$first" = 1 ]; then
@@ -75,6 +77,7 @@ claude_rows() {
         [ "$d" = "$projects/$pre" ] || label="sub ${d#"$projects/$pre-subs-"}"
       else
         label="worker $pre"
+        [ "$d" = "$projects/$pre" ] || label="worker ${d#"$projects/$pre-"}"
       fi
       find "$d" -name '*.jsonl' "${age[@]}" 2>/dev/null |
         awk -v label="$label" -v since="$since" '
