@@ -86,6 +86,12 @@ headers() { # only the ### entries of a file (issues, notes)
 }
 
 show_focus() {
+  # A sub reads its focus from the super's state/focus.md (pile.sh focus); it keeps no copy.
+  if [ "$level" = sub ]; then
+    section "Focus (pile.sh focus: from the super's state/focus.md)"
+    bash "$here/pile.sh" focus . 2>/dev/null || echo "out of focus"
+    return 0
+  fi
   # The super records open decisions alongside the task in focus (super-bot.md).
   show "Focus" state/focus.md "$(cap 40 10)"
 }
