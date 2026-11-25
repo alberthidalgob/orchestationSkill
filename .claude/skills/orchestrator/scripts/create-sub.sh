@@ -169,20 +169,20 @@ echo "- written:${done_:- nothing}"
 [ -n "$kept" ] && echo "- already there, kept:$kept"
 if [ "$register" = 1 ]; then
   wd=$(cd "$d" && (pwd -W 2>/dev/null || pwd))
-  ans=$(bash "$here/orca.sh" "$ws" --full repo add --path "$wd" --kind folder --environment local) ||
+  ans=$(bash "$here/orca.sh" "$ws" --whole repo add --path "$wd" --kind folder --environment local) ||
     die "Orca repo registration failed for $wd${ans:+: $ans}"
   fields=$(printf '%s\n' "$ans" | json_fields) &&
     [ "$(orca_field /ok literal)" = true ] ||
     die "Orca repo registration failed for $wd: $ans"
   id=$(orca_field /result/repo/id string)
   [ -n "$id" ] || die "Orca repo registration returned no repo ID for $wd"
-  ans=$(bash "$here/orca.sh" "$ws" --full project setup-update --setup "$id" --display-name "sub · $name" --environment local) ||
+  ans=$(bash "$here/orca.sh" "$ws" --whole project setup-update --setup "$id" --display-name "sub · $name" --environment local) ||
     die "Orca setup-update failed for repo $id${ans:+: $ans}"
   fields=$(printf '%s\n' "$ans" | json_fields) &&
     [ "$(orca_field /ok literal)" = true ] ||
     die "Orca setup-update failed for repo $id: $ans"
   echo "- Orca: registered as \"sub · $name\" ($id)"
-  if ans=$(bash "$here/orca.sh" "$ws" --full repo show --repo "id:$id" --environment local) &&
+  if ans=$(bash "$here/orca.sh" "$ws" --whole repo show --repo "id:$id" --environment local) &&
     fields=$(printf '%s\n' "$ans" | json_fields) &&
     [ "$(orca_field /ok literal)" = true ] && [ "$(orca_field /result/repo/id string)" = "$id" ]; then
     status=$(printf '%s\n' "$fields" | awk -F '\t' '

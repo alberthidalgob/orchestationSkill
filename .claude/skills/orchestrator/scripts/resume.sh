@@ -306,7 +306,7 @@ orphans="$state/$prov.orphans"
 
 list_automations() {
   local out fields
-  if ! out=$(orca_ --full automations list --json) ||
+  if ! out=$(orca_ --whole automations list --json) ||
     ! fields=$(printf '%s\n' "$out" | awk -f "$here/json-fields.awk") ||
     ! grep -qxF $'/ok\tliteral\ttrue' <<< "$fields"; then
     echo "resume.sh: could not list Orca automations" >&2
@@ -324,7 +324,7 @@ list_automations() {
 
 remove_automation() {
   local out fields
-  out=$(orca_ --full automations remove "$1" --json) &&
+  out=$(orca_ --whole automations remove "$1" --json) &&
     fields=$(printf '%s\n' "$out" | awk -f "$here/json-fields.awk") &&
     grep -qxF $'/ok\tliteral\ttrue' <<< "$fields" &&
     grep -qxF $'/result/removed\tliteral\ttrue' <<< "$fields"
@@ -695,7 +695,7 @@ rm -f -- "$idf" || schedule_failed
 
 # Orca chooses the precheck shell, which may lack Git Bash. A skipped cron run would not
 # recur for a year. --run checks the quota itself and rearms on exit 3.
-if out=$(orca_ --full automations create --name "$name" "${destination[@]}" --prompt "$prompt" --json); then
+if out=$(orca_ --whole automations create --name "$name" "${destination[@]}" --prompt "$prompt" --json); then
   id=$(create_automation_id "$out")
 else
   id=

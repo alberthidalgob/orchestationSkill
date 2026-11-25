@@ -121,7 +121,7 @@ remove_worktree() {
   local runtime=$1 selector=$2 path=$3 repo=$4 ref=$5 head=$6 receipt tip
   shift 6
   [ "$(branch_policy_host)" = "$runtime" ] || die "Orca host changed; preview again: $path"
-  receipt=$(change_orca --full worktree rm --worktree "$selector" "$@" | json_fields) ||
+  receipt=$(change_orca --whole worktree rm --worktree "$selector" "$@" | json_fields) ||
     die "Orca removal failed for $path"
   [ "$(field "$receipt" /ok)" = true ] && [ ! -e "$path" ] ||
     die "could not confirm removal of $path"

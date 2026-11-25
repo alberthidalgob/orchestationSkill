@@ -254,7 +254,7 @@ orca_read() {
   local -a deadline=()
   if command -v timeout >/dev/null 2>&1; then deadline=(timeout 30)
   elif command -v gtimeout >/dev/null 2>&1; then deadline=(gtimeout 30); fi
-  answer=$("${deadline[@]}" bash "$here/orca.sh" "$folder" --full "$@") || return 1
+  answer=$("${deadline[@]}" bash "$here/orca.sh" "$folder" --whole "$@") || return 1
   printf '%s\n' "$answer" | awk -f "$here/json-fields.awk"
 }
 field() {
