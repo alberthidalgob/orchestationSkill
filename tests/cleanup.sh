@@ -30,7 +30,11 @@ case "$1 ${2:-}" in
   'terminal list')
     echo '{"ok":true,"result":{"truncated":false,"totalCount":0,"hostScope":{"hostIds":["local"]}}}' ;;
   'agent list')
-    echo '{"ok":true,"result":{"truncated":false,"agents":[],"hostScope":{"hostIds":["local"]}}}' ;;
+    if [ "${INDEPENDENT_OPEN:-}" = yes ]; then
+      echo '{"ok":true,"result":{"agents":[{"orcaSessionId":"id_sub","paneKey":"tab:leaf","kind":"terminal","state":"done"}]}}'
+    else
+      echo '{"ok":true,"result":{"truncated":false,"agents":[],"hostScope":{"hostIds":["local"]}}}'
+    fi ;;
   'worktree show')
     main=false
     case "$4" in
@@ -67,6 +71,18 @@ add_worktree() {
 cleanup() { bash "$scripts/cleanup.sh" "$sub" "$@"; }
 exists_branch() { git -C "$repo" show-ref --verify --quiet "refs/heads/$1"; }
 
+mkdir -p "$sub/state"
+printf '%s\r\n' '- Identity: orca_session_id:id_sub' '- Kind: agent session (independent sub)' > "$sub/state/lock.md"
+echo '{"ok":true,"result":{"workers":[]}}' > "$WORKERS"
+out=$(INDEPENDENT_OPEN=yes cleanup --apply)
+grep -Fxq 'independent session orca_session_id:id_sub: open' <<< "$out" || fail 'listed independent session was not reported open'
+grep -Fq "agent list --json --worktree path:$(cd "$sub" && (pwd -W 2>/dev/null || pwd))" "$ORCA_CALLS" || fail 'independent liveness lookup was not scoped'
+! grep -Eq 'worker-release|terminal close' "$ORCA_CALLS" || fail 'cleanup tried to close the independent session'
+out=$(cleanup)
+[[ "$out" != *'independent session orca_session_id:id_sub: open'* ]] || fail 'absent independent session reported open'
+
+# Legacy sub locks still allow the worker-based cleanup below.
+printf '%s\n' '- Identity: ctx_legacy' '- Kind: dispatch (sub)' > "$sub/state/lock.md"
 add_worktree ordinary
 mkdir -p "$edge/.claude"
 printf '%s\n' '.claude/settings.local.json' >> "$repo/.git/info/exclude"
