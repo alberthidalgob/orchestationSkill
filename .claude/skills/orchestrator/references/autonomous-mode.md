@@ -96,7 +96,7 @@ Branch and PR operations (creating a prime, opening, merging or closing a PR, de
 
 1. **Check the dependencies.** If the user picks a PR without one it depends on (for example #15 without #12), say so and propose either adding #12 or dropping #15. Never integrate a PR without what it needs.
 2. **A worker session builds the integration branch:** it branches off the current original, cherry-picks the picked PRs in their merge order, and resolves any conflicts with what changed in the original since. Resolving conflicts edits code, so a worker does it, never the sub.
-3. The sub runs the project's tests on the integration branch and treats failures as in verification (`sdd-cycle.md`).
+3. The sub runs the project's tests on the integration branch and treats failures as in verification (`verification.md`).
 4. The PR from the integration branch into the original is opened; merging it needs the user's OK.
 5. Once it is merged, mark those PRs as integrated in `branches.md`. The prime is not touched: it becomes `partially integrated`, with the remaining PRs still pending.
 6. Clean up the integration branch and its worker's worktree. The prime is cleaned up only when none of its PRs is pending any more (all integrated, or the rest discarded or carried).
