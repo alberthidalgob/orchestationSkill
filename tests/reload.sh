@@ -57,4 +57,13 @@ done
 printf '%s\n' 'A different rule.' > "$project/AGENTS.md"
 result=$(fingerprint "$hash")
 grep -Fqx -- '- AGENTS.md: changed' <<< "$result" || fail "valid mismatching prefix did not report change"
+
+# Routing rule: printed for a sub (full and summary), never for a super.
+for mode in "" "--summary"; do
+  out=$(bash "$scripts/reload.sh" $mode "$sub")
+  grep -q "Out of focus: a question goes to the pile" <<< "$out" || fail "sub reload $mode omitted the routing rule"
+  grep -q 'roles/sub.md' <<< "$out" || fail "sub reload $mode rule did not point to roles/sub.md"
+  out=$(bash "$scripts/reload.sh" $mode "$ws")
+  if grep -q "Out of focus: a question goes to the pile" <<< "$out"; then fail "super reload $mode printed the routing rule"; fi
+done
 echo "reload ok"
