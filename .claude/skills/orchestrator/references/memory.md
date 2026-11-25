@@ -67,7 +67,7 @@ Signal types:
 - `useful`: a source or approach that answered a question well.
 
 Before you write one (ideas from task-observer):
-- **Is it already there?** Search `signals.md` for the same rule (`grep -i <key word> state/signals.md`). If it is, write the new signal with `same as S-007` in it, so the lesson gets one more citation instead of a second wording.
+- **Is it already there?** Search `signals.md` for the same rule (`grep -i <key word> memory/signals.md`). If it is, write the new signal with `same as S-007` in it, so the lesson gets one more citation instead of a second wording.
 - **Will it happen again?** A one-off that no later task will meet (a typo in one file, a server down for an hour) is that task's context, not a signal: it goes in the task's report.
 - **Is it the second time?** When a lesson you already have is broken again, a better wording will not stop a third. Propose a barrier to the user instead (a hook, a check in a script, a default in the config, a line in the specification template) and record the proposal with the signal (`second violation of S-007, proposed: ...`).
 
@@ -141,5 +141,5 @@ Read only what you need beyond that: the open tasks, and then only the task in f
 
 ## Pending
 
-- The same reload for Antigravity and Codex, through their own hooks (`agent-support.md`).
+- The same reload for Codex, through its own hook (`agent-support.md`); Antigravity has its compact reload already.
 - Signals proposed from the other records that are always written (issues, the pile, skill feedback). Corrections already are: every decision says whether it was one, and the reload lists those with no signal.

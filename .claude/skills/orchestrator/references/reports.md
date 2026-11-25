@@ -1,7 +1,6 @@
-├── focus.md             whether its project is in focus (pile.md)
 # Reports
 
-Every decision goes into the reports, whoever makes it. Each orchestrator keeps its own reports folder, named in the `reports` field of its `.orchestrator.json`.
+Every decision goes into the reports, whoever makes it. Each orchestrator keeps its own `reports` folder.
 
 `reports\` is the record of what happened, and it is append-only. What changes in place (the focus, the open sessions, the prime branches) lives in `state\`, and what the orchestrator has learned lives in `memory\` (`memory.md`). The full layout of the workspace is in `workspace-setup.md`.
 

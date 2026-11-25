@@ -20,6 +20,10 @@
 - `create-sub.sh` ignores `state/launches/` and `state/continuation/` in the sub's `.gitignore`.
 - A timed-out launch leaves the current owner's lock in place. Resume replay saves progress per command and retains an unconfirmed dispatch for reconciliation before continuing.
 - Project and sub folder onboarding now selects and stages icons before Orca registration, then records the verified icon or the pending settings change.
+- Docs: every `orca` call in the skill goes through `scripts/launch.sh` or `scripts/orca.sh`; agents are checked with `orca agent installed`, not `where`; `orca bot item comment` takes `--text`; the session lock's liveness is read from `orca agent list --worktree`. The weekly review's terminal form gives the full flags. The skill explains why the sub creates its workers' worktrees itself.
+- `references/context.md`: the `/compact` example waits with `terminal wait --for tui-idle` instead of a fixed `sleep`.
+- `lessons.md` is rebuilt once, at the task close, and Health is informative: only records never flushed need action at once. `references/super-bot.md` has a turn policy for a routine wake (read the focus, settle, route by a table, say nothing when nothing needs the owner).
+- Doc fixes: `reports.md` loses a stray tree line and a `reports` field that does not exist; the weekly review sits after the numbered flow in `roles/super.md`; `memory.md` points to `memory/signals.md` and no longer lists Antigravity's reload as pending; the README layout, `docs/ALPHA.md` and `CONTRIBUTING.md` match the scripts and hooks; `templates/gallery/flask.svg` added; `"bot"` leaves `orchestrator.example.json` and the bot setup adds it; the handwritten status line leaves the pile example and the bot rule applies only to a Claude bot.
 
 ### Background (moved out of the skill's files)
 The skill's files no longer carry incident IDs or "seen in the alpha" notes. The history is here. Each ID is one incident of the alpha, with the rule it led to:

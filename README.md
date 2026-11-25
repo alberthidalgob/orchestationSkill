@@ -48,25 +48,41 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 ├── scripts/
 │   ├── cleanup.sh                 previews and applies safe task-close cleanup
 │   ├── continuation.sh            saves a task stopped mid-work by its usage limit and queues its one wake
+│   ├── create-sub.sh              creates a sub folder from the super's configuration
+│   ├── guard.sh                   PreToolUse hook: blocks a directory change and hand edits of the records (guard-cd.sh, guard-records.sh and codex-hook.sh are wrappers)
+│   ├── lock.sh                    the session lock: take, check, release
+│   ├── orca.sh                    the one way to call the orca CLI (--json, no path conversion on Windows)
 │   ├── launch.sh                  starts a sub or worker only within the usage check
 │   ├── pile.sh                    the pile: subs add items, the super lists, shows and closes them
 │   ├── precompact.sh              run by the PreCompact hook: writes the records queued during a task, in one commit
 │   ├── quota.sh                   the one reader of each agent's own usage limit and reset
 │   ├── reload.sh                  run by the SessionStart hook: prints the memory into the session (a summary for the super bot), with health warnings
+│   ├── record.sh                  writes the records (tasks, sessions, decisions) and commits them
+│   ├── render.sh                  fills the placeholders of a template
 │   ├── resume.sh                  queues and schedules the automatic resume after a usage limit
 │   ├── json-fields.awk            JSON fields for the shell scripts
+│   ├── review.sh                  tells a session whether review is on
+│   ├── statusline.sh              draws the focus and the pile in Claude Code's status line, with no tokens
 │   ├── spec.sh                    fills the fixed parts of worker specifications
-│   └── squeeze.sh                 shortens a long log or diff before it enters a context; saves the whole
+│   ├── squeeze.sh                 shortens a long log or diff before it enters a context; saves the whole
+│   └── tokens.sh                  counts a Claude label's token use for the budget window
 └── references/
     ├── agent-support.md           what differs between Claude Code, Antigravity, Codex
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
     ├── code-rules.md              what code workers follow and code reviewers check
     ├── communication.md           how sessions write to each other: complete down, compact up
+    ├── context.md                 context size, compaction, the usage limit and its resume
     ├── create-sub-orchestrator.md
+    ├── orca-commands.md           Orca commands, session lifetime, the debug log
+    ├── orca-failures.md           what to do when an Orca command fails
+    ├── orchestrator-model.md      the tree, who writes where, the local git repository
+    ├── rules.md                   which rule wins, security, what needs the user's OK
+    ├── session-lock.md            the lock that keeps one session per folder
+    ├── super-bot.md               the super as an Orca bot
     ├── memory.md                  contracts map, signals, lessons, fingerprints
     ├── pile.md                    focus, and the pile of what the subs leave for the super
     ├── project-onboarding.md
-    ├── sdd-cycle.md               (draft)
+    ├── sdd-cycle.md               spec, test, code, verify, review, short path, fix rounds
     ├── reports.md
     ├── task-spec.md
     └── workspace-setup.md         where the super lives, and how it is created
@@ -90,7 +106,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
      ln -s "<this repo>/.claude/skills/orchestrator" ~/.claude/skills/orchestrator
      ```
    - For Antigravity, a link is ignored: declare the folder in `~/.gemini/config/skills.json` instead, `{ "entries": [ { "path": "<this repo>/.claude/skills" } ] }` (verified). For other agents, see `references/agent-support.md`. Orca also needs each agent's CLI on the PATH (`agy` for Antigravity).
-2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `C:\Git\orchestrator-workspace`, or `~/Git/orchestrator-workspace` on macOS and Linux; you can choose any other local path), the conversation and files languages, which projects it may read, which agents to use and the limits. Then it creates the folder from `templates/`, makes it a local git repository, registers it and the projects in Orca, and opens the super for you as a terminal.
+2. **Create the workspace:** in any Claude Code session, ask "set up the orchestrator". The skill asks where to create the super's folder (default: `C:\Git\orchestrator-workspace`, or `~/Git/orchestrator-workspace` on macOS and Linux; you can choose any other local path), the conversation and files languages, which projects it may read, which agents to use and the limits. Then it creates the folder from `templates/`, makes it a local git repository, registers it and the projects in Orca, and gets the super started: recommended as an Orca bot you create and name, otherwise as a terminal.
 3. **Nothing to set per project in Orca.** Each sub turns off the agents' automatic memory in every worktree it creates, before starting the worker, which blind tests need. The skill only checks where Orca creates worktrees, and asks you to move them outside the projects if they land inside.
 4. Ask the super for a task. It proposes creating sub-orchestrators (one folder in `subs\` per project, each registered in Orca as a folder workspace) and asks for your OK.
 
@@ -104,7 +120,7 @@ This repository holds the skill only. The orchestrators work in a separate, loca
 
 ## Pending (after the alpha)
 
-- More hooks: check the session lock against Orca, block out-of-scope reads and writes, status line; the memory reload for Antigravity and Codex.
+- More hooks: check the session lock against Orca and block out-of-scope reads and writes; the memory reload for Codex through its own hook.
 - Worktrees prepared by Orca itself (memory off), once its CLI or a documented `orca.yaml` key can set a setup script.
 - Blind mode `enforced`: worktrees created already filtered, so the other side is not on disk.
 - Antigravity and Codex as orchestrators: verify (`references/agent-support.md`).
