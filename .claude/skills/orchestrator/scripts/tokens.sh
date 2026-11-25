@@ -4,11 +4,12 @@
 #   tokens.sh <workspace> [--hours N] [--also <folder>]... [--total | --oldest]
 #
 # --total prints only the Claude tokens read in the window, as one number (the usage check
-# of references/context.md compares it with limits.usage.budget, a Claude budget: Codex rows
+# of references/usage-limits.md compares it with limits.usage.budget, a Claude budget: Codex rows
 # are left out, Codex has its own quota). --oldest prints the UTC time of the oldest Claude
 # call in the window, from which launch.sh works out when the window turns.
 # Reads Claude Code's transcripts (~/.claude/projects/<encoded folder>/) for
 # the workspace, its subs (<ws>-subs-*), and each --also folder and the folders under it, including their subagents.
+# An unrelated sibling (such as <ws>-old) does not count unless passed with --also.
 # The last line for each requestId (or message.id) within a label supplies usage.
 # Tool results carrying subagent totals are skipped. One row per session with
 # calls in the window: model, calls, context of the last call and the largest,

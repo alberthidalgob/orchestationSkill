@@ -1,0 +1,68 @@
+Read this when a usage limit hits, a start is refused, a resume is queued, or a checkpoint is paused.
+
+## When the usage limit stops everything
+
+A usage limit can stop every session of the agent at once. Claude Code prints "limit reached" or "continuing automatically at …". An Orca restart in the meantime can lose the terminals.
+
+1. **Before it, use the launch check.** Start every sub and worker through `launch.sh`. The super's `.orchestrator.json` sets `limits.usage` to `{ "window_hours": 5, "budget": <Claude tokens read>, "worktrees": "<folder>" }`. The user chooses the budget from experience. Use `null` for `budget` to disable the token budget check.
+
+   ```bash
+   bash "{skill folder}/scripts/launch.sh" "{your folder}" [--essential] [--no-resume] [--provider "{provider}"] "{worker-start arguments...}"
+   bash "{skill folder}/scripts/launch.sh" "{your folder}" --independent [--essential] [--no-resume] --agent "{agent}" --worktree "path:{sub folder}" --spec-file "{file}"
+   ```
+
+   An independent start accepts `--agent`, `--worktree`, `--spec-file` or `--prompt`, `--model` and `--effort`. An unsupported flag exits 2. Without `--agent`, the check uses Claude unless you name the sub's provider with `--provider`.
+
+   Each provider has its own gate. Claude's token budget and the provider's short quota allow ordinary starts below 80%. At 80%, use `--essential` only for starts needed to finish the open step. Tell the user once, with the `tokens.sh` table. A long quota window can print a note below 95%. At 95% in any applicable window, all starts on that provider are refused. Write down where you are and commit so work can resume. The other providers can still launch.
+
+   Claude quota depends on a recent status-line reading and Codex quota on a recent session reading. Antigravity and other agents can launch when their quota is unreadable. Handle a stop mid-work as below. For exit 3, see [Resuming on its own](#resuming-on-its-own).
+
+2. **When a session reports the limit**, stop new starts on that provider. A start refused by `launch.sh` reports whether it was queued. For a task stopped mid-work, the owner saves it and requests one wake. The stopped session does this if it can still run a command, otherwise the orchestrator that sees the stop does it.
+
+   ```bash
+   bash "{skill folder}/scripts/continuation.sh" hit "{owner folder}" --task "{id}" --dispatch "{its dispatch}" --terminal "{its terminal}" --agent "{its agent}" [--model "{id}"] [--worktree "{selector}"] --step "{step}" --done "{what is done}" --next "{what is next}" -- "{the original worker-start arguments}"
+   ```
+
+   For an independent sub, replace `--dispatch` and `--terminal` with `--session "{orca_session_id}"` and pass the original independent launch arguments after `--`, omitting `--independent`. Record the checkpoint and wake in `reports/sessions-log.md`, commit, and tell the user when it resumes and whether another agent can take the work meanwhile. See `agent-support.md`.
+
+   Read `checkpoint:`, `resets-at:` and `wake:`. The script uses the provider's reported reset or handles the missing reset itself. If `wake:` reports `unknown` or `failed`, use the manual wake below. An unknown reset can still have a scheduled wake, so check the `wake:` line. When the task finishes, run `continuation.sh done <owner folder> <task>` to clear its checkpoint and pending wake.
+
+3. **After a crash or restart, resume:**
+   - The super takes over its lock if its conversation came back in a new terminal and the old terminal is no longer listed.
+   - For a task with a checkpoint, use its wake below.
+   - For a sub with another open task, read its lock, `state/tasks.md` and resume notes. Verify its session is gone as described in `session-lock.md`, then relaunch it on the open task (`create-sub-orchestrator.md`, step 5) with a specification that says "resume task <id> from your files".
+   - A sub does the same for its workers. Keep a lost worker's worktree if its branch has work and start a new worker to continue it. Otherwise remove it with `orca worktree rm --force --delete-branch`.
+   - Record what was lost and relaunched as a decision.
+
+### Resuming on its own
+
+**A refused start.** Exit 3 and `resume-at: <ISO time, UTC>` mean the start is queued. Record the `resume-automation: <id>` in `state/sessions.md` when printed. The time is based on the refusing windows, with backoff if an exhausted window gives no reset. If you see `reset-at: <ISO time> (not queued)`, scheduling failed or you used `--no-resume`. Start again after that time. A scheduling failure from `resume.sh` or `continuation.sh hit` exits 1.
+
+**A queued resume.** The automation prompt tells the session to run only this command and end its turn. An automation session skips the folder's session lock, including when it names a live owner.
+
+```bash
+bash "{skill folder}/scripts/resume.sh" "{owner folder}" --run "{provider}"
+```
+
+The memory reload's "Usage limit" section shows the command, the automation time and any open checkpoints. If the section is stale or missing when a bot receives the prompt, run `reload.sh <owner folder>` first. See `super-bot.md`. A live session may continue when its window turns. Use its checkpoint wake if one exists.
+
+**Read the run result.** It prints `run: N done, N kept, N dead, N reconcile` when replay reaches its summary. Exit 0 means the queue was processed. Exit 3 means quota still refused a command and another run was scheduled. Exit 1 means work remains or the run failed. Read any error and each `attention: <file>` line.
+
+- A `.dead` file lists commands that will not run again. Read why, fix the cause and queue the command by hand if still needed.
+- A `.reconcile` file lists starts that may have happened. Check Orca (`worker-list`, `terminal list`) and the worktree. To recover an independent launch receipt, run the supplied retry command from its original directory and host. Start by hand only after confirming the original start did not happen. Delete the line once resolved, then run `resume.sh <owner folder> --run <provider>` again.
+- If replay asks you to reconcile an interrupted legacy batch, check the reported file the same way before replay. Remove a leftover lock directory only after confirming its owner and command have stopped.
+- On `queue empty:`, follow "After a crash or restart, resume" above. Tell the user what relaunched, what was refused again and what needs attention.
+
+**A paused checkpoint.** Use the wake queued by `hit`. If there was no scheduled wake, check "Usage limit" in the reload and run this after the quota resets:
+
+```bash
+bash "{skill folder}/scripts/continuation.sh" wake "{owner folder}" "{task}"
+```
+
+The wake uses the existing session when it can verify it is still present and can launch one replacement when Orca confirms it is gone. If the wake asks for reconciliation, check Orca and the worktree before retrying. If another wake holds the task lock, let it finish. A still-exhausted limit can schedule another wake.
+
+If you receive `Continue where you left off. Next: <next>.`, do that step. If you receive "Resume task <id> from your files and the checkpoint", read the checkpoint (`state/continuation/<task>.tsv`), your notes and the branch, then continue from `next`. Use `continuation.sh show <owner folder>` to list open checkpoints.
+
+**A worker stopped without a checkpoint.** Run `continuation.sh scan <owner folder>` or read its result in a full reload. The scan covers dispatched Claude, Codex and Antigravity workers. For an independent sub use `hit --session`. A `scan: <dispatch> ended without a checkpoint` line means you should check the worker and worktree before deciding how to recover it. A scan exit 1 means a checkpoint could not be saved or scheduled. Check its output.
+
+**Verification.** Orca 1.4.266 was used to create, keep, replace and remove a bot resume automation and replay its queue. Separate providers and mid-task continuation are tested by fixture (`tests/quota-continuation.sh`). The automation firing into the bot's chat and an Orca wake into a live session stopped on its limit remain unverified live.

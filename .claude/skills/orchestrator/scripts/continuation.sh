@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# continuation.sh: carry on a task that a usage limit stopped mid-work (references/context.md,
+# continuation.sh: carry on a task that a usage limit stopped mid-work (references/usage-limits.md,
 # "When the usage limit stops everything" and "Resuming on its own").
 #
 #   continuation.sh hit  <folder> --task T --dispatch D --terminal H --agent A [--model M]
@@ -14,7 +14,8 @@
 # <folder> is the orchestrator that owns the task (the super for a sub, a sub for its worker).
 # The checkpoint is <folder>/state/continuation/<task>.tsv, one "key TAB value" per line, written
 # atomically (a temporary file in the same folder, then a rename). Tabs and line breaks in a
-# value become spaces.
+# value become spaces. Writes hold the per-task lock. The argv field stores the original
+# arguments with absolute spec and worktree paths for a replacement.
 #
 # hit   saves the session, checkpoint and original worker-start arguments, reads the provider's
 #       limit with quota.sh and schedules one wake at the latest reset of the limits at 95 % or
@@ -30,8 +31,13 @@
 # wake  sends the next step to the original session when its dispatch is live and its terminal
 #       is listed. A successful read of a dispatch that is no longer live allows one new session
 #       through launch.sh, which retires the previous dispatch's launch record once the replacement
-#       is recorded. An `unverifiable` liveness is never "gone" (see the rule in wake). A wake
-#       that finds no checkpoint, a task already resumed, or a completed task only cleans up.
+#       is recorded. A wake that finds no checkpoint, a task already resumed, or a completed
+#       or cancelled task only cleans up. Failed inventory reads and live dispatches missing
+#       from the terminal list require reconciliation. An unverifiable dispatch counts as
+#       gone only with an absent terminal and terminal state (abandoned, failed, cancelled
+#       or exited). A send must have ok: true with no follow_up. The replacement uses
+#       <task>.resume-spec.md in the checkpoint folder. Legacy checkpoints without argv and
+#       unconfirmed launches require reconciliation.
 #       A wake that finds the limit still at 95 % or more rearms at the reset or with backoff
 #       if there is no reset time. Under resume.sh --run it
 #       hands the new time back (exit 3), otherwise it queues it.
@@ -47,6 +53,9 @@
 #       (worker-show) and, when the worker is not busy, the last 40 lines of its terminal; a limit
 #       message of its agent (limit_patterns below) runs `hit` with the recorded argv. A record of a
 #       completed task, or of an ended worker whose terminal is gone, is deleted; a failed read keeps it.
+#       For a scan-created checkpoint, step and done are "unknown (found by scan)" and next is
+#       "continue the task from its spec and its last commit". Concurrent scans can both call hit
+#       for the same dispatch; the per-task lock serializes the checkpoint writes.
 #       Exit 0 all handled or skipped, 1 a hit failed.
 # done  clears the task's checkpoint and its pending wake. Run it when the task is complete.
 # show  prints the open checkpoints of <folder>, for reload.sh.
