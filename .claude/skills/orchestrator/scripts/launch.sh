@@ -460,6 +460,36 @@ record_launch() {
   return 0
 }
 
+# drop_queued_start <worker-start words...>: a start Orca accepted leaves this provider's
+# resume queue, so the replay never starts the same task again.
+drop_queued_start() {
+  local title= id= task arg i
+  local -a words=("$@") by=()
+  [ -s "$resume_state/$prov.queue" ] || return 0
+  for ((i=0; i<${#words[@]}; i++)); do
+    arg=${words[i]}
+    case "$arg" in
+      --) break ;;
+      --task-title) i=$((i + 1)); title=${words[i]:-} ;;
+      --task-title=*) title=${arg#*=} ;;
+      --task) i=$((i + 1)); id=${words[i]:-} ;;
+      --task=*) id=${arg#*=} ;;
+      --spec-file|--spec|--prompt|--on|--worktree|--agent|--terminal|--deps|--parent|--name|--repo|\
+      --base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|--from|\
+      --retry-request|--item|--for|--environment|--pairing-code|--model|--effort)
+        i=$((i + 1)) ;;
+    esac
+  done
+  [ -z "$title" ] || by+=(--task-title "$title")
+  [ -z "$id" ] || by+=(--task "$id")
+  [ "${#by[@]}" -gt 0 ] || return 0
+  task=${title:-$id}
+  if bash "$here/resume.sh" "$dir" --provider "$prov" --drop "${by[@]}" | grep -q '^dropped: '; then
+    printf 'resume: dropped queued start for %s\n' "$task"
+  fi
+  return 0
+}
+
 unknown_model() {
   local answer fields
   answer=$(printf '%s\n' "$1" | sed -n 's/^(whole answer: \(.*\))\r*$/\1/p')
@@ -567,6 +597,7 @@ fi
 printf '%s\n' "$out"
 if [ "$independent" = 0 ]; then
   record_launch "$out" "$@"
+  if [ "$rc" = 0 ]; then drop_queued_start "$@"; fi
 elif [ "$rc" = 0 ]; then
   report_independent "$receipt" "$operation" || rc=$?
 elif [ -n "$operation" ]; then

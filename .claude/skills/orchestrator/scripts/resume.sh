@@ -21,18 +21,23 @@
 # for retry on the next call. The automation name carries a digest of the owner path, so equal folder
 # names never collide; a legacy name without it is ours only by saved id or a prompt naming this
 # folder. The prompt makes the new session run only resume.sh <workspace> --run P,
-# which is also printed by reload.sh ("Usage limit"). The command removes the automation,
-# reruns queued commands in order, and schedules another run if a command refuses on quota
+# which is also printed by reload.sh ("Usage limit"). The command moves the automation to a near
+# retry 5 minutes on, reruns queued commands in order, each leaving the queue as it finishes, so
+# a run cut short resumes after its last finished line. The automation is removed once the queue
+# is empty, or rearmed at the latest refusal if a command refuses on quota
 # (exit 3 with the new time in $ORCHESTRATOR_RESUME_QUOTA, as launch.sh and continuation.sh do).
 # An unconfirmed start goes to the reconciliation file, with a launch retry command when Orca
 # gave an operation ID.
 # --drop removes a queued command that is not in flight (continuation.sh done, or a wake run by
 # hand), and the automation with it when the queue is left empty.
+# --drop --task <id> | --task-title <title> removes every queued start of that task (launch.sh
+# calls it after Orca accepts a start launched by hand). The replay also skips and drops a queued
+# start whose task already has a dispatch in state/launches/ that Orca reports live.
 # Prints "resume-at: <ISO time>" and "resume-automation: <id>" on success.
 # When scheduling fails, it prints "reset-at: <ISO time> (not queued)" and exits 1.
 
 here=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> [--provider P] --drop <command>... | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
+usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> [--provider P] --drop <command>... | resume.sh <workspace> [--provider P] --drop --task <id> | --task-title <title> | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 absolute_folder() { CDPATH= cd -P -- "$1" && (pwd -W 2>/dev/null || pwd); }
 ws=${1//$'\r'/}; ws=${ws//\\//}; shift
@@ -406,7 +411,8 @@ date_at() {
   date -d "@$seconds" "$@" 2>/dev/null || date -r "$seconds" "$@"
 }
 
-read_replay_command() {
+# decode_words <line>: the shell words of a queued or recorded line in replay_args, never run.
+decode_words() {
   local rest=$1 word token decoded
   local ansi="^[[:blank:]]*\\\$'(([^'\\\\]|\\\\.)*)'([[:blank:]]+|$)"
   local escape='^([^\\]*)\\(.)(.*)$'
@@ -432,6 +438,10 @@ read_replay_command() {
     fi
     replay_args+=("$word")
   done
+}
+
+read_replay_command() {
+  decode_words "$1" || return 1
   [ "${#replay_args[@]}" -ge 3 ] && [ "${replay_args[0]}" = bash ] || return 1
   case "${replay_args[1]}" in
     "$skill/scripts/launch.sh"|"$native_skill/scripts/launch.sh") replay_kind=launch ;;
@@ -440,6 +450,70 @@ read_replay_command() {
       replay_kind=wake ;;
     *) return 1 ;;
   esac
+}
+
+# start_task <first index>: the --task-title and --task of the start words in replay_args from
+# that index (launch.sh's own flags allowed first), in task_title and task_id.
+start_task() {
+  local i=$1 arg
+  task_title= task_id=
+  while [ "$i" -lt "${#replay_args[@]}" ]; do
+    arg=${replay_args[i]}
+    case "$arg" in
+      --) break ;;
+      --task-title) task_title=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
+      --task-title=*) task_title=${arg#*=} ;;
+      --task) task_id=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
+      --task=*) task_id=${arg#*=} ;;
+      --provider|--spec-file|--spec|--prompt|--on|--worktree|--agent|--terminal|--deps|--parent|\
+      --name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
+      --from|--retry-request|--item|--for|--environment|--pairing-code|--model|--effort)
+        i=$((i + 2)); continue ;;
+    esac
+    i=$((i + 1))
+  done
+}
+
+# same_task <title> <id>: the start decoded in replay_args (a queued launch.sh line) names it.
+same_task() {
+  start_task 3
+  { [ -n "$1" ] && [ "$task_title" = "$1" ]; } || { [ -n "$2" ] && [ "$task_id" = "$2" ]; }
+}
+
+# live_dispatch: the queued start in replay_args already has a dispatch recorded by launch.sh in
+# its owner's state/launches/ that Orca reports live (its id in live_id). replay_args is kept.
+live_dispatch() {
+  local -a queued=("${replay_args[@]}")
+  local title id rec saved fields found=1
+  start_task 3
+  title=$task_title id=$task_id
+  live_id=
+  if [ -n "$title$id" ]; then
+    for rec in "${queued[2]}/state/launches"/*.argv; do
+      [ -f "$rec" ] || continue
+      saved=$(awk -F '\t' '$1 == "argv" { sub(/^[^\t]*\t/, ""); sub(/\r$/, ""); print; exit }' "$rec")
+      decode_words "$saved" || continue
+      start_task 0
+      { [ -n "$title" ] && [ "$task_title" = "$title" ]; } || { [ -n "$id" ] && [ "$task_id" = "$id" ]; } || continue
+      live_id=$(awk -F '\t' '$1 == "dispatch" { sub(/\r$/, "", $2); print $2; exit }' "$rec")
+      [ -n "$live_id" ] || live_id=$(basename "$rec" .argv)
+      if fields=$(orca_ --whole orchestration worker-show --dispatch "$live_id" --json 2>/dev/null |
+        awk -f "$here/json-fields.awk") &&
+        grep -qxF $'/ok\tliteral\ttrue' <<< "$fields" &&
+        grep -qxF $'/result/liveness\tstring\tlive' <<< "$fields"; then
+        found=0
+        break
+      fi
+      live_id=
+    done
+  fi
+  replay_args=("${queued[@]}")
+  return "$found"
+}
+
+# A cut replay is retried 5 minutes on, not at the next backoff.
+near_retry() {
+  date_at "$(( $(date +%s) + 300 ))" -u +%Y-%m-%dT%H:%M:%SZ
 }
 
 replay_backoff() {
@@ -490,7 +564,16 @@ if [ "$run" = 1 ]; then
   # The queue lock is released while running a command (a wake can call --drop).
   # A separate provider lock lets another run distinguish a crash from a live replay.
   replay_lock="$state/$prov.run.lock"
-  bash "$here/lock.sh" take "$replay_lock" 0 --pid "$$" || exit 1
+  if ! bash "$here/lock.sh" take "$replay_lock" 0 --pid "$$" 2>/dev/null; then
+    # A live run holds it (lock.sh reclaims a dead pid on this host or an ownerless lock
+    # older than 10 s). Leave the queue alone and keep a retry armed after the live run.
+    [ -d "$replay_lock" ] || exit 1
+    echo "resume: a run is in progress"
+    unlock || exit 1
+    bash "$here/resume.sh" "$ws" --provider "$prov" "$(near_retry)" > /dev/null ||
+      { echo "resume.sh: could not arm the near retry" >&2; exit 1; }
+    exit 0
+  fi
   replay_output=
   trap 'release_locks; drop_lock "$replay_lock"; if [ -n "$replay_output" ]; then rm -f -- "$replay_output"; fi' EXIT
   skill=$(cd "$here/.." && pwd) || exit 1
@@ -501,12 +584,29 @@ if [ "$run" = 1 ]; then
   kept_lines=()
   read_head || exit 1
   echo "provider: $prov"
-  remove_resume_automation || exit 1
+  if [ "$found" = 0 ]; then
+    remove_resume_automation || exit 1
+  else
+    # The automation stays until the queue is replayed: a run cut short (a tool call ends at
+    # 2 minutes) is resumed by a near retry. Each finished line leaves the queue at once.
+    queued=$(awk 'END { print NR }' "$queue") || queued=0
+    if [ "$queued" -gt 1 ]; then
+      echo "note: $queued commands queued: run this in the background, a tool call is cut at 2 minutes (a cut run resumes from the resume automation)"
+    fi
+    unlock || exit 1
+    bash "$here/resume.sh" "$ws" --provider "$prov" "$(near_retry)" > /dev/null ||
+      echo "resume.sh: could not arm the near retry; a cut run waits for the next manual --run" >&2
+    acquire || exit 1
+    read_head || exit 1
+  fi
   quota_at=
   while [ "$found" = 1 ]; do
     command=${line#"$inflight"}
     if ! read_replay_command "$command"; then
       move_to_dead 'not allowed' || exit 1
+    elif [ "$replay_kind" = launch ] && live_dispatch; then
+      echo "skipped: ${task_title:-$task_id} has a live dispatch $live_id"
+      remove_replayed_line || exit 1
     elif [ "$command" != "$line" ] && [ "$replay_kind" = launch ]; then
       move_to_reconcile 'interrupted run' - || exit 1
     else
@@ -568,8 +668,12 @@ if [ "$run" = 1 ]; then
     kept_count=$(awk 'END { print NR }' "$queue") || exit 1
     run_rc=1
     if [ -z "$at" ]; then
-      at=$(replay_backoff) || echo "resume.sh: could not set the replay backoff" >&2
+      at=$(replay_backoff) || echo "resume.sh: could not set the replay backoff (the near retry stays)" >&2
     fi
+  fi
+  # The near retry is replaced by the later time, or removed with an empty queue.
+  if [ -n "$at" ] || [ ! -s "$queue" ]; then
+    remove_resume_automation "$([ -s "$queue" ] || echo ' (queue empty)')" || exit 1
   fi
   unlock || exit 1
   if [ -n "$at" ]; then
@@ -584,6 +688,36 @@ if [ "$run" = 1 ]; then
   [ "$reconcile_count" = 0 ] || echo "attention: $reconcile_file"
   echo "run: $done_count done, $kept_count kept, $dead_count dead, $reconcile_count reconcile"
   exit "$run_rc"
+fi
+
+if [ "$drop" = 1 ] && { [ "${1:-}" = --task ] || [ "${1:-}" = --task-title ]; }; then
+  # --drop --task <id> | --task-title <title> (both allowed): every queued start of that task.
+  want_title= want_id=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --task) [ $# -ge 2 ] || usage; want_id=$2; shift 2 ;;
+      --task-title) [ $# -ge 2 ] || usage; want_title=$2; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  [ -n "$want_title$want_id" ] || usage
+  skill=$(cd "$here/.." && pwd) || exit 1
+  native_skill=$(absolute_folder "$skill") || exit 1
+  lines=()
+  if [ -f "$queue" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do lines+=("${line%$'\r'}"); done < "$queue"
+  fi
+  dropped=0
+  for line in "${lines[@]}"; do
+    [[ "$line" != "$inflight"* ]] || continue
+    read_replay_command "$line" && [ "$replay_kind" = launch ] &&
+      same_task "$want_title" "$want_id" || continue
+    set_failure_count "$line" 0 && replace_queue_line "$line" || exit 1
+    echo "dropped: $line"
+    dropped=1
+  done
+  if [ "$dropped" = 1 ] && [ ! -s "$queue" ]; then remove_resume_automation ' (queue empty)' || exit 1; fi
+  exit 0
 fi
 
 if [ "$drop" = 1 ]; then
@@ -647,7 +781,7 @@ while IFS=$'\t' read -r id listed_name listed_prompt; do
   fi
   candidates+=("$id")
   if [ "$id" = "$saved_id" ] && [ -n "$old" ] &&
-    old_epoch=$(epoch_of "$old") && [ "$old_epoch" -le "$epoch" ]; then
+    old_epoch=$(epoch_of "$old") && [ "$old_epoch" -le "$epoch" ] && [ "$old_epoch" -gt "$now" ]; then
     kept=$id
   fi
 done <<< "$automations"
