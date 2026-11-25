@@ -36,7 +36,7 @@
       "strong": { "model": "<model id>" }
     }
   },
-  "debug": true,
+  "debug": false,
   "review": { "enabled": true, "phases": ["spec", "code"] },
   "limits": {
     "open_subs": 4,

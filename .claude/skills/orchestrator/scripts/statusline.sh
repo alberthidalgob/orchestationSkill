@@ -9,22 +9,75 @@
 #   sub:   role · in or out of focus · open tasks · context
 #
 # Can also be run by hand: statusline.sh [<orchestrator folder>]
-# Only bash, grep, sed, awk, tr. Always exits 0 and prints at most one line.
+# Always exits 0 and prints at most one line.
 
 input=""
 [ -t 0 ] || input=$(cat 2>/dev/null || true)
 
+flat_input=${input//$'\r'/}
+flat_input=${flat_input//$'\n'/}
+field() { # value of a "key":"value" pair in the JSON input
+  printf '%s\n' "$flat_input" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p"
+}
+unescape() { sed 's#\\\\#/#g; s#\\#/#g; s#//*#/#g'; }
+
+dir=${1:-$(field current_dir | unescape)}
+[ -n "$dir" ] || dir=$(field cwd | unescape)
+[ -n "$dir" ] || dir=$(pwd)
+original_dir=$PWD
+
 # This statusLine replaces Orca's own (claude-statusline.cmd in the user's settings), which
 # forwards the rate limits to Orca and prints nothing. Pass it the same input, so both work.
 orca_sl="${USERPROFILE:-$HOME}/.orca/agent-hooks/claude-statusline.cmd"
+forward=0
 if [ -n "$input" ] && [ -n "${ORCA_PANE_KEY:-}" ] && [ -f "$orca_sl" ] && command -v cmd.exe >/dev/null 2>&1; then
-  ( printf '%s' "$input" | cmd.exe //c "$(cygpath -w "$orca_sl" 2>/dev/null || printf '%s' "$orca_sl")" >/dev/null 2>&1 & )
+  forward=1
+fi
+
+cache_key() {
+  local path stamps
+  local files=(.orchestrator.json state/focus.md state/tasks.md reports/pile-log.md subs/*/reports/outbox.md)
+  local present=()
+  [ -z "$transcript" ] || files+=("$transcript")
+  for path in "${files[@]}"; do
+    [ ! -f "$path" ] || present+=("$path")
+  done
+  # Include paths so adding, removing or replacing a pile outbox invalidates the cache.
+  stamps=$(stat -L -c '%y %s %n' -- "${present[@]}" 2>/dev/null ||
+    stat -L -f '%m %z %N' -- "${present[@]}" 2>/dev/null) || return 1
+  # The input contains rate_limits. Scope forwarding to the pane and local limits to HOME.
+  printf '%s\0' "$input" "$stamps" "${ORCA_PANE_KEY:-}" "$forward" "$HOME" | cksum
+}
+
+read_cache() {
+  local stored_key extra
+  IFS= read -r stored_key && [ "$stored_key" = "$key" ] &&
+    IFS= read -r cached_line && [ -n "$cached_line" ] &&
+    ! IFS= read -r extra && [ -z "$extra" ]
+}
+
+workspace=0
+cache=state/.statusline.cache
+key=""
+if CDPATH= cd -- "$dir" 2>/dev/null && [ -f .orchestrator.json ]; then
+  workspace=1
+  transcript=$(field transcript_path | unescape)
+  key=$(cache_key) || key=""
+  if [ -n "$key" ] && [ -f "$cache" ] && read_cache 2>/dev/null < "$cache"; then
+    printf '%s\n' "$cached_line"
+    exit 0
+  fi
+fi
+
+if [ "$forward" = 1 ]; then
+  ( cd "$original_dir" 2>/dev/null &&
+    printf '%s' "$input" | cmd.exe //c "$(cygpath -w "$orca_sl" 2>/dev/null || printf '%s' "$orca_sl")" >/dev/null 2>&1 & )
 fi
 
 # Claude's real usage limits, account-wide, for launch.sh: one line per window,
 # "<window> <used %> <resets_at>", in ~/.claude/orchestrator-claude-limits.
-if printf '%s' "$input" | grep -q '"rate_limits"'; then
-  flatin=$(printf '%s' "$input" | tr -d '\r\n ')
+if [[ "$flat_input" == *'"rate_limits"'* ]]; then
+  flatin=${flat_input// /}
   rl=""
   for w in five_hour seven_day; do
     b=$(printf '%s' "$flatin" | grep -o "\"$w\":{[^}]*}" | head -1)
@@ -32,22 +85,13 @@ if printf '%s' "$input" | grep -q '"rate_limits"'; then
     r=$(printf '%s' "$b" | grep -o '"resets_at":"*[^,}"]*' | sed 's/^"resets_at":"*//')
     [ -n "$p" ] && rl="$rl$w $p ${r:--}"$'\n'
   done
-  [ -n "$rl" ] && { printf "%s" "$rl" > "$HOME/.claude/orchestrator-claude-limits"; } 2>/dev/null
+  if [ -n "$rl" ]; then
+    { printf '%s' "$rl" > "$HOME/.claude/orchestrator-claude-limits"; } 2>/dev/null || key=""
+  fi
 fi
 
-field() { # value of a "key":"value" pair in the JSON input
-  printf '%s' "$input" | tr -d '\n' | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1
-}
-unescape() { sed 's#\\\\#/#g; s#\\#/#g; s#//*#/#g'; }
-
-dir=${1:-$(field current_dir | unescape)}
-[ -n "$dir" ] || dir=$(field cwd | unescape)
-[ -n "$dir" ] || dir=$(pwd)
-transcript=$(field transcript_path | unescape)
-here=$(cd "$(dirname "$0")" && pwd)
-
-cd "$dir" 2>/dev/null || exit 0
-[ -f .orchestrator.json ] || exit 0
+[ "$workspace" = 1 ] || exit 0
+here=$(cd "$original_dir" && CDPATH= cd -- "$(dirname "$0")" && pwd)
 
 cfg=$(tr -d '\r' < .orchestrator.json)
 jget() { printf '%s' "$cfg" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1; }
@@ -102,12 +146,19 @@ if [ "$level" = super ]; then
   off=$(printf '%s\n' "$focus" | sed -n 's/^- Out of focus[^:]*:[[:space:]]*//p' | head -1 | sed 's/ (.*//' | clip 50)
   [ -n "$off" ] && off="${SEP}${MAGENTA}off: ${off}${R}"
 
-  printf '%s\n' "${RED}${B}super${R}${SEP}${f}${SEP}${p}${off}${ctx}"
+  line="${RED}${B}super${R}${SEP}${f}${SEP}${p}${off}${ctx}"
 else
   if printf '%s\n' "$focus" | grep -qi 'out of focus'; then f="${MAGENTA}○ out of focus · pile${R}"
   elif printf '%s\n' "$focus" | grep -qi 'in focus'; then f="${GREEN}● in focus${R}"
   else f="${GREEN}○ no focus set${R}"; fi
   open=$(cat state/tasks.md 2>/dev/null | tr -d '\r' | grep -c '^| [0-9]\{4\}-' || true)
-  printf '%s\n' "${ORANGE}${B}sub ${name}${R}${SEP}${f}${SEP}${BLUE}tasks: ${open:-0}${R}${ctx}"
+  line="${ORANGE}${B}sub ${name}${R}${SEP}${f}${SEP}${BLUE}tasks: ${open:-0}${R}${ctx}"
 fi
+
+if [ -n "$key" ] && [ ! -d "$cache" ] && tmp=$(mktemp "$cache.XXXXXX" 2>/dev/null); then
+  if ! { printf '%s\n' "$key" "$line" > "$tmp" && mv -f -- "$tmp" "$cache"; } 2>/dev/null; then
+    rm -f -- "$tmp" 2>/dev/null
+  fi
+fi
+printf '%s\n' "$line"
 exit 0

@@ -99,7 +99,7 @@ Each lesson cites its signals (`S-003, S-012`). Drop a tentative lesson when 90 
 | AGENTS.md | 3f2a… | 2026-11-08 |
 ```
 
-At the start of each change, recompute them (`Get-FileHash -Algorithm SHA256 <file>` on Windows, `sha256sum <file>` elsewhere):
+At the start of each change, always recompute them with `sha256sum < file` (never `Get-FileHash`):
 - **Same hash:** the map is still valid for that file. Do not reread it.
 - **Different hash or missing file:** reread that file only, update the map and the fingerprint, and follow the upkeep rules in `project-onboarding.md` (send to the super; the user approves again if the classification changes).
 

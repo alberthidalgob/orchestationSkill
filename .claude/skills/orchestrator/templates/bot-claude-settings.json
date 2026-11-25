@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"<bash>\" \"<skill folder>/scripts/reload.sh\" \"<workspace, forward slashes>\"",
+            "command": "\"<bash>\" \"<skill folder>/scripts/reload.sh\" --summary \"<workspace, forward slashes>\"",
             "timeout": 20
           }
         ]
