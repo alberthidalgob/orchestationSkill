@@ -2,6 +2,7 @@
 set -eu
 
 guard=$(cd "$(dirname "$0")/../.claude/skills/orchestrator/scripts" && pwd)/guard-records.sh
+combined=${guard%/*}/guard.sh
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 workspace="$scratch/workspace; with spaces"
@@ -19,13 +20,16 @@ json_string() {
 }
 
 expect() {
-  local expected=$1 value=$2 tool=${3:-Bash} key=${4:-command} cwd=${5:-$workspace} actual=0 output
-  output=$(printf '{"tool_name":"%s","cwd":%s,"tool_input":{"%s":%s}}\r\n' \
-    "$tool" "$(json_string "$cwd")" "$key" "$(json_string "$value")" | bash "$guard" 2>&1) || actual=$?
-  if [ "$actual" != "$expected" ]; then
-    printf 'Expected exit %s, got %s for %q (%s)\n' "$expected" "$actual" "$value" "$output" >&2
-    exit 1
-  fi
+  local expected=$1 value=$2 tool=${3:-Bash} key=${4:-command} cwd=${5:-$workspace} script actual output
+  for script in "$guard" "$combined"; do
+    actual=0
+    output=$(printf '{"tool_name":"%s","cwd":%s,"tool_input":{"%s":%s}}\r\n' \
+      "$tool" "$(json_string "$cwd")" "$key" "$(json_string "$value")" | bash "$script" 2>&1) || actual=$?
+    if [ "$actual" != "$expected" ]; then
+      printf '%s expected exit %s, got %s for %q (%s)\n' "$script" "$expected" "$actual" "$value" "$output" >&2
+      exit 1
+    fi
+  done
 }
 
 expect 2 'state/tasks.md' Edit file_path
@@ -102,9 +106,11 @@ expect 2 $'bash record.sh decision . a t me yes <<EOF\nbody\nEOF\nrm reports/ind
 expect 2 'cp x reports/index.md < input.txt'
 
 # A stalled hook input must fail open, even if it contains a command we would refuse.
-bash "$guard" < <(
-  printf '{"tool_name":"Bash","cwd":%s,"tool_input":{"command":"rm reports/index.md"}}\n' "$(json_string "$workspace")"
-  sleep 7
-)
+for script in "$guard" "$combined"; do
+  bash "$script" < <(
+    printf '{"tool_name":"Bash","cwd":%s,"tool_input":{"command":"rm reports/index.md"}}\n' "$(json_string "$workspace")"
+    sleep 7
+  )
+done
 
 echo 'Record guard tests passed'

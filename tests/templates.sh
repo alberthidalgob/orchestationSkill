@@ -13,7 +13,7 @@ sk="$scratch/my skills/orchestrator"; mkdir -p "$sk"; cp -r "$repo/.claude/skill
 ws="$scratch/my workspace"; mkdir -p "$ws"
 skf=$(cd "$sk" && (cygpath -m "$PWD" 2>/dev/null || pwd))
 
-check() { # check <file> <needs workspace: 0|1>
+check() { # check <Claude settings file>
   f=$1
   grep -q -E '<skill folder>|<bash>|<workspace' "$f" && fail "placeholder left in $f"
   if command -v jq >/dev/null 2>&1; then jq -e . "$f" >/dev/null || fail "$f is not valid JSON"
@@ -23,12 +23,16 @@ check() { # check <file> <needs workspace: 0|1>
   grep '"command": "[^"]' "$f" | grep -q -v '"command": "\\"' && fail "a command in $f does not start with the quoted bash path"
   grep -q "$skf/scripts/" "$f" || fail "$f does not point at the skill copy $skf"
   grep -q 'bash' "$f" || fail "no bash path in $f"
+  [ "$(grep -cF '/scripts/guard.sh' "$f")" = 1 ] || fail "$f does not have a single guard hook"
 }
 bash "$sk/scripts/render.sh" "$sk/templates/claude-settings.json" "$scratch/a.json" "$ws"; check "$scratch/a.json"
 bash "$sk/scripts/render.sh" "$sk/templates/bot-claude-settings.json" "$scratch/b.json" "$ws"; check "$scratch/b.json"
-grep -q 'my workspace' "$scratch/b.json" || fail "workspace not substituted"
+grep -q '/scripts/guard\.sh.*my workspace' "$scratch/b.json" || fail "guard workspace not substituted"
 bash "$sk/scripts/render.sh" "$sk/templates/bot-claude-settings.json" "$scratch/c.json" 2>/dev/null && fail "render.sh accepted a missing workspace"
 
+if grep -nE 'guard-cd|guard-records' "$sk/templates/"*-hooks.json "$sk/templates/"*-settings.json; then
+  fail "a hook template still uses a legacy guard"
+fi
 if grep -rn '\$HOME/.claude/skills' "$repo/.claude/skills/orchestrator"; then fail "\$HOME/.claude/skills is still hard-coded"; fi
 
 # create-sub.sh renders the sub's settings from the skill copy
@@ -38,4 +42,9 @@ git -C "$scratch/proj" init -q 2>/dev/null || true
 bash "$sk/scripts/create-sub.sh" "$ws2" demo "$scratch/proj" --no-icon --no-register || fail "create-sub.sh failed"
 s="$ws2/subs/demo/.claude/settings.json"; [ -f "$s" ] || fail "no sub settings"
 check "$s"
+c="$ws2/subs/demo/.codex/hooks.json"; [ -f "$c" ] || fail "no sub Codex hooks"
+for command_key in command commandWindows; do
+  count=$(grep -F "\"$command_key\":" "$c" | grep -cF 'codex-hook.sh\" guard"')
+  [ "$count" = 1 ] || fail "expected one Codex guard for $command_key"
+done
 echo "templates ok"

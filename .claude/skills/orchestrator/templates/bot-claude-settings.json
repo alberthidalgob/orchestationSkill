@@ -29,21 +29,11 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"<bash>\" \"<skill folder>/scripts/guard-cd.sh\" \"<workspace, forward slashes>\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "matcher": "Edit|Write|MultiEdit|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "\"<bash>\" \"<skill folder>/scripts/guard-records.sh\"",
+            "command": "\"<bash>\" \"<skill folder>/scripts/guard.sh\" \"<workspace, forward slashes>\"",
             "timeout": 10
           }
         ]
