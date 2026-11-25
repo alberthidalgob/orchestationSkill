@@ -21,9 +21,13 @@ printf '%s\n' '{"message":{"usage":{"input_tokens":1000}}}' > "$ws/state/session
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 render() { printf '%s\n' "$1" | bash "$script" "$ws"; }
+can_forward=0
+system_timer=$(command -v timeout || command -v gtimeout || true)
+[ -z "$system_timer" ] || can_forward=1
 await_forward() {
   # The hook dispatches cmd.exe in the background.
   local attempt
+  [ "$can_forward" = 1 ] || return 0
   for ((attempt=0; attempt<40; attempt++)); do
     grep -Fqx "$1" "$ORCA_CALLS" && return
     sleep 0.05
@@ -39,11 +43,11 @@ cache="$ws/state/.statusline.cache"
 [ -f "$cache" ] || fail "no workspace cache"
 second=$(render "$input")
 [ "$first" = "$second" ] || fail "cached output differs"
-[ "$(wc -l < "$ORCA_CALLS")" -eq 1 ] || fail "same input was forwarded twice"
+[ "$(wc -l < "$ORCA_CALLS")" -eq "$can_forward" ] || fail "unexpected forwards for same input"
 
 render "$changed_input" > /dev/null
 await_forward "$changed_input"
-[ "$(wc -l < "$ORCA_CALLS")" -eq 2 ] || fail "expected one forward for each distinct input"
+[ "$(wc -l < "$ORCA_CALLS")" -eq "$((2 * can_forward))" ] || fail "unexpected forwards for distinct inputs"
 grep -qx 'five_hour 30 1000' "$HOME/.claude/orchestrator-claude-limits" || fail "new limits were not saved"
 
 printf '%s\r\n' '- Task: 2026-11-25-second · projects: demo' > "$ws/state/focus.md"
@@ -62,4 +66,49 @@ mkdir "$cache"
 fallback=$(render "$changed_input")
 [ "$out" = "$fallback" ] || fail "cache write failure changed the status line"
 [[ "$fallback" != *$'\n'* ]] || fail "status line has more than one line"
-echo "status line cache ok"
+
+rm "$USERPROFILE/.orca/agent-hooks/claude-statusline.cmd"
+missing_input=${changed_input/30/40}
+[ "$(render "$missing_input")" = "$fallback" ] || fail "missing hook changed the line"
+! grep -Fqx "$missing_input" "$ORCA_CALLS" || fail "forward ran without an installed hook"
+: > "$USERPROFILE/.orca/agent-hooks/claude-statusline.cmd"
+
+if [ "$can_forward" = 1 ]; then
+  mkdir "$scratch/hung"
+  export PATH="$scratch/hung:$PATH" ORCA_HUNG_PID="$scratch/hung/pid"
+  export ORCA_LINE_RETURNED="$scratch/hung/returned" ORCA_REAL_TIMER="$system_timer"
+  # Gate the real timeout on the caller receiving the line, without racing a wall clock.
+  printf '%s\n' '#!/usr/bin/env bash' \
+    'for ((attempt=0; attempt<100; attempt++)); do' \
+    '  if [ -e "$ORCA_LINE_RETURNED" ]; then exec "$ORCA_REAL_TIMER" "$@"; fi' \
+    '  sleep 0.1' 'done' 'exit 99' > "$scratch/hung/timeout"
+  printf '%s\n' '#!/usr/bin/env bash' 'trap "" TERM' 'cat >/dev/null' \
+    'printf "%s\n" "$$" > "$ORCA_HUNG_PID"' 'while :; do :; done' > "$scratch/hung/cmd.exe"
+  chmod +x "$scratch/hung/cmd.exe" "$scratch/hung/timeout"
+  trap '[ ! -s "$ORCA_HUNG_PID" ] || kill -KILL "$(cat "$ORCA_HUNG_PID")" 2>/dev/null || true
+    rm -rf "$scratch"' EXIT
+  returned=$(render '{}')
+  : > "$ORCA_LINE_RETURNED"
+  [[ "$returned" == *'● second'* && "$returned" != *$'\n'* ]] || fail "hung hook changed the line"
+  for ((attempt=0; attempt<40; attempt++)); do
+    [ ! -s "$ORCA_HUNG_PID" ] || break
+    sleep 0.05
+  done
+  [ -s "$ORCA_HUNG_PID" ] || fail "forward did not start after the line returned"
+  read -r hung_pid < "$ORCA_HUNG_PID"
+  hook_running() {
+    local stat_line
+    kill -0 "$hung_pid" 2>/dev/null || return 1
+    if [ -r "/proc/$hung_pid/stat" ]; then
+      read -r stat_line 2>/dev/null < "/proc/$hung_pid/stat" || return 1
+      [[ "${stat_line##*) }" != 'Z '* ]]
+    fi
+  }
+  for ((attempt=0; attempt<100; attempt++)); do
+    hook_running || break
+    sleep 0.05
+  done
+  ! hook_running || fail "hung hook survived its deadline"
+  rm -f "$ORCA_HUNG_PID"
+fi
+echo "status line cache and forward timeout ok"
