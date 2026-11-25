@@ -12,6 +12,8 @@
 #
 # Can also be run by hand: reload.sh [--summary] [<orchestrator folder>]. With a folder it
 # never reads stdin, so it does not wait for one that stays open (SI-017).
+# The "Usage limit" section runs continuation.sh scan only in full mode and only with launch
+# records. The manual wake hint for a paused checkpoint currently prints unquoted paths.
 # Only bash, grep, sed, tr, awk, git, sha256sum and timeout. Always exits 0: a failing
 # hook must not block a session.
 

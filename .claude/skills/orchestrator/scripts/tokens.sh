@@ -9,6 +9,7 @@
 # call in the window, from which launch.sh works out when the window turns.
 # Reads Claude Code's transcripts (~/.claude/projects/<encoded folder>/) for
 # the workspace, its subs (<ws>-subs-*), and each --also folder and the folders under it, including their subagents.
+# An unrelated sibling (such as <ws>-old) does not count unless passed with --also.
 # The last line for each requestId (or message.id) within a label supplies usage.
 # Tool results carrying subagent totals are skipped. One row per session with
 # calls in the window: model, calls, context of the last call and the largest,

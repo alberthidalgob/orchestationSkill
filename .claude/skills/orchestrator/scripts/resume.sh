@@ -8,24 +8,42 @@
 # P is the agent whose limit stopped the work: claude (the default), codex or antigravity.
 # Each provider has its own limit and its own reset, so each has its own queue and its own
 # automation, at its own time, in state/resume/P.queue and state/resume/P.automation.
-# <workspace> is the owning orchestrator's folder. A start refused by launch.sh calls it with its
-# own launch.sh command; a session that hit the limit mid-work (or the super for it) calls it
-# with no command, only to have the resume scheduled. A later call for the same provider adds
-# its command to that queue and keeps the automation that is already there, unless that one
-# is gone or set later than this call's time, then it is replaced by one at this time.
+# <workspace> is the owning orchestrator's folder. A refused start queues the launch.sh command.
+# A session stopped mid-work queues continuation.sh wake. An identical line is queued once.
+# A later call keeps the existing automation unless it is gone or scheduled later than the
+# requested time. If scheduling fails, the newly added line is rolled back.
 #
 # The automation runs in the owner's bot chat when .orchestrator.json names a bot. For a
 # terminal owner it starts in the owner's workspace and can reuse that automation's own session.
 # A terminal owner's tier without a model uses the agent's default.
+# Bots use --runs-in chat --once --by. Workspace runs use a day-and-month cron trigger, which
+# --run removes. --reuse-session reuses this automation's own session. A tier with a model
+# instead gets a fresh session with --extra-agent-args, which Orca refuses with --reuse-session.
+# There is no --precheck: Orca's shell may lack Git Bash and a skipped cron time recurs in a year.
 # Orca's list confirms which automations exist. Failed removals go in state/resume/P.orphans
 # for retry on the next call. The automation name carries a digest of the owner path, so equal folder
 # names never collide; a legacy name without it is ours only by saved id or a prompt naming this
-# folder. The prompt makes the new session run only resume.sh <workspace> --run P,
+# folder. The create receipt's result.automation.id identifies the automation; the top-level
+# id is the request id. The prompt makes the new session run only resume.sh <workspace> --run P,
 # which is also printed by reload.sh ("Usage limit"). The command removes the automation,
 # reruns queued commands in order, and schedules another run if a command refuses on quota
 # (exit 3 with the new time in $ORCHESTRATOR_RESUME_QUOTA, as launch.sh and continuation.sh do).
 # An unconfirmed start goes to the reconciliation file, with a launch retry command when Orca
 # gave an operation ID.
+# Replay accepts only this skill's launch.sh and continuation.sh wake. A successful line is
+# removed before the next runs. A quota refusal stays at the head with its new time. Other
+# failures are counted in P.failures and move to P.dead on the third failure. A line marked
+# "# resume-in-flight: " by an interrupted run goes to P.reconcile if it is a launch and is
+# replayed if it is a wake. An interrupted worker-start without a receipt has neither a
+# --retry-request ID nor a dispatch for worker-show. Kept lines with no quota time retry after
+# 30, 60 or 120 minutes, then 4 hours, using P.backoff shared with launch.sh.
+# Queue and replay locks use state/resume/.lock and P.run.lock respectively. During --run the
+# command can return a new quota time through P.queue.quota without editing P.queue.
+# Generated orchestrator gitignores exclude state/resume/, state/.launch.lock/,
+# state/launches/ and state/continuation/.
+# Legacy state/resume-queue*.sh and state/.resume-automation* migrate on the next call,
+# routing command rows to the owner in each row or falling back to the super. An interrupted
+# legacy batch migrates to P.queue.running and blocks replay until reconciled.
 # --drop removes a queued command that is not in flight (continuation.sh done, or a wake run by
 # hand), and the automation with it when the queue is left empty.
 # Prints "resume-at: <ISO time>" and "resume-automation: <id>" on success.
