@@ -16,6 +16,7 @@
 #
 # The automation runs in the owner's bot chat when .orchestrator.json names a bot. For a
 # terminal owner it starts in the owner's workspace and can reuse that automation's own session.
+# A terminal owner's tier without a model uses the agent's default.
 # Orca's list confirms which automations exist. Failed removals go in state/resume/P.orphans
 # for retry on the next call. The prompt tells the owner to run resume.sh <workspace> --run P,
 # which is also printed by reload.sh ("Usage limit"). The command removes the automation,
@@ -660,18 +661,21 @@ if [ -z "$kept" ]; then
       model=$(cfg=$super_cfg field "/tiers/$agent/$tier/model")
       effort=$(cfg=$super_cfg field "/tiers/$agent/$tier/effort")
     fi
-    if ! [[ "$model" =~ ^[[:alnum:]_./:+-]+$ && "$effort" =~ ^[[:alnum:]_-]*$ ]]; then
-      echo "resume.sh: set a valid model and optional effort at tiers.$agent.$tier" >&2
-      schedule_failed
-    fi
-    agent_args="--model $model"
-    [ -z "$effort" ] || agent_args+=" --effort $effort"
     # --once is for bots only. The date in the cron limits it to one run each year,
     # and --run removes the automation.
     cron=$(date_at "$epoch" +'%M %H %d %m *' | sed -E 's/(^| )0([0-9])/\1\2/g')
     [ -n "$cron" ] || schedule_failed
     destination=(--provider "$agent" --workspace "path:$ws" --workspace-mode existing --reuse-session
-      --trigger "$cron" "--extra-agent-args=$agent_args")
+      --trigger "$cron")
+    if [ -n "$model" ]; then
+      if ! [[ "$model" =~ ^[[:alnum:]_./:+-]+$ && "$effort" =~ ^[[:alnum:]_-]*$ ]]; then
+        echo "resume.sh: set a valid model and optional effort at tiers.$agent.$tier" >&2
+        schedule_failed
+      fi
+      agent_args="--model $model"
+      [ -z "$effort" ] || agent_args+=" --effort $effort"
+      destination+=("--extra-agent-args=$agent_args")
+    fi
   fi
 fi
 
