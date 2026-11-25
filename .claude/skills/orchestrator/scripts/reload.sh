@@ -229,7 +229,7 @@ show_health() {
   fi
   if [ -d .git ]; then
     # reports/debug.log alone is not a warning: whoever launched this session logs it right after.
-    dirty=$(git status --porcelain 2>/dev/null | grep -v -E ' (reports/debug.log|state/pending-records(.d/)?)$' | grep -c '' || true)
+    dirty=$(git status --porcelain 2>/dev/null | grep -v -E ' (reports/debug.log|state/pending-records(.d/)?|state/.statusline.cache.*)$' | grep -c '' || true)
     [ "$dirty" -gt 0 ] && { echo "- $dirty uncommitted change(s) in this folder: commit them."; warn=1; }
   fi
   [ "$warn" -eq 0 ] && echo "OK"
