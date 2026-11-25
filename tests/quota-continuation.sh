@@ -29,6 +29,10 @@ case "$1 $2" in
   "orchestration send") echo '{"ok":true,"result":{"messageId":"msg_1","delivery":"relayed"}}' ;;
   "orchestration worker-start")
     [ "${START_EXIT:-0}" = 0 ] || exit "$START_EXIT"
+    if [ "${START_UNKNOWN:-0}" = 1 ]; then
+      echo '{"ok":true,"result":{"dispatchId":"ctx_new","state":"outcome_unknown","terminal":"term_new"}}'
+      exit 0
+    fi
     echo '{"ok":true,"result":{"dispatchId":"ctx_new","taskId":"task_new","terminal":"term_new"}}' ;;
   "automations create")
     [ -z "${CREATE_FAIL:-}" ] || { echo '{"ok":false,"error":{"message":"refused by the stub"}}'; exit 1; }
@@ -150,6 +154,44 @@ wake                                                 # and a late one only clean
 [ "$(field "$cp_file" status)" = resumed ] && [ ! -s "$queue" ] && [ "$(live_automations)" = 0 ] || fail "overlap not cleaned up"
 [ ! -d "$ws/state/continuation/T-1.lock" ] || fail "the lock was left"
 
+workspace dispatch-checkpoint-aliases
+claude_at 99 "$(date -d '+2 hours' +%s)"
+hit
+launch_record="$ws/state/launches/ctx_a.argv"
+mkdir -p "$(dirname "$launch_record")"
+printf 'dispatch\tctx_a\nterminal\tterm_a\nagent\tclaude\nname\tworker-name\nargv\t--agent claude --spec x --task-title T-1\n' > "$launch_record"
+dispatch ctx_a live term_a; terminals term_a
+bash "$scripts/continuation.sh" scan "$ws"
+[ ! -e "$ws/state/continuation/worker-name.tsv" ] && [ "$(wc -l < "$queue")" = 1 ] || fail "scan duplicated a worker hit"
+[ "$(field "$cp_file" next)" = 'wire the CLI flag' ] || fail "scan lost the worker's checkpoint notes"
+# Old state can contain a second file and queued wake, with an older status timestamp.
+alias_file="$ws/state/continuation/.worker-alt.tsv"
+awk -F '\t' 'BEGIN { OFS = "\t" } $1 == "task" { $2 = ".worker-alt" }
+  $1 == "status_at" { $2 = "2000-01-01T00:00:00Z" } { print }' "$cp_file" > "$alias_file"
+bash "$scripts/resume.sh" "$ws" --provider claude "$(date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ)" \
+  bash "$scripts/continuation.sh" wake "$ws" .worker-alt
+bash "$scripts/continuation.sh" scan "$ws"
+[ "$(field "$alias_file" status)" = superseded ] && [ "$(wc -l < "$queue")" = 1 ] || fail "scan did not retire the older duplicate"
+[ "$(field "$cp_file" status)" = paused ] && grep -q ' T-1$' "$queue" || fail "scan dropped the newer checkpoint's wake"
+rm "$HOME/.claude/orchestrator-claude-limits"
+dispatch ctx_a exited term_a
+bash "$scripts/continuation.sh" wake "$ws" .worker-alt
+replay
+[ "$(calls 'worker-start')" = 1 ] && [ ! -s "$queue" ] || fail "duplicate checkpoint led to an extra start"
+
+workspace scan-launch-task-arguments
+claude_at 99 "$(date -d '+2 hours' +%s)"
+mkdir -p "$ws/state/launches"
+printf 'agent\tclaude\nname\tworker-name\nargv\t--agent claude --spec --task=fake --task-title T-1\n' > "$ws/state/launches/ctx_a.argv"
+printf 'agent\tclaude\nname\tother-worker\nargv\t--agent claude --task=task_b\n' > "$ws/state/launches/ctx_b.argv"
+dispatch ctx_a live term_a; dispatch ctx_b live term_b
+bash "$scripts/continuation.sh" scan "$ws"
+[ "$(field "$cp_file" dispatch)" = ctx_a ] || fail "scan ignored the launch task title"
+[ "$(field "$ws/state/continuation/task_b.tsv" dispatch)" = ctx_b ] || fail "scan ignored the launch task ID"
+bash "$scripts/continuation.sh" hit "$ws" --task another-name --dispatch ctx_a --terminal term_a --agent claude \
+  --next 'real checkpoint' -- --agent claude --spec x
+[ ! -e "$ws/state/continuation/another-name.tsv" ] && [ "$(field "$cp_file" next)" = 'real checkpoint' ] || fail "hit did not reuse the scanned checkpoint"
+
 workspace expired-terminal
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
 launch_record="$ws/state/launches/ctx_a.argv"
@@ -198,14 +240,48 @@ hit                                                  # the session reports the l
 rm "$HOME/.claude/orchestrator-claude-limits"
 replay
 [ "$(calls 'orchestration worker-start')" = 1 ] && [ ! -s "$queue" ] && [ "$(live_automations)" = 0 ] || fail "rearmed wake did not resume once"
-# launch.sh refusing the new session also rearms, without queueing its own start
-workspace refused-new-session
-claude_at 99 "$(date -d '+2 hours' +%s)"; hit
-printf 'seven_day 99 %s\n' "$(date -d '+3 hours' +%s)" > "$HOME/.claude/orchestrator-claude-limits"
+# Inner launch refusals are distinct from the quota check that runs at the start of wake.
+saved_scripts=$scripts
+mkdir -p "$scratch/test-skill"
+cp -R "$scripts" "$scratch/test-skill/scripts"
+scripts="$scratch/test-skill/scripts"
+cat > "$scripts/launch.sh" <<'EOF'
+#!/usr/bin/env bash
+awk -F '\t' '$1 == "status" { print $2 }' "$1/state/continuation/T-1.tsv" >> "$STUB/status-during-launch"
+if [ "$LAUNCH_EXIT" = 3 ]; then
+  printf 'launch.sh: refused in test\r\nreset-at: %s (not queued)\r\n' "$LAUNCH_RESET"
+else
+  echo 'launch.sh: lock busy in test' >&2
+fi
+exit "$LAUNCH_EXIT"
+EOF
+workspace pre-orca-launch-failures
+claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
 dispatch ctx_a exited term_a
-ORCHESTRATOR_RESUME_QUOTA="$scratch/handback" expect_exit 3 wake
-[ -s "$scratch/handback" ] && [ "$(calls 'worker-start')" = 0 ] && [ "$(wc -l < "$queue")" = 1 ] || fail "refused start not handed back"
-grep -q 'launch.sh' "$queue" && fail "launch.sh queued its own start"
+failures="$ws/state/resume/claude.failures"
+printf '2\t%s\n' "$(cat "$queue")" > "$failures"
+cp "$failures" "$scratch/failures-before"
+reset=$(date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ)
+LAUNCH_EXIT=3 LAUNCH_RESET="$reset" expect_exit 3 replay > "$scratch/refusal"
+grep -Fq 'launch.sh: refused in test' "$scratch/refusal" || fail "quota refusal was not reported"
+grep -q "^scheduled $reset " <<< "$(field "$cp_file" wake)" || fail "wake did not use the reset printed by launch"
+for launch_exit in 1 1 1; do
+  LAUNCH_EXIT=$launch_exit expect_exit 3 replay > "$scratch/retry" 2>&1
+  grep -Fq 'lock busy in test' "$scratch/retry" || fail "pre-Orca launch error was not reported"
+  [ "$(field "$cp_file" status)" = paused ] && [ "$(wc -l < "$queue")" = 1 ] && [ ! -e "$ws/state/resume/claude.dead" ] || fail "pre-Orca failure lost the paused wake"
+  cmp "$failures" "$scratch/failures-before" || fail "pre-Orca failure counted as a try"
+done
+[ "$(grep -cx paused "$STUB/status-during-launch")" = 4 ] && [ "$(calls 'worker-start')" = 0 ] || fail "checkpoint changed before Orca accepted a start"
+scripts=$saved_scripts
+
+workspace accepted-start-unknown
+hit
+dispatch ctx_a exited term_a
+START_UNKNOWN=1 expect_exit 1 wake
+[ "$(field "$cp_file" status)" = resuming ] && [ "$(field "$cp_file" dispatch)" = ctx_new ] &&
+  [ "$(field "$cp_file" previous_dispatch)" = ctx_a ] || fail "uncertain accepted dispatch was not saved"
+expect_exit 1 wake
+[ "$(calls 'worker-start')" = 1 ] || fail "an accepted dispatch was immediately retried"
 
 workspace partial-completion
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
