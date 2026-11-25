@@ -111,4 +111,14 @@ if [ "$can_forward" = 1 ]; then
   ! hook_running || fail "hung hook survived its deadline"
   rm -f "$ORCA_HUNG_PID"
 fi
+# A sub keeps no focus.md: its line reads the super's (pile.sh focus), and a change there shows.
+sub="$ws/subs/demo"
+mkdir -p "$sub/state"
+printf '%s\n' '{"level":"sub","name":"demo"}' > "$sub/.orchestrator.json"
+printf '%s\r\n' '- Task: 2026-11-25-third · projects: demo' > "$ws/state/focus.md"
+out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$sub")
+[[ "$out" == *'● in focus'* ]] || fail "sub in the super's focus: $out"
+printf '%s\r\n' '- Task: 2026-11-25-fourth · projects: other' > "$ws/state/focus.md"
+out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$sub")
+[[ "$out" == *'out of focus'* ]] || fail "super's focus change did not reach the sub: $out"
 echo "status line cache and forward timeout ok"
