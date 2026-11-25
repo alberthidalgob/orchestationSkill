@@ -96,10 +96,11 @@ Each lesson cites its signals (`S-003, S-012`). Drop a tentative lesson when 90 
 ## Fingerprints
 | File | SHA-256 | Checked |
 |------|---------|---------|
-| AGENTS.md | 3f2a… | 2026-11-08 |
+| AGENTS.md | 3f2a9c4e71b8 | 2026-11-08 |
 ```
 
-At the start of each change, always recompute them with `sha256sum < file` (never `Get-FileHash`):
+At the start of each change, always recompute them with `sha256sum < file` (never `Get-FileHash`). Write at least the first 12 hex characters; the reload lower-cases the stored hash and compares it as a prefix of the full one. A shorter or non-hex value is reported as "changed (bad hash)".
+
 - **Same hash:** the map is still valid for that file. Do not reread it.
 - **Different hash or missing file:** reread that file only, update the map and the fingerprint, and follow the upkeep rules in `project-onboarding.md` (send to the super; the user approves again if the classification changes).
 
@@ -110,6 +111,8 @@ At the start of each change, always recompute them with `sha256sum < file` (neve
 - **Both:** who you are (level, name, folder), `.orchestrator.json`, `state/lock.md`, `state/focus.md`, `state/tasks.md`, `state/sessions.md`, the titles of `state/issues.md` and `state/notes.md`, `memory/lessons.md`, and a **Health** section.
 - **Super:** also the pile's counts (`pile.sh count`) and `memory/contracts.md`.
 - **Sub:** also `state/branches.md`, `CONTEXT.md`, and which files of `PROJECT-MAP.md` changed since the map was built (it recomputes the fingerprints): reread only those.
+- **Sub, also:** a short routing rule after the focus (out of focus, a question or report goes to the pile, then one `worker_done`; `roles/sub.md`). It is printed in the summary too.
+- **The super bot** gets a summary instead: `reload.sh --summary` prints the focus, Health, the usage limit and a `Full memory:` line with the command that prints the rest. Run that command when you need the lists, lessons or lock. Orchestrator folders keep the full reload.
 
 **Automatically, in Antigravity.** Each folder an Antigravity session can run in has `.agents/hooks.json` (from `templates/agy-hooks.json`), whose `PreInvocation` hook runs the same `scripts/reload.sh` before every model call. At the first call of each user turn (`invocationNum` 0) it injects the same block as an ephemeral message; on the other calls it injects nothing. An ephemeral message is not kept in the conversation, so it comes back at every turn, which also covers Antigravity's compactions (verified, `agent-support.md`).
 
