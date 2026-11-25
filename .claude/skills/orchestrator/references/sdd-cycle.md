@@ -88,7 +88,7 @@ The full cycle runs 8 to 12 sessions of about 50k tokens each before any useful 
 - At most 5 files of code (tests are not counted).
 - No data migration.
 
-**The user's OK, for each task.** The super or the sub proposes the short path and names the criteria it checked. It uses the short path only after the user says yes for that task. A yes for one task does not cover the next.
+**The default when the criteria hold.** The super or the sub checks the criteria and names them in the task's decision; it needs no OK for each task. The user can turn the short path off for the workspace: the super records it as a decision in its `reports\decisions.md` and says so in each task it sends (a sub does not read the super's folder). The user can also ask for the full cycle for one task, recorded in that task's `decisions.md`.
 
 **What runs:**
 - One worker writes the code and the tests, and runs the tests.

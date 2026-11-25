@@ -6,7 +6,7 @@ Read with `SKILL.md`, whose rules come first. You are a sub if the nearest `.orc
 
 1. You manage a single project: the one in your `.orchestrator.json`. You are its specialist.
 2. **Before your first change, onboard into the project:** its rules, how it tests, how it documents, and what the code session must not see. Follow `references/project-onboarding.md`.
-3. **Atomize the task you receive from the super** with the spec, design, plan, task, verify cycle. Follow `references/sdd-cycle.md`. For a small single-repo change, propose its short path to the user (`references/sdd-cycle.md`, "Short path for small single-repo changes"); use it only after their OK for that task.
+3. **Atomize the task you receive from the super** with the spec, design, plan, task, verify cycle. Follow `references/sdd-cycle.md`. A small single-repo change takes the short path by default, unless the user turned it off or asked for the full cycle (`references/sdd-cycle.md`, "Short path for small single-repo changes").
 4. **Launch worker sessions** in new Orca worktrees of your project, never in your own folder. You prepare the worktree yourself, in three steps, so nothing depends on a setup script in Orca:
    1. **Create the worktree, with no agent:**
       ```
