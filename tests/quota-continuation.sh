@@ -150,6 +150,44 @@ wake                                                 # and a late one only clean
 [ "$(field "$cp_file" status)" = resumed ] && [ ! -s "$queue" ] && [ "$(live_automations)" = 0 ] || fail "overlap not cleaned up"
 [ ! -d "$ws/state/continuation/T-1.lock" ] || fail "the lock was left"
 
+workspace dispatch-checkpoint-aliases
+claude_at 99 "$(date -d '+2 hours' +%s)"
+hit
+launch_record="$ws/state/launches/ctx_a.argv"
+mkdir -p "$(dirname "$launch_record")"
+printf 'dispatch\tctx_a\nterminal\tterm_a\nagent\tclaude\nname\tworker-name\nargv\t--agent claude --spec x --task-title T-1\n' > "$launch_record"
+dispatch ctx_a live term_a; terminals term_a
+bash "$scripts/continuation.sh" scan "$ws"
+[ ! -e "$ws/state/continuation/worker-name.tsv" ] && [ "$(wc -l < "$queue")" = 1 ] || fail "scan duplicated a worker hit"
+[ "$(field "$cp_file" next)" = 'wire the CLI flag' ] || fail "scan lost the worker's checkpoint notes"
+# Old state can contain a second file and queued wake, with an older status timestamp.
+alias_file="$ws/state/continuation/.worker-alt.tsv"
+awk -F '\t' 'BEGIN { OFS = "\t" } $1 == "task" { $2 = ".worker-alt" }
+  $1 == "status_at" { $2 = "2000-01-01T00:00:00Z" } { print }' "$cp_file" > "$alias_file"
+bash "$scripts/resume.sh" "$ws" --provider claude "$(date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ)" \
+  bash "$scripts/continuation.sh" wake "$ws" .worker-alt
+bash "$scripts/continuation.sh" scan "$ws"
+[ "$(field "$alias_file" status)" = superseded ] && [ "$(wc -l < "$queue")" = 1 ] || fail "scan did not retire the older duplicate"
+[ "$(field "$cp_file" status)" = paused ] && grep -q ' T-1$' "$queue" || fail "scan dropped the newer checkpoint's wake"
+rm "$HOME/.claude/orchestrator-claude-limits"
+dispatch ctx_a exited term_a
+bash "$scripts/continuation.sh" wake "$ws" .worker-alt
+replay
+[ "$(calls 'worker-start')" = 1 ] && [ ! -s "$queue" ] || fail "duplicate checkpoint led to an extra start"
+
+workspace scan-launch-task-arguments
+claude_at 99 "$(date -d '+2 hours' +%s)"
+mkdir -p "$ws/state/launches"
+printf 'agent\tclaude\nname\tworker-name\nargv\t--agent claude --spec --task=fake --task-title T-1\n' > "$ws/state/launches/ctx_a.argv"
+printf 'agent\tclaude\nname\tother-worker\nargv\t--agent claude --task=task_b\n' > "$ws/state/launches/ctx_b.argv"
+dispatch ctx_a live term_a; dispatch ctx_b live term_b
+bash "$scripts/continuation.sh" scan "$ws"
+[ "$(field "$cp_file" dispatch)" = ctx_a ] || fail "scan ignored the launch task title"
+[ "$(field "$ws/state/continuation/task_b.tsv" dispatch)" = ctx_b ] || fail "scan ignored the launch task ID"
+bash "$scripts/continuation.sh" hit "$ws" --task another-name --dispatch ctx_a --terminal term_a --agent claude \
+  --next 'real checkpoint' -- --agent claude --spec x
+[ ! -e "$ws/state/continuation/another-name.tsv" ] && [ "$(field "$cp_file" next)" = 'real checkpoint' ] || fail "hit did not reuse the scanned checkpoint"
+
 workspace expired-terminal
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
 launch_record="$ws/state/launches/ctx_a.argv"

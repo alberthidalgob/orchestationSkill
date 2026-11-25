@@ -21,7 +21,8 @@
 #       more, plus 5 minutes, or with backoff when an exhausted limit gives no reset. The wake is
 #       `continuation.sh wake <folder> <task>` in the owner's resume queue for that provider
 #       (resume.sh, which keeps one queue and one Orca automation per provider and never queues a
-#       line twice). A second hit of the same task replaces the checkpoint and keeps that one line.
+#       line twice). A second hit of the same dispatch reuses the checkpoint, even under a
+#       different task name. Older duplicates are superseded and their queued wakes dropped.
 #       A stale dispatch cannot replace a checkpoint for a resumed task.
 #       No exhausted window found: no wake is scheduled; "wake: unknown: <why>" is recorded, and the task is
 #       woken by the next orchestrator start (reload.sh lists it) or by the user. Orca refused the
@@ -42,10 +43,11 @@
 #       The next wake or hit looks up the ID by pane. Wakes rearm while the receipt is unresolved.
 #       Two wakes at once: the second finds the task's lock held and does nothing.
 # scan  finds workers stopped on a usage limit that never ran `hit` themselves: for each
-#       state/launches/<dispatch>.argv (written by launch.sh) whose dispatch is absent from the
-#       current and previous dispatch fields of all checkpoints, it reads the worker
+#       state/launches/<dispatch>.argv (written by launch.sh) without an existing checkpoint,
+#       it reads the worker
 #       (worker-show) and, when the worker is not busy, the last 40 lines of its terminal; a limit
-#       message of its agent (limit_patterns below) runs `hit` with the recorded argv. A record of a
+#       message of its agent (limit_patterns below) runs `hit` with the recorded argv and task
+#       title or ID (falling back to the worker name). A record of a
 #       completed task, or of an ended worker whose terminal is gone, is deleted; a failed read keeps it.
 #       Exit 0 all handled or skipped, 1 a hit failed.
 # done  clears the task's checkpoint and its pending wake. Run it when the task is complete.
@@ -61,6 +63,7 @@ command=$1; folder=${2//$'\r'/}; folder=${folder//\\//}; shift 2
 [ -f "$folder/.orchestrator.json" ] || { echo "continuation.sh: not an orchestrator folder: $folder" >&2; exit 1; }
 folder=$(CDPATH= cd -- "$folder" && pwd) || exit 1
 store="$folder/state/continuation"
+shopt -s dotglob
 
 valid_task() { [[ "$1" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "continuation.sh: not a task id: $1" >&2; exit 2; }; }
 valid_session_id() { [[ "${1#orca_session_id:}" =~ ^[A-Za-z0-9_.-]+$ && "${1#orca_session_id:}" != pending ]]; }
@@ -79,8 +82,15 @@ write_checkpoint() {
 # set_fields <file> <key> <value> ...: the record with these keys changed, in one rename
 set_fields() {
   local file=$1 tmp; shift
-  tmp=$(mktemp "$file.XXXXXX") || return 1
+  local i
   local -a pairs=("$@")
+  for ((i=0; i<${#pairs[@]}; i+=2)); do
+    if [ "${pairs[i]}" = status ]; then
+      pairs+=(status_at "$(iso_of "$(date +%s)")")
+      break
+    fi
+  done
+  tmp=$(mktemp "$file.XXXXXX") || return 1
   {
     awk -F '\t' -v keys="$(for ((i=0; i<${#pairs[@]}; i+=2)); do printf '%s\n' "${pairs[i]}"; done)" '
       BEGIN { n = split(keys, k, "\n"); for (i = 1; i <= n; i++) drop[k[i]] = 1 }
@@ -89,10 +99,26 @@ set_fields() {
   } > "$tmp" && mv -f "$tmp" "$file" || { rm -f "$tmp"; return 1; }
 }
 
-lock_dir=""
-release() { [ -z "$lock_dir" ] || bash "$here/lock.sh" drop "$lock_dir" --pid "$$"; }
+lock_dir=""; dispatch_lock=""
+release_dispatch_lock() {
+  [ -n "$dispatch_lock" ] || return 0
+  bash "$here/lock.sh" drop "$dispatch_lock" --pid "$$" && dispatch_lock=""
+}
+release_task_lock() {
+  [ -n "$lock_dir" ] || return 0
+  bash "$here/lock.sh" drop "$lock_dir" --pid "$$" && lock_dir=""
+}
+release() {
+  release_task_lock
+  release_dispatch_lock
+}
 trap release EXIT
 trap 'exit 1' HUP INT TERM
+# Alternate checkpoint names must agree on the winner even when a replacement starts.
+take_dispatch_lock() {
+  mkdir -p "$store" && bash "$here/lock.sh" take "$store/.dispatches" 60 --pid "$$" || return 1
+  dispatch_lock="$store/.dispatches"
+}
 # take_lock <task> <timeout>: 2 means another caller holds the lock
 take_lock() {
   local lock="$store/$1.lock" error
@@ -104,6 +130,15 @@ take_lock() {
   if [ "$2" = 0 ] && [[ "$error" == *' held by pid '* ]]; then return 2; fi
   printf '%s\n' "$error" >&2
   return 1
+}
+
+take_wake_lock() {
+  take_lock "$1" 0
+  case $? in
+    0) ;;
+    2) echo "wake: another wake holds $store/$1.lock"; exit 0 ;;
+    *) exit 1 ;;
+  esac
 }
 
 iso_of() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; }
@@ -179,6 +214,45 @@ drop_wake() {
   bash "$here/resume.sh" "$folder" --provider "$2" --drop bash "$here/continuation.sh" wake "$folder" "$1"
 }
 
+# Select the newest active checkpoint matching either dispatch while holding the dispatch lock.
+# Old records have no status_at, so read the timestamp written by their last status change.
+select_checkpoint() {
+  local match changed winner_time="" task rows superseded=""
+  local -a matches=() files=("$store"/*.tsv)
+  selected_checkpoint=""
+  [ -n "$1${2:-}" ] && [ -f "${files[0]}" ] || return 0
+  rows=$(CURRENT="$1" PREVIOUS="${2:-}" awk -F '\t' '
+    function matches(id) { return id != "" && (id == ENVIRON["CURRENT"] || id == ENVIRON["PREVIOUS"]) }
+    function emit(   changed) {
+      if (!(matches(row["dispatch"]) || matches(row["previous_dispatch"]))) return
+      if (row["status"] == "superseded") { printf "superseded\t%s\n", file; return }
+      changed = row["status_at"]
+      if (changed == "" && row["status"] == "resumed") changed = substr(row["resumed"], length(row["resumed"]) - 19)
+      if (changed == "" && row["status"] != "paused") changed = row["resuming_at"]
+      if (changed == "") changed = row["hit_at"]
+      printf "%s\t%s\n", (changed == "" ? "-" : changed), file
+    }
+    FNR == 1 { if (file != "") emit(); split("", row); file = FILENAME }
+    { sub(/\r$/, ""); row[$1] = substr($0, length($1) + 2) }
+    END { if (file != "") emit() }' "${files[@]}") || return 1
+  while IFS=$'\t' read -r changed match; do
+    [ -n "$match" ] || continue
+    if [ "$changed" = superseded ]; then superseded=$match; continue; fi
+    matches+=("$match")
+    if [ -z "$selected_checkpoint" ] || [[ "$changed" > "$winner_time" ]] ||
+       { [ "$changed" = "$winner_time" ] && [ "$match" -nt "$selected_checkpoint" ]; }; then
+      selected_checkpoint=$match; winner_time=$changed
+    fi
+  done <<< "$rows"
+  selected_checkpoint=${selected_checkpoint:-$superseded}
+  for match in "${matches[@]}"; do
+    [ "$match" != "$selected_checkpoint" ] || continue
+    task=${match##*/}; task=${task%.tsv}
+    set_fields "$match" status superseded wake done || return 1
+    ORCHESTRATOR_RESUME_QUOTA= drop_wake "$task" "$(value "$match" agent)" || return 1
+  done
+}
+
 # orca.sh disables Git Bash's automatic path conversion for Orca's arguments.
 absolute_path() {
   local path=${1//$'\r'/}
@@ -223,6 +297,8 @@ save_argv() {
 hit() {
   local task="" dispatch="" session="" terminal="" agent="" model="" worktree="" step="" done_="" next=""
   local -a identity=()
+  local from_scan=0
+  if [ "${1:-}" = --scan ]; then from_scan=1; shift; fi
   while [ $# -ge 2 ]; do
     case "$1" in
       --task) task=$2 ;; --dispatch) dispatch=$2 ;; --terminal) terminal=$2 ;; --agent) agent=$2 ;;
@@ -247,7 +323,15 @@ hit() {
   shift
   valid_task "$task"
   local file argv hits=1 reading resets wake rc=0 epoch status current_dispatch previous_dispatch
-  local current_session previous_session
+  local current_session previous_session selected_checkpoint stamp previous_agent
+  if [ -n "$dispatch" ]; then
+    take_dispatch_lock && select_checkpoint "$dispatch" || exit 1
+    if [ -n "$selected_checkpoint" ]; then
+      # A scan has no worker notes. Keep a hit that arrived while the terminal was being read.
+      [ "$from_scan" = 0 ] || exit 0
+      task=${selected_checkpoint##*/}; task=${task%.tsv}
+    fi
+  fi
   take_lock "$task" 60 || exit 1
   file=$(checkpoint_of "$task")
   if [ -f "$file" ]; then
@@ -278,6 +362,11 @@ hit() {
     [ -z "$previous_session" ] || identity+=(previous_session "$previous_session")
     current_dispatch=$(value "$file" dispatch)
     previous_dispatch=$(value "$file" previous_dispatch)
+    if [ "$status" = superseded ] && [ -n "$dispatch" ] &&
+       { [ "$dispatch" = "$current_dispatch" ] || [ "$dispatch" = "$previous_dispatch" ]; }; then
+      echo "hit: ignoring superseded dispatch $dispatch for $task"
+      exit 0
+    fi
     if [ -n "$dispatch" ] && { [ "$dispatch" = "$previous_dispatch" ] ||
        { [ "$dispatch" != "$current_dispatch" ] && [ "$status" = resumed ]; }; }; then
       echo "hit: ignoring stale dispatch $dispatch for $task"
@@ -285,12 +374,17 @@ hit() {
     fi
     [ -z "$previous_dispatch" ] || identity+=(previous_dispatch "$previous_dispatch")
     hits=$(( $(value "$file" hits) + 1 ))
+    previous_agent=$(value "$file" agent)
   fi
   argv=$(save_argv "$@") || exit 1
   reading=$(wake_time "$agent" "$model") || exit 1
+  if [ -n "$dispatch" ] && [ -n "$previous_agent" ] && [ "$previous_agent" != "$agent" ]; then
+    drop_wake "$task" "$previous_agent" || exit 1
+  fi
+  stamp=$(iso_of "$(date +%s)") || exit 1
   write_checkpoint "$file" task "$task" status paused "${identity[@]}" terminal "$terminal" \
     agent "$agent" model "$model" folder "$folder" worktree "$worktree" argv "$argv" \
-    step "$step" done "$done_" next "$next" hit_at "$(iso_of "$now")" hits "$hits" || exit 1
+    step "$step" done "$done_" next "$next" hit_at "$stamp" status_at "$stamp" hits "$hits" || exit 1
   case "$reading" in
     unknown$'\t'*)
       resets="unknown: ${reading#*$'\t'}"
@@ -695,18 +789,30 @@ send_continue() {
 wake() {
   [ $# = 1 ] || usage
   local task=$1 file agent status reading epoch dispatch shown liveness terminal session session_listed=0
+  local selected_checkpoint
   valid_task "$task"
-  take_lock "$task" 0
-  case $? in
-    0) ;;
-    2) echo "wake: another wake holds $store/$task.lock"; exit 0 ;;
-    *) exit 1 ;;
-  esac
+  # An in-flight wake owns the task lock even while waiting for Orca to start.
+  # Check it before waiting on the dispatch lock, then take both in the usual order.
+  if [ -d "$store/$task.lock" ]; then
+    take_wake_lock "$task"
+    release_task_lock || exit 1
+  fi
+  take_dispatch_lock || exit 1
+  take_wake_lock "$task"
   file=$(checkpoint_of "$task")
   if [ ! -f "$file" ]; then echo "wake: no checkpoint for $task: it is complete or already cleared"; exit 0; fi
+  dispatch=$(value "$file" dispatch)
+  if [ -n "$dispatch" ]; then
+    select_checkpoint "$dispatch" "$(value "$file" previous_dispatch)" || exit 1
+  else
+    release_dispatch_lock || exit 1
+  fi
   agent=$(value "$file" agent)
   status=$(value "$file" status)
   case "$status" in
+    superseded)
+      echo "wake: $task was superseded: only the wake is cleaned up"
+      drop_wake "$task" "$agent"; exit $? ;;
     resumed)
       echo "wake: $task was already resumed ($(value "$file" resumed)): only the wake is cleaned up"
       set_fields "$file" wake done || exit 1
@@ -738,7 +844,6 @@ wake() {
     wake_independent "$file" "$task" "$session" "$session_listed" || exit 1
     drop_wake "$task" "$agent"; exit $?
   fi
-  dispatch=$(value "$file" dispatch)
   if ! shown=$(orca_read orchestration worker-show --dispatch "$dispatch") ||
      [ "$(field "$shown" /ok literal)" != true ] ||
      [ -z "$(field "$shown" /result/liveness)" ]; then
@@ -798,6 +903,7 @@ finish() {
   [ $# = 1 ] || usage
   local task=$1 file
   valid_task "$task"
+  take_dispatch_lock || exit 1
   take_lock "$task" 60 || exit 1
   file=$(checkpoint_of "$task")
   [ -f "$file" ] || { echo "done: no checkpoint for $task"; exit 0; }
@@ -808,13 +914,33 @@ finish() {
 
 show() {
   [ $# = 0 ] || usage
-  local file
+  local file status
   for file in "$store"/*.tsv; do
     [ -f "$file" ] || continue
+    status=$(value "$file" status)
+    [ "$status" != superseded ] || continue
     printf -- '- %s, %s (%s, %s hit(s)): resets %s; wake %s; next: %s\n' "$(value "$file" task)" \
-      "$(value "$file" status)" "$(value "$file" agent)" "$(value "$file" hits)" \
+      "$status" "$(value "$file" agent)" "$(value "$file" hits)" \
       "$(value "$file" resets_at)" "$(value "$file" wake)" "$(value "$file" next)"
   done
+}
+
+# Read the task ID or title from the decoded launch arguments, ignoring option values and --.
+launch_task() {
+  local i title="" id=""
+  for ((i=0; i<${#start[@]}; i++)); do
+    case "${start[i]}" in
+      --) break ;;
+      --task) id=${start[i+1]:-}; i=$((i + 1)) ;;
+      --task=*) id=${start[i]#*=} ;;
+      --task-title) title=${start[i+1]:-}; i=$((i + 1)) ;;
+      --task-title=*) title=${start[i]#*=} ;;
+      --spec-file|--prompt|--spec|--on|--worktree|--agent|--terminal|--model|--effort|--deps|--parent|\
+      --name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
+      --from|--retry-request|--item|--for|--environment|--pairing-code|--provider) i=$((i + 1)) ;;
+    esac
+  done
+  printf '%s' "${id:-${title:-$1}}" | tr -c 'A-Za-z0-9_.-' '_'
 }
 
 # scan: see the header. A worker that is running a turn is never matched. Orca has no field that
@@ -823,15 +949,15 @@ show() {
 scan() {
   [ $# = 0 ] || usage
   local launches="$folder/state/launches" rec id agent model name term shown liveness activity stage state
-  local text lines patterns task rc=0 listed answer
+  local text patterns task rc=0 listed answer selected_checkpoint t
   local -a start
   for rec in "$launches"/*.argv; do
     [ -f "$rec" ] || continue
     id=$(value "$rec" dispatch); [ -n "$id" ] || id=$(basename "$rec" .argv)
-    awk -F '\t' -v id="$id" '
-      $1 == "dispatch" || $1 == "previous_dispatch" { sub(/\r$/, "", $2); if ($2 == id) found = 1 }
-      END { exit !found }' "$store"/*.tsv 2>/dev/null &&
-      continue
+    if [ -d "$store" ]; then
+      take_dispatch_lock && select_checkpoint "$id" && release_dispatch_lock || exit 1
+      [ -z "$selected_checkpoint" ] || continue
+    fi
     agent=$(value "$rec" agent); model=$(value "$rec" model); name=$(value "$rec" name); term=$(value "$rec" terminal)
     if ! shown=$(orca_read orchestration worker-show --dispatch "$id") || [ "$(field "$shown" /ok literal)" != true ]; then
       echo "scan: could not read $id: skipped this time" >&2; continue
@@ -860,15 +986,15 @@ scan() {
     fi
     text=$(printf '%s\n' "$answer" | awk -F '\t' '$2 == "string" { s = $3; gsub(/\\r/, "", s); gsub(/\\n/, "\n", s); print s }' | tail -n 40)
     printf '%s\n' "$text" | grep -Eiq -- "$patterns" || continue
-    task=$(printf '%s' "${name:-$id}" | tr -c 'A-Za-z0-9_.-' '_')
     start=()
     if ! read_argv "$(value "$rec" argv)"; then
       echo "scan: the recorded argv of $id is invalid: skipped" >&2; rc=1; continue
     fi
+    task=$(launch_task "${name:-$id}")
     echo "scan: $id stopped on its usage limit: hit $task"
     set -- --task "$task" --dispatch "$id" --terminal "$term" --agent "$agent"
     [ -z "$model" ] || set -- "$@" --model "$model"
-    if ! ( bash "$here/continuation.sh" hit "$folder" "$@" --step "unknown (found by scan)" \
+    if ! ( bash "$here/continuation.sh" hit "$folder" --scan "$@" --step "unknown (found by scan)" \
              --done "unknown (found by scan)" --next "continue the task from its spec and its last commit" -- "${start[@]}" ); then
       echo "scan: hit failed for $task ($id)" >&2; rc=1
     fi
