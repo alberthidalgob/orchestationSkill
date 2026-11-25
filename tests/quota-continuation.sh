@@ -33,12 +33,18 @@ case "$1 $2" in
     [ -z "${CREATE_FAIL:-}" ] || { echo '{"ok":false,"error":{"message":"refused by the stub"}}'; exit 1; }
     n=$(( $(cat "$STUB/automation-count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STUB/automation-count"
     id=$(printf 'bbbbbbbb-bbbb-bbbb-bbbb-%012d' "$n")
-    echo "$id" >> "$STUB/automations"
-    echo "{\"id\":\"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\",\"result\":{\"id\":\"$id\"}}" ;;
+    name=$(arg --name "$@")
+    printf '%s\t%s\n' "$id" "$name" >> "$STUB/automations"
+    printf '{"ok":true,"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","result":{"automation":{"id":"%s","name":"%s"}}}\n' "$id" "$name" ;;
   "automations remove")
-    id=$3; [ -f "$STUB/automations" ] && { grep -vx "$id" "$STUB/automations" > "$STUB/automations.new" || true; mv "$STUB/automations.new" "$STUB/automations"; }
-    echo '{"ok":true}' ;;
-  "automations list") cat "$STUB/automations" 2>/dev/null; exit 0 ;;
+    id=$3; [ -f "$STUB/automations" ] && { grep -v "^$id"$'\t' "$STUB/automations" > "$STUB/automations.new" || true; mv "$STUB/automations.new" "$STUB/automations"; }
+    printf '{"ok":true,"result":{"removed":true,"id":"%s"}}\n' "$id" ;;
+  "automations list")
+    printf '%s' '{"ok":true,"result":{"automations":['
+    if [ -f "$STUB/automations" ]; then
+      awk -F '\t' '{printf "%s{\"id\":\"%s\",\"name\":\"%s\"}", (NR == 1 ? "" : ","), $1, $2}' "$STUB/automations"
+    fi
+    printf '%s\n' '],"items":[],"orphanCount":0}}' ;;
   *) exit 99 ;;
 esac
 EOF
@@ -92,7 +98,7 @@ hit
 [ "$(field "$cp_file" resets_at)" = "$reset" ] || fail "reset not taken from the limits file"
 grep -q "^scheduled $(date -u -d "$reset 5 minutes" +%Y-%m-%dT%H:%M:%SZ)" <<< "$(field "$cp_file" wake)" || fail "wake not at reset + 5 min: $(field "$cp_file" wake)"
 [ "$(wc -l < "$queue")" = 1 ] && grep -q 'continuation.sh wake' "$queue" || fail "wake not queued"
-grep -q -- '--prompt Sigue --json' "$ORCA_LOG" || fail "the wake's message is not only Sigue"
+grep -Fq -- "--prompt Continue where you left off. Usage-limit queue due: run bash \"$scripts/resume.sh\" \"$(cd "$ws" && (pwd -W 2>/dev/null || pwd))\" --run claude. --json" "$ORCA_LOG" || fail "the wake prompt did not name the owner's queue"
 [ "$(live_automations)" = 1 ] || fail "not one automation"
 ls "$ws/state/continuation/"*.tsv.* >/dev/null 2>&1 && fail "a temporary checkpoint was left"
 rm "$HOME/.claude/orchestrator-claude-limits"        # the window turned

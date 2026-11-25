@@ -14,17 +14,18 @@
 # its command to that queue and keeps the automation that is already there, unless that one
 # is gone or set later than this call's time, then it is replaced by one at this time.
 #
-# The automation is one Orca run at the resume time: in the super bot's chat when
-# .orchestrator.json names it ("bot": "<name>"; --once --by), otherwise a new session in the
-# owner's workspace (default standard tier; a cron with the day and month, as --once is for bots only).
-# Its prompt is only "Sigue": the session it wakes finds what to run in its memory reload
-# (reload.sh, "Usage limit"): `resume.sh <workspace> --run P`, which removes the automation,
+# The automation runs in the owner's bot chat when .orchestrator.json names a bot. For a
+# terminal owner it starts in the owner's workspace and can reuse that automation's own session.
+# Orca's list confirms which automations exist. Failed removals go in state/resume/P.orphans
+# for retry on the next call. The prompt tells the owner to run resume.sh <workspace> --run P,
+# which is also printed by reload.sh ("Usage limit"). The command removes the automation,
 # reruns queued commands in order, and schedules another run if a command refuses on quota
 # (exit 3 with the new time in $ORCHESTRATOR_RESUME_QUOTA, as launch.sh and continuation.sh do).
 # An unconfirmed dispatch stays in the queue for explicit reconciliation.
 # --drop removes a queued command that is not in flight (continuation.sh done, or a wake run by
 # hand), and the automation with it when the queue is left empty.
-# Prints "resume-at: <ISO time>" and "resume-automation: <id>". Exit 1 if Orca refused.
+# Prints "resume-at: <ISO time>" and "resume-automation: <id>" on success.
+# When scheduling fails, it prints "reset-at: <ISO time> (not queued)" and exits 1.
 
 here=$(cd "$(dirname "$0")" && pwd)
 usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> [--provider P] --drop <command>... | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
@@ -242,6 +243,83 @@ read_head() {
   fi
 }
 
+orphans="$state/$prov.orphans"
+
+list_automations() {
+  local out fields
+  if ! out=$(orca_ --full automations list --json) ||
+    ! fields=$(printf '%s\n' "$out" | awk -f "$here/json-fields.awk") ||
+    ! grep -qxF $'/ok\tliteral\ttrue' <<< "$fields"; then
+    echo "resume.sh: could not list Orca automations" >&2
+    return 1
+  fi
+  automations=$(printf '%s\n' "$fields" | awk -F '\t' '
+    $1 ~ /^\/result\/automations\/[0-9]+\/(id|name)$/ && $2 == "string" {
+      split($1, path, "/")
+      if (path[5] == "id" && $3 ~ /^[[:alnum:]_][[:alnum:]_-]*$/) ids[path[4]] = $3
+      if (path[5] == "name") names[path[4]] = $3
+    }
+    END { for (i in ids) printf "%s\t%s\n", ids[i], names[i] }
+  ')
+}
+
+remove_automation() {
+  local out fields
+  out=$(orca_ --full automations remove "$1" --json) &&
+    fields=$(printf '%s\n' "$out" | awk -f "$here/json-fields.awk") &&
+    grep -qxF $'/ok\tliteral\ttrue' <<< "$fields" &&
+    grep -qxF $'/result/removed\tliteral\ttrue' <<< "$fields"
+}
+
+retry_orphans() {
+  [ -s "$orphans" ] || return 0
+  local id tmp
+  tmp=$(mktemp "$orphans.XXXXXX") || return 1
+  while IFS= read -r id || [ -n "$id" ]; do
+    id=${id%$'\r'}
+    if [[ "$automations" == "$id"$'\t'* || "$automations" == *$'\n'"$id"$'\t'* ]]; then
+      if ! remove_automation "$id" && ! printf '%s\n' "$id" >> "$tmp"; then
+        rm -f -- "$tmp"
+        return 1
+      fi
+      # This list is a snapshot. An orphan stays out of the scheduling decision even if
+      # removal failed again, so it is neither kept nor removed twice in this call.
+      automations=$(printf '%s\n' "$automations" | awk -F '\t' -v id="$id" '$1 != id')
+    fi
+  done < "$orphans"
+  if [ -s "$tmp" ]; then
+    mv -f -- "$tmp" "$orphans" || { rm -f -- "$tmp"; return 1; }
+  else
+    rm -f -- "$tmp" "$orphans"
+  fi
+}
+
+create_automation_id() {
+  local token previous= key= depth=0
+  local -a objects
+  # Tokenize JSON strings whole so a prompt or a nested object cannot supply the id.
+  while IFS= read -r token; do
+    case "$token" in
+      '{'|'[') depth=$((depth + 1)); objects[depth]=$token$key ;;
+      '}'|']') depth=$((depth - 1)) ;;
+      ':') key=$previous; continue ;;
+      \"*)
+        if [ "$depth" = 3 ] && [ "${objects[1]}" = '{' ] &&
+          [ "${objects[2]}" = '{"result"' ] && [ "${objects[3]}" = '{"automation"' ] &&
+          [ "$key" = '"id"' ]; then
+          printf '%s\n' "$token" | sed -nE 's/^"([[:alnum:]_][[:alnum:]_-]*)"$/\1/p'
+          return
+        fi ;;
+    esac
+    previous=$token
+    key=
+  done < <(printf '%s' "$1" | tr -d '\r\n' | grep -oE '"([^"\\]|\\.)*"|[][{}:,]')
+}
+
+if { [ "$run" = 1 ] || [ "$drop" = 1 ]; } && [ -s "$orphans" ]; then
+  if list_automations; then retry_orphans || exit 1; fi
+fi
+
 if [ "$run" = 1 ]; then
   read_head || exit 1
   echo "provider: $prov"
@@ -294,52 +372,118 @@ if [ "$drop" = 1 ]; then
   exit 0
 fi
 
+epoch_of() {
+  date -d "$1" +%s 2>/dev/null ||
+    date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null
+}
+
+date_at() {
+  local seconds=$1
+  shift
+  date -d "@$seconds" "$@" 2>/dev/null || date -r "$seconds" "$@"
+}
+
 [ $# -ge 1 ] || usage; at=$1; shift
-epoch=$(date -d "$at" +%s 2>/dev/null) || { echo "resume.sh: not a time: $at" >&2; exit 2; }
+epoch=$(epoch_of "$at") || { echo "resume.sh: not a time: $at" >&2; exit 2; }
 now=$(date +%s); [ "$epoch" -lt $((now + 60)) ] && epoch=$((now + 60))
-iso=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)
+iso=$(date_at "$epoch" -u +%Y-%m-%dT%H:%M:%SZ) || exit 1
 
 if [ $# -gt 0 ]; then
   line=$(printf '%q ' "$@"); line=${line% }
   append_line "$queue" "$line" -e "$inflight$line" || exit 1
 fi
 
+schedule_failed() { echo "reset-at: $iso (not queued)"; exit 1; }
+list_automations && retry_orphans || schedule_failed
+
+name="orchestrator-resume ${ws##*/} $prov"
+saved_id= old= kept= candidates=()
 if [ -f "$idf" ]; then
-  read -r id old < "$idf"
-  if [ -n "$id" ] && orca automations list --json 2>/dev/null | grep -q "$id"; then
-    oe=$(date -d "$old" +%s 2>/dev/null || echo 0)
-    if [ "$oe" -le "$epoch" ]; then echo "resume-at: $old"; echo "resume-automation: $id (kept)"; exit 0; fi
-    orca_ automations remove "$id" >/dev/null 2>&1
+  read -r saved_id old < "$idf"
+  saved_id=${saved_id%$'\r'}
+  old=${old%$'\r'}
+fi
+# Only the local receipt gives us a confirmed time. Treat a matching name without that
+# receipt as later and replace it, since keeping it could miss the requested wake.
+while IFS=$'\t' read -r id listed_name; do
+  [ -n "$id" ] || continue
+  [ "$id" = "$saved_id" ] || [ "$listed_name" = "$name" ] || continue
+  candidates+=("$id")
+  if [ "$id" = "$saved_id" ] && [ -n "$old" ] &&
+    old_epoch=$(epoch_of "$old") && [ "$old_epoch" -le "$epoch" ]; then
+    kept=$id
   fi
-  rm -f "$idf"
+done <<< "$automations"
+
+if [ -z "$kept" ]; then
+  skill=$(cd "$here/.." && pwd) || schedule_failed
+  prompt="Continue where you left off. Usage-limit queue due: run bash \"$skill/scripts/resume.sh\" \"$ws\" --run $prov."
+  bot=$(field /bot)
+  if [ -n "$bot" ]; then
+    destination=(--bot "$bot" --runs-in chat --once --by "$iso")
+  else
+    role=super
+    [ "$(field /level)" != sub ] || role=sub
+    agent=$(field "/agents/$role/agent")
+    [ -n "$agent" ] || agent=$(field /agents/default/agent)
+    tier=$(field "/agents/$role/tier")
+    super_cfg=
+    if super=$(find_super) && [ "$super" != "$ws" ]; then
+      super_cfg=$(awk -f "$here/json-fields.awk" "$super/.orchestrator.json") || super_cfg=
+      [ -n "$agent" ] || agent=$(cfg=$super_cfg field "/agents/$role/agent")
+      [ -n "$agent" ] || agent=$(cfg=$super_cfg field /agents/default/agent)
+      [ -n "$tier" ] || tier=$(cfg=$super_cfg field "/agents/$role/tier")
+    fi
+    agent=${agent:-claude}
+    tier=${tier:-standard}
+    model=$(field "/tiers/$agent/$tier/model")
+    effort=$(field "/tiers/$agent/$tier/effort")
+    if [ -z "$model" ] && [ -n "$super_cfg" ]; then
+      model=$(cfg=$super_cfg field "/tiers/$agent/$tier/model")
+      effort=$(cfg=$super_cfg field "/tiers/$agent/$tier/effort")
+    fi
+    if ! [[ "$model" =~ ^[[:alnum:]_./:+-]+$ && "$effort" =~ ^[[:alnum:]_-]*$ ]]; then
+      echo "resume.sh: set a valid model and optional effort at tiers.$agent.$tier" >&2
+      schedule_failed
+    fi
+    agent_args="--model $model"
+    [ -z "$effort" ] || agent_args+=" --effort $effort"
+    # --once is for bots only. The date in the cron limits it to one run each year,
+    # and --run removes the automation.
+    cron=$(date_at "$epoch" +'%M %H %d %m *' | sed -E 's/(^| )0([0-9])/\1\2/g')
+    [ -n "$cron" ] || schedule_failed
+    destination=(--provider "$agent" --workspace "path:$ws" --workspace-mode existing --reuse-session
+      --trigger "$cron" "--extra-agent-args=$agent_args")
+  fi
 fi
 
-bot=$(field /bot)
-prompt="Sigue"   # what to run is in the woken session's reload (reload.sh, "Usage limit")
-name="orchestrator: resume after the $prov usage limit"
-if [ -n "$bot" ]; then
-  out=$(orca_ automations create --name "$name" --bot "$bot" --runs-in chat --once --by "$iso" --prompt "$prompt" --json 2>&1)
-else
-  agent=$(field /agents/super/agent)
-  [ -n "$agent" ] || agent=$(field /agents/default/agent)
-  agent=${agent:-claude}
-  tier=$(field /agents/super/tier)
-  tier=${tier:-standard}
-  model=$(field "/tiers/$agent/$tier/model")
-  effort=$(field "/tiers/$agent/$tier/effort")
-  if ! [[ "$model" =~ ^[[:alnum:]_./:+-]+$ && "$effort" =~ ^[[:alnum:]_-]*$ ]]; then
-    echo "resume.sh: set a valid model and optional effort at tiers.$agent.$tier" >&2
-    exit 1
-  fi
-  agent_args="--model $model"
-  [ -z "$effort" ] || agent_args+=" --effort $effort"
-  # --once is for bots only: a cron with the day and the month, which --run removes first
-  cron=$(date -d "@$epoch" +"%-M %-H %-d %-m *")
-  out=$(orca_ automations create --name "$name" --provider "$agent" --workspace "path:$ws" --trigger "$cron" --extra-agent-args="$agent_args" --prompt "$prompt" --json 2>&1)
+for id in "${candidates[@]}"; do
+  [ "$id" = "$kept" ] && continue
+  remove_automation "$id" || append_line "$orphans" "$id" || schedule_failed
+done
+if [ -n "$kept" ]; then
+  echo "resume-at: $old"
+  echo "resume-automation: $kept (kept)"
+  exit 0
 fi
-# the first "id" is the request's, the second the automation's
-id=$(printf '%s' "$out" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | sed -n 2p)
-if [ -z "$id" ]; then echo "resume.sh: Orca did not create the automation: $out" >&2; echo "resume-at: $iso"; exit 1; fi
-printf '%s %s\n' "$id" "$iso" > "$idf"
-echo "resume-at: $iso"; echo "resume-automation: $id"
+rm -f -- "$idf" || schedule_failed
+
+# Orca chooses the precheck shell, which may lack Git Bash. A skipped cron run would not
+# recur for a year. --run checks the quota itself and rearms on exit 3.
+if out=$(orca_ --full automations create --name "$name" "${destination[@]}" --prompt "$prompt" --json); then
+  id=$(create_automation_id "$out")
+else
+  id=
+fi
+if [ -z "$id" ]; then
+  echo "resume.sh: Orca did not create the automation: $out" >&2
+  schedule_failed
+fi
+tmp=$(mktemp "$idf.XXXXXX") || schedule_failed
+if ! { printf '%s %s\n' "$id" "$iso" > "$tmp" && mv -f -- "$tmp" "$idf"; }; then
+  rm -f -- "$tmp"
+  schedule_failed
+fi
+echo "resume-at: $iso"
+echo "resume-automation: $id"
 exit 0

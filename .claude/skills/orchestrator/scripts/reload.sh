@@ -144,7 +144,7 @@ if [ "$level" = sub ]; then
   fi
 fi
 
-# Usage limit: what a "Sigue" from the resume automation runs (context.md, "Resuming on its own").
+# Usage limit: what the resume automation runs (context.md, "Resuming on its own").
 # Printed only when the current folder has a queued command or an open checkpoint.
 limit=""
 resume_state=state/resume
@@ -154,7 +154,7 @@ for q in "$resume_state"/*.queue; do
   idf="$resume_state/$p.automation"
   at="no automation: due now"; [ -f "$idf" ] && at="automation at $(cut -d' ' -f2 "$idf")"
   resume_command=$(printf '%q ' bash "$here/resume.sh" "$PWD" --run "$p")
-  limit+="- $p: $(grep -c . "$q") queued command(s), $at. When it is due (a \"Sigue\" from it, or the time has passed): run \`${resume_command% }\`."$'\n'
+  limit+="- $p: $(grep -c . "$q") queued command(s), $at. When the queue is due, run \`${resume_command% }\`."$'\n'
 done
 checkpoints=$(bash "$here/continuation.sh" show . 2>/dev/null)
 if [ -n "$checkpoints" ]; then
