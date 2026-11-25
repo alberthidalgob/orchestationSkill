@@ -58,7 +58,7 @@ cfg=$(tr -d '\r' < .orchestrator.json)
 jget() { printf '%s' "$cfg" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1; }
 level=$(jget level); name=$(jget name)
 
-MAX_LINES=${RELOAD_MAX_LINES:-80}
+MAX_LINES=${RELOAD_MAX_LINES:-50}
 # Antigravity re-injects the block at every user turn: there it is compact (fewer lines,
 # no project map check); the rest stays in the files.
 compact=0; [ "$source" = "turn start" ] && compact=1
@@ -87,7 +87,7 @@ headers() { # only the ### entries of a file (issues, notes)
 
 show_focus() {
   # The super records open decisions alongside the task in focus (super-bot.md).
-  show "Focus" state/focus.md "$(cap 40 15)"
+  show "Focus" state/focus.md "$(cap 40 10)"
 }
 
 # A sub out of focus must not end a turn quietly (roles/sub.md, references/pile.md).
@@ -115,7 +115,7 @@ show_full_memory() {
     bash "$here/pile.sh" count . 2>/dev/null || echo "(pile.sh not available)"
   fi
 
-  show "Open tasks" state/tasks.md "$(cap "$MAX_LINES" 30)"
+  show "Open tasks" state/tasks.md "$(cap "$MAX_LINES" 20)"
   show "Open sessions" state/sessions.md "$(cap 40 20)"
   [ "$level" = sub ] && show "Prime branches" state/branches.md 30
   headers "Known issues" state/issues.md
