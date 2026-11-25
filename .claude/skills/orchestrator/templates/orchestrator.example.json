@@ -1,7 +1,6 @@
 {
   "level": "super",
   "name": "super-orchestrator",
-  "bot": "<the super bot's name in Orca, if the super runs as one; leave out otherwise>",
   "language": {
     "conversation": "<language to talk to the user, e.g. es>",
     "files": "en"
@@ -13,7 +12,7 @@
   "agents": {
     "default": { "agent": "claude" },
     "super": { "tier": "standard" },
-    "sub": { "agent": "claude", "tier": "strong" },
+    "sub": { "agent": "claude", "tier": "standard" },
     "spec": { "agent": "claude", "tier": "standard" },
     "test": { "agent": "claude", "tier": "standard" },
     "code": { "agent": "claude", "tier": "standard" },
@@ -36,7 +35,7 @@
       "strong": { "model": "<model id>" }
     }
   },
-  "debug": true,
+  "debug": false,
   "review": { "enabled": true, "phases": ["spec", "code"] },
   "limits": {
     "open_subs": 4,

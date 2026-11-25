@@ -8,7 +8,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
 ```
 <workspace>\                     the super: a local git repository, no remote
-├── .git\ · .gitignore            ignores subs/ (each sub has its own repository)
+├── .git\ · .gitignore            ignores subs/ (each sub has its own repository) and the usage-limit state (state/resume/, .launch.lock/, launches/, continuation/)
 ├── AGENTS.md · CLAUDE.md         the role rules; here CLAUDE.md is a full copy of AGENTS.md, with no import (agent-support.md)
 ├── .orchestrator.json            level: super, projects, agents
 ├── .claude\settings.json         automatic memory off, and the reload hook (memory.md)
@@ -17,7 +17,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 ├── memory\                       what was learned: contracts, signals, lessons
 └── subs\
     └── <project>\                one sub per project: its own local git repository
-        ├── .git\ · .gitignore    ignores views/
+        ├── .git\ · .gitignore    ignores views/ and the usage-limit state (state/resume/, .launch.lock/, launches/, continuation/)
         ├── AGENTS.md · CLAUDE.md its own copies
         ├── .orchestrator.json    level: sub, its project, tests, promotion
         ├── .claude\settings.json its own copy: the workspace's does not reach it
@@ -65,26 +65,26 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 6. **Ask for the agents per role**, or use the defaults of the template (`claude` for every role). Mention that different agents for the test and code sessions make blind tests more independent. Ask for the limits too, or keep the template's (`open_subs`, `parallel_workers`).
 
 7. **Create the workspace:**
-   - `AGENTS.md`: a copy of `templates/AGENTS.md` (the role rules). `CLAUDE.md`: **another full copy of `templates/AGENTS.md`, not `templates/CLAUDE.md`**. Every sub's session also reads the workspace's `CLAUDE.md`, because it is in a parent folder; an `@AGENTS.md` import there points outside the sub's repository, and Claude Code stops the sub at start to ask whether to allow it (seen 2026-11-19, Claude Code 2.1.328). With the rules written in full there is nothing to import. Subs keep `templates/CLAUDE.md`: their import stays inside their own folder,
-   - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the languages, projects, agents and limits chosen. In JSON a Windows path needs forward slashes (`C:/Git/x`) or doubled backslashes (`C:\\Git\\x`); a single backslash makes the file invalid (seen in the alpha). After writing it, check that it parses (`node -e`, `jq` or PowerShell `ConvertFrom-Json`, whichever is there),
-   - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace and reloads the memory files at every session start and compaction (`memory.md`, "When to read"). Its hook runs `$HOME/.claude/skills/orchestrator/scripts/reload.sh`; if the skill is installed elsewhere, write the absolute path of its `scripts/reload.sh` instead,
+   - `AGENTS.md`: a copy of `templates/AGENTS.md` (the role rules). `CLAUDE.md`: **another full copy of `templates/AGENTS.md`, not `templates/CLAUDE.md`**. Every sub's session also reads the workspace's `CLAUDE.md`, because it is in a parent folder; an `@AGENTS.md` import there points outside the sub's repository, and Claude Code stops the sub at start to ask whether to allow it. With the rules written in full there is nothing to import. Subs keep `templates/CLAUDE.md`: their import stays inside their own folder,
+   - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the languages, projects, agents and limits chosen. In JSON a Windows path needs forward slashes (`C:/Git/x`) or doubled backslashes (`C:\\Git\\x`); a single backslash makes the file invalid. After writing it, check that it parses (`node -e`, `jq` or PowerShell `ConvertFrom-Json`, whichever is there),
+   - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace and reloads the memory files at every session start and compaction (`memory.md`, "When to read"). The setup renders it with `bash <skill folder>/scripts/render.sh templates/claude-settings.json <out>`, which writes the absolute paths of bash and of the skill folder wherever it is installed,
    - `.agents\hooks.json`: as for a sub (`create-sub-orchestrator.md`, step 2), so the super can also run on Antigravity,
    - empty `state\`, `reports\`, `memory\` and `subs\` folders,
-   - `.gitignore` with `subs/`,
+   - `.gitignore` with `subs/`, `state/resume/`, `state/.launch.lock/`, `state/launches/` and `state/continuation/` (the usage-limit state, never committed) and `state/.statusline.cache*` (the status line cache),
    - `.gitattributes` with `* text=auto eol=lf`, so commits print no line-ending warnings on Windows,
    - a local git repository: `git init`, with no remote.
 
-8. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`, then name the entry `super · orchestrator` (`orca project setup-update --setup <repo id> --display-name "super · orchestrator" --json`), so it stands apart from the projects and the subs. Orca may list it as `git` instead, because the workspace is a git repository; that is harmless (seen in the alpha). If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
+8. **Register it in Orca** as a folder workspace: `orca repo add --path <workspace> --kind folder --json`, then name the entry `super · orchestrator` (`orca project setup-update --setup <repo id> --display-name "super · orchestrator" --json`), so it stands apart from the projects and the subs. Orca may list it as `git` instead, because the workspace is a git repository; that is harmless. If Orca is not available, say so: the user can still open Claude Code there by hand, but sessions cannot be launched (see `SKILL.md`).
 
 9. **Record the setup** as the first decision in the new workspace's `reports\decisions.md` (path, projects, agents, decided by the user), and the first lines of `reports\index.md`. Then make the first commit of the workspace's repository.
 
-10. **Open the super for the user**, only after everything above is committed: the setup session writes nothing in the workspace after the super starts (seen in the alpha: a late commit made the super's Health warning stale, SI-002). Recommended: **as an Orca bot**, with items and buttons for the user's decisions and its card in Activity. The user creates the bot in Orca and names it; then follow "Setting it up" in `super-bot.md`. Otherwise, as a terminal, so its session has a terminal handle for its lock (`SKILL.md`):
+10. **Open the super for the user**, only after everything above is committed: the setup session writes nothing in the workspace after the super starts. Recommended: **as an Orca bot**, with items and buttons for the user's decisions and its card in Activity. The user creates the bot in Orca and names it; then follow "Setting it up" in `super-bot.md`. Otherwise, as a terminal, so its session has a terminal handle for its lock (`SKILL.md`):
 
     ```
-    orca agent launch --agent <super agent> --worktree path:<workspace> --model <resolved model> --effort <resolved effort> --surface terminal --focus --json
+    bash "{skill folder}/scripts/orca.sh" "{workspace}" agent launch --agent "{super agent}" --worktree "path:{workspace}" --model "{resolved model}" --effort "{resolved effort}" --surface terminal --focus
     ```
 
-    Resolve the agent from `agents.super.agent`, then `agents.default.agent`. Resolve the tier from `agents.super.tier`, default `standard`, and take `model` and optional `effort` from `tiers[agent][tier]`. Omit `--effort` when absent. In `.orchestrator.json`, `agents.sub.tier` defaults to `strong` (D-042). The user guides the super's decisions and the super passes their reasoning to the subs, who know their projects and do the project-level reasoning.
+    Resolve the agent from `agents.super.agent`, then `agents.default.agent`. Resolve the tier from `agents.super.tier`, default `standard`, and take `model` and optional `effort` from `tiers[agent][tier]`. Omit `--effort` when absent. In `.orchestrator.json`, `agents.sub.tier` defaults to `standard`: a sub uses `strong` for one step at a time (`SKILL.md`, "Choosing the agent and the model").
 
     Tell the user that this new session is the super-orchestrator, and that the current session is not: its role comes from where it was started. If Orca is not available, tell the user to open Claude Code in the workspace by hand.
 
@@ -93,41 +93,49 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 Done by the super, at setup or later, always with the user's OK (it gives read permission).
 
 1. **Add it to `projects`** in the super's `.orchestrator.json`, and record the decision.
-2. **Register it in Orca as a git repository**, so Orca can create worktrees from it:
+2. **Select, stage and verify its icon** using [Icons at registration](#icons-at-registration). Check for an existing Orca entry first. Stage the selected PNG before the first registration when the super is creating the repository. For an existing checkout, use its existing artwork or the Orca settings path.
+
+   **Register the project as a git repository** so Orca can create worktrees:
    ```
-   orca repo add --path <project path> --kind git --json
+   orca repo add --path "{project path}" --kind git --json
    ```
-   If it is already registered (`orca repo list --json`), skip this.
-3. **Check where Orca creates worktrees.** With Orca's workspace directory set to the folder that holds the projects and nesting on, a new worktree lands inside the project's own folder (`<project>\<name>`) and shows up there as an untracked folder (seen in the alpha). Create one throwaway worktree and look at its path:
+   If it is already registered (`orca repo list --json`), reuse the entry. In either case, record the verified icon status in the onboarding decision.
+3. **Check where Orca creates worktrees.** With Orca's workspace directory set to the folder that holds the projects and nesting on, a new worktree lands inside the project's own folder (`<project>\<name>`) and shows up there as an untracked folder. Create one throwaway worktree and look at its path:
    ```
-   orca worktree create --name location-check --repo path:<project> --setup skip --no-parent --json
-   orca worktree rm --worktree path:<path from the answer> --force --delete-branch --json
+   bash "{skill folder}/scripts/orca.sh" "{workspace}" worktree create --name location-check --repo "path:{project}" --setup skip --no-parent
+   bash "{skill folder}/scripts/orca.sh" "{workspace}" worktree rm --worktree "path:{path from the answer}" --force --delete-branch
    ```
-   If the path is inside the project, move the project's worktrees out, with the user's OK. Orca's CLI sets it per project (verified 2026-11-19):
+   If the path is inside the project, move the project's worktrees out, with the user's OK. Orca's CLI sets it per project:
    ```
-   orca project setup-update --setup <repo id> --worktree-base-path <folder outside the projects> --json
+   bash "{skill folder}/scripts/orca.sh" "{workspace}" project setup-update --setup "{repo id}" --worktree-base-path "{folder outside the projects}"
    ```
    The repo id is the `id` in `orca repo show --repo path:<project> --json` (`result.repo.id`). Use one shared folder for every project, for example `C:\Git\orca-worktrees`: Orca puts each worktree in `<folder>\<project>\<name>`. Create the throwaway worktree again to check it, then remove it. Record the change as a decision.
 4. **No setup script is needed for the orchestrator.** Worktrees of the same repository share Claude Code's automatic memory (verified), so a test session and a code session would share what they remember. The sub turns the memory off itself in every worktree, before starting the worker (`roles/sub.md`, step 4). Earlier alphas used a setup script in Orca for this: it failed on Windows (Orca runs setup scripts with `cmd.exe /c`), and the CLI cannot set it. If a project still has that script from an earlier alpha, ask the user to remove it in the Orca app and set agent startup back to start immediately. A setup script of the project's own (installing dependencies, for example) stays.
 
 ## Creating a new project
 
-When the user wants a project that does not exist yet, the super creates its empty repository, with the user's OK on its name, path and remote. This is the one exception to critical rule 3: the super writes outside its folder only to create the repository, and never adds code (SI-008).
+When the user wants a project that does not exist yet, the super creates its empty repository, with the user's OK on its name, path and remote. This is the one exception to critical rule 3: the super writes outside its folder only to create the repository, and never adds code.
 
 1. `git init -b <default branch> <path>`, then an empty first commit (`git -C <path> commit --allow-empty -m "Initial commit"`), so the default branch exists for worktrees.
 2. A remote only if the user asks for one: `gh repo create <owner>/<name> --private --source <path> --push`. Secrets never go in it.
-3. **Its icon**, with the user's OK on the picture: copy one from `templates/gallery/` (pixel art, 256 px PNG) to `<path>/icon.png` and commit it, **before** `orca repo add`. Orca looks for a project's icon in its checkout (`icon.png`, `logo.png`, `favicon.png`, `public/…` and similar, PNG or WebP up to 256 KB) only when the repository is added; a repository with a GitHub upstream gets its GitHub avatar instead (Orca 1.4.266, seen by the super bot, SB-011).
-4. Add it as in "Adding a project", record the decision, and create its sub (`create-sub-orchestrator.md`). Its onboarding is that of an empty project (`project-onboarding.md`).
+3. Add it as in "Adding a project". For a selected file icon, copy it to the new root as `icon.png` and commit it locally before `orca repo add`. Record the icon status, then create its sub (`create-sub-orchestrator.md`). Its onboarding is that of an empty project (`project-onboarding.md`).
 
-## Project icons and colours
+## Icons at registration
 
-- **New project:** an icon from the gallery, as above.
-- **A project already in Orca:** the skill never writes in its repository, and Orca would not pick a new `icon.png` up anyway. The user picks the picture in the project's settings in Orca (a PNG up to 256 KB, kept in Orca's profile); offer the gallery's pictures for it. With a GitHub remote, Orca shows its GitHub avatar.
+- **Select the icon.** Preserve a user-selected icon, existing artwork or a GitHub avatar the user wants to keep. Offer the PNGs in `templates/gallery/` and confirm the picture with the user, using an approved standing choice in autonomous mode. Record an explicit decision to keep Orca's default if the user declines a picture. Select the sub's icon independently of the managed project's icon.
+- **Stage before the first add.** For a new project or sub folder with a selected file icon, copy the PNG (up to 256 KiB) to the exact registration root as `icon.png` and include it in the setup commit. Preserve any existing `icon.png`. For a GitHub avatar or default choice, omit the copy. For an existing checkout outside the super's workspace, preserve the checkout and use the settings path if needed. For an already registered entry, keep its icon and skip staging and re-registration.
+- **Verify after registration.** Run `orca repo show --repo id:<repo id> --json` and inspect `result.repo.repoIcon`. A staged root PNG should report `type: image`, `source: file` and `label: icon.png`. Other checkout images can take precedence. When preserving a GitHub avatar, check the project card if the field omits the automatically displayed avatar. Record the selection, repo ID and observed status in the onboarding decision. Include the actual source and label when present, or record the default choice, or mark the icon pending with the reason and next action. Missing, unexpected or unreadable metadata leaves the selected icon unverified.
+- **Use Orca's project settings when file detection is unavailable or the selected image was missed.** In the registered entry's settings, have the user choose the desired PNG (up to 256 KiB) using the project icon picker. Offer the gallery; keep any existing icon until the user approves a change. The desktop picker and repo update path are present in Orca 1.4.272. Re-run `repo show` afterwards and record the result. If the settings change or verification is still pending, carry that status in the onboarding decision.
+
+**Observed:** a root `icon.png` on Git registration in Orca 1.4.266. The installed Orca 1.4.272 registration implementation calls the same local file detector for both `--kind git` and `--kind folder` and reuses existing registrations before detection. The detector checks PNG and WebP candidates up to 256 KiB, including root `icon.png`. Detection can differ by execution host, so verify each registered entry.
+
+## Colours
+
 - **Colour:** Orca's entries take a colour in the app; no CLI sets it. The setup can suggest one per role from Orca's badge palette: grey `#737373`, red `#ef4444`, orange `#f97316`, yellow `#eab308`, green `#22c55e`, teal `#14b8a6`, violet `#8b5cf6`, pink `#ec4899` (for example red for the super, orange for the subs, the same as the status line).
-- `templates/gallery/` holds pixel-art icons with their SVG: chest, tie, flask, orchestrator, camera, car, plant, polaroids. Add new ones the same way: 16×16 pixel art, exported at 256 px.
 
 ## Later changes
 
 - **Remove a project:** edit the super's `.orchestrator.json` with the user's OK, and record it as a decision. Close its sub's session first; its folder stays unless the user decides otherwise.
 - **Change the languages or the limits:** edit the super's `.orchestrator.json` with the user's OK, and send the new values to every sub, which copies them into its own file.
 - **Move the workspace:** close every sub first, move the folder, register the new paths in Orca (the workspace and each sub's folder), and remove the old entries once it is confirmed that removing an entry does not delete the folder (`create-sub-orchestrator.md`). The subs' files need no change: they find their super by walking up.
+- **Upgrade an existing workspace:** a workspace and its subs made before the status line cache have no `state/.statusline.cache*` line in their `.gitignore`. Add it by hand to the workspace's and to each sub's `.gitignore`. Without it the cache shows as an uncommitted change, though Health ignores it.

@@ -5,7 +5,7 @@ How the super keeps the thread with the user while several subs work at once. Tw
 - **The focus project talks directly.** The sub of the project in focus and the super talk through Orca, as usual.
 - **Everything else goes to the pile.** The other subs never write to the super: they leave their items in the pile, and the super takes them when it is free. Nothing a sub has to say interrupts the super.
 
-Nothing a sub sends is urgent. A sub that cannot go on marks its item `waiting` and works on something else of its task meanwhile, or stays idle.
+Nothing a sub sends is urgent. A sub that cannot go on marks its item `waiting` and works on something else of its task meanwhile. When it has nothing else to do, it ends its turn the way "Closing a turn: worker_done or ask" says, never by staying idle.
 
 ```
 user ⇄ super ──── takes the next item ────► pile (pile.sh list)
@@ -21,7 +21,7 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
 
 - The **focus** is the task the user and the super are working on now, identified by its task ID. There is at most one. A task can involve several projects: each of them is in focus for that task.
 - If the user is talking about a project before any task exists for it, the focus is that project, with no task.
-- **Setup:** while the user and the super work on the workspace itself (configuration, new projects or subs, the skill's feedback), the focus is `setup`: no sub is in focus, and every sub uses the pile. `state/focus.md` says `- Setup: since <time>`. It starts when the user starts configuring or asks for it, and ends when the user goes back to a task; then offer to take the pile (SM-009).
+- **Setup:** while the user and the super work on the workspace itself (configuration, new projects or subs, the skill's feedback), the focus is `setup`: no sub is in focus, and every sub uses the pile. `state/focus.md` says `- Setup: since <time>`. It starts when the user starts configuring or asks for it, and ends when the user goes back to a task; then offer to take the pile.
 - The focus is set when the user starts talking about a task or a project, or picks an item of the pile.
 - It is stored in `state/focus.md`, so it survives a restart or a compaction: the task ID and its projects (or the project), and since when. Read it at session start.
 - **Tell the subs.** When the focus changes, send each sub that enters it `[<task ID>] in focus: report directly`, and each sub that leaves it `[<task ID>] out of focus: use the pile`. The sub records it in its `state/focus.md`.
@@ -30,7 +30,7 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
 
 The pile is the open items of every sub, kept in files. Each sub appends to its own **outbox**, `<sub folder>/reports/outbox.md`, so each orchestrator keeps writing only in its own folder. The super closes an item by writing it in its own `reports/pile-log.md`. Both files are append-only; nothing is edited or deleted.
 
-`scripts/pile.sh` does all of it, with only bash, grep, sed and awk. It lives in the skill's folder, not in the workspace or the sub: run it as `bash <skill folder>/scripts/pile.sh` (for Claude Code, `~/.claude/skills/orchestrator/scripts/pile.sh`), and write that full path in every specification (SI-014):
+`scripts/pile.sh` does all of it, with only bash, grep, sed and awk. It lives in the skill's folder, not in the workspace or the sub: run it as `bash <skill folder>/scripts/pile.sh` (for Claude Code, usually `~/.claude/skills/orchestrator/scripts/pile.sh`), and write that full path in every specification:
 
 | Who | Command | What it does |
 |-----|---------|--------------|
@@ -61,6 +61,15 @@ An item in the outbox:
 
 The message follows `communication.md`: reports compact with the status first; questions and decisions in full sentences, with the options and a recommendation. Every item names its task ID; a message about two tasks is two items.
 
+## Closing a turn: worker_done or ask
+
+Orca wakes the super each time any sub ends a turn. A sub out of focus that only "stays idle" also raises "stopped without reporting". So a sub never ends a turn quietly. Before it asks or reports, it checks its `state/focus.md`. An unknown or stale focus counts as out of focus. An independent sub has no Dispatch, so Orca raises no "stopped without reporting" for it and sends no `worker_done` into the super's Run: it closes the same way by mailing the super a `worker_done`-shaped report (outcome, pile ID, three sentences) or its question (`communication.md`, "Messages to subs"), and it still never ends a turn quietly.
+
+- **In focus:** ask with `orca orchestration ask`, or report as `communication.md` says.
+- **Out of focus, with a question:** `pile.sh add <your folder> <task ID> question waiting`, then `ask` or wait, as this file says.
+- **Out of focus, done:** add the full report to the pile first (`pile.sh add <your folder> <task ID> report -`). Then send exactly one `worker_done` (an independent sub: the same content as mail to the super) with the outcome, the pile ID and three short sentences. For example: "Task completed. Report queued as P-project-001. No user decision is pending."
+- **The closing message is always required** (`worker_done`, or its mail form for an independent sub), even when the report itself stays in the pile.
+
 ## The order to take items
 
 `pile.sh list` gives it:
@@ -77,20 +86,11 @@ Within each group, the oldest first. The super can take any item out of order wh
 
 - When there is no focus, when the focus ends, or when the user says "next" or asks for the pile.
 - **Never in the middle of the focus:** while the user and the super work on the focus, the pile only shows its counts in the status line.
-- To handle an item: `pile.sh show`, then act. Answer the sub through Orca (`orca orchestration send --to dispatch:<sub>`, starting with the task ID and the item ID); a decision goes to the user first. Then `pile.sh close` with the outcome in a few words, and record any decision in `decisions.md` as usual. Reports can be closed several at once.
+- To handle an item: `pile.sh show`, then act. Answer the sub through Orca: See communication.md, Messages to subs. A decision goes to the user first. Then `pile.sh close` with the outcome in a few words, and record any decision in `decisions.md` as usual. Reports can be closed several at once.
 
 ## The super asks the subs at any time
 
-The super can send any sub a task or a question whenever it wants, in or out of focus (`task-spec.md`).
-
-Each question gets an ID, `Q-NNN`, and is listed as open in `state/focus.md` (who, what, when, for which task, and whether it interrupts). The super decides, for each question to a sub out of focus, whether its answer **interrupts**:
-
-- `interrupt: yes`: the sub answers directly through Orca, and the super handles the answer when it arrives. For something the super needs now.
-- `interrupt: no` (the default out of focus): the sub answers with `pile.sh add <its folder> <task ID> answer - Q-NNN`, and the answer waits first in the pile.
-
-A question to the focus project always gets its answer directly. Remove the question from `focus.md` when its answer is handled.
-
-The question message says it explicitly: `[<task ID>] Q-007 · interrupt: no · <question>`.
+The super can send any sub a task or a question whenever it wants, in or out of focus (`task-spec.md`). Each question gets an ID, `Q-NNN`, and is listed as open in `state/focus.md` (who, what, when, for which task, and whether it interrupts). Remove the question from `focus.md` when its answer is handled. See communication.md, Messages to subs.
 
 ## What reaches the super directly
 
@@ -98,7 +98,7 @@ Only these wake the super with content:
 - messages from a sub about the focus task (or the focus project, when the focus has no task),
 - answers to questions marked `interrupt: yes`.
 
-**Orca still wakes the super** when any sub ends a turn: that is how Orca works, and it cannot be turned off from the skill. When the notice comes from a sub out of focus, the super does not show it, does not act on it and does not read the sub's output: its content is in the pile. It ends its turn with no reply: in Claude Code the status line refreshes by itself; with another agent, only the short status line. A sub that reported directly while out of focus is reminded once to use the pile.
+**Orca still wakes the super** when a sub that has a Dispatch ends a turn, and an independent sub's mail wakes it the same way: that is how Orca works, and it cannot be turned off from the skill. That is why a sub out of focus closes every turn with a `worker_done` or an `ask` ("Closing a turn: worker_done or ask"). When the notice comes from a sub out of focus, the super does not show it, does not act on it and does not read the sub's output: its content is in the pile. It ends its turn with no reply: in Claude Code the status line refreshes by itself; with another agent, only the short status line. A sub that reported directly while out of focus is reminded once to use the pile.
 
 ## Status line
 
@@ -128,7 +128,6 @@ Empty pile: `── login-sso (A, B) · pile empty ──`. No focus: `── no
    Nothing is left pending in login-sso. What do you want to do?
      1. Next item in the pile
      2. Something else (tell me)
-   ── focus: login-sso (A, B) · pile: 1 answer · 2 questions ──
    ```
 
    - **Next item** takes the first item of `pile.sh list`, and its task gets the focus.

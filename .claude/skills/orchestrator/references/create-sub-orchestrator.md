@@ -7,52 +7,56 @@ Only the super-orchestrator does this.
 1. **Confirm with the user:**
    - the project it manages and its path (one sub per project),
    - the sub's name: the project's name in kebab-case,
-   - read permission for that project.
+   - read permission for that project,
+   - the sub folder's own icon from `templates/gallery/` or a PNG the user chose, following [Icons at registration](workspace-setup.md#icons-at-registration).
 
    In autonomous mode you may create a sub without asking **only if its project is already in your `projects` list**. Reading a project that is not in the list always needs the user's OK (critical rule 5), even in autonomous mode.
 2. **Create the sub's folder** with one call, which also does step 4:
    ```
-   bash <skill folder>/scripts/create-sub.sh <workspace> <sub name> <project path> [<project name>]
+   bash "{skill folder}/scripts/create-sub.sh" "{workspace}" "{sub name}" "{project path}" ["{project name}"] --icon "{absolute PNG path}"
    ```
-   It is re-runnable: it writes only what is missing, never overwrites, commits the skeleton and lists what it wrote and what it kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, the `agents` block. The list below is what it builds, for checking it or doing it by hand. `<workspace>\subs\<name>\` with:
+   Pass `--no-icon` when the user explicitly chooses the default or defers selection. A supplied PNG must be a real PNG of at most 256 KiB. An already staged `icon.png` is kept: if a different PNG is supplied, the script keeps the existing artwork and marks the icon selection as pending. Use `--no-register` if registration must wait, and complete step 4 before launch. The script writes missing skeleton files, commits only the skeleton paths it newly wrote (a rerun leaves unrelated staged changes alone) and lists what it wrote and kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, adjust the inherited `agents` block. For a manual setup, create the same files in `<workspace>\subs\<name>\`:
    - `.orchestrator.json` (template below). Write Windows paths with forward slashes or doubled backslashes, and check that the file parses after writing it (`workspace-setup.md`, step 7),
    - `CONTEXT.md` (template below),
    - `AGENTS.md` and `CLAUDE.md`: copies of `templates/AGENTS.md` (the role rules) and `templates/CLAUDE.md` (which imports it; the import is inside the sub's folder, so it asks nothing). The sub needs its own copies: as its own git repository, some agents stop looking at its root, and Claude Code does not follow the workspace's import from it (`agent-support.md`),
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory and reloads the sub's memory at every session start and compaction (`memory.md`, "When to read"). It must be in the sub's own folder: the workspace's copy does not reach subfolders (verified). Add the equivalent setting of every other agent that can run the sub and has a memory (`agent-support.md`),
    - `.agents\hooks.json`: a copy of `templates/agy-hooks.json` with `<skill folder>` replaced by the absolute path of this skill's folder (forward slashes), so an Antigravity session reloads the sub's memory at each turn (`memory.md`). On macOS and Linux, replace the Git Bash path by `bash`. Check that the file parses. Add it even if the sub runs on Claude today: the agent of a sub can change (`references/context.md`),
    - empty `state\`, `reports\` and `memory\` folders (layout in `workspace-setup.md`),
-   - `.gitignore` with `views/`,
+   - `.gitignore` with `views/`, `state/resume/`, `state/.launch.lock/`, `state/launches/` and `state/continuation/` (the usage-limit state, never committed) and `state/.statusline.cache*` (the status line cache),
    - `.gitattributes` with `* text=auto eol=lf`,
+   - the selected `icon.png` at the folder root, included in the skeleton commit before registration,
    - its own local git repository: `git init`, with no remote, and a first commit of the skeleton. This commit is part of the skeleton, the only thing the super writes in a sub's folder; after it, only the sub commits there. The super's repository ignores `subs/`, so the two never mix, and each keeps its own Claude Code memory space (`memory.md`).
 
-   If `subs\<name>\` already exists, the sub exists: do not create it again, relaunch its session (step 5).
-3. **Record the decision** in your report.
+   If `subs\<name>\` already exists, reuse its folder and icon. Check its existing Orca entry in step 4, then relaunch its session in step 5.
+3. **Record the decision** in your report, including the selected image or explicit default/deferred choice. Complete the icon status after step 4 and before launch.
 4. **Register the sub's folder in Orca as a folder workspace.** Orca only knows the folders registered in it: a folder inside a registered workspace is not one (`--worktree path:<folder>` answers `selector_not_found`).
    ```
-   orca repo add --path <sub folder path> --kind folder --json
+   orca repo add --path "{sub folder path}" --kind folder --json
    ```
-   Then give the entry its own name, so it is not confused with the project's entry (both would be called `<project>`; seen in the alpha):
+   Then give the entry its own name, so it is not confused with the project's entry (both would be called `<project>`):
    ```
-   orca project setup-update --setup <repo id from the answer> --display-name "sub · <name>" --json
+   bash "{skill folder}/scripts/orca.sh" "{your folder}" project setup-update --setup "{repo id from the answer}" --display-name "sub · {name}"
    ```
-5. **Launch the sub's session** in that folder, so it starts there and finds its own `.orchestrator.json` first:
+   Check the script's `Orca repoIcon` line, or run `orca repo show --repo id:<repo id> --json` for a manual setup or an existing registration. Record the result in the decision, including any pending fallback, using [Icons at registration](workspace-setup.md#icons-at-registration). Resolve registration failures before launch. Keep the workspace registered as a folder even if the icon needs the settings picker.
+5. **Launch the sub as an independent session** in that folder, so it starts there and finds its own `.orchestrator.json` first. A sub is not a worker: it has no Dispatch and no Task, and it stays open between tasks (D0-3):
    ```
-   orca orchestration worker-start --spec-file <spec file> --worktree path:<sub folder path> --keep-open --agent <agent> --model <model of its tier> [--effort <level>] --json
+   bash "{skill folder}/scripts/launch.sh" "{your folder}" --independent --spec-file "{spec file}" --agent "{agent}" --worktree "path:{sub folder path}" --model "{model of its tier}" [--effort "{level}"]
    ```
-   - `--keep-open` is required: without it, Orca closes the sub as soon as it reports its first task. The sub must stay open for the next ones. Its dispatch ID, in the receipt, identifies it in its lock (`SKILL.md`).
-   - Record the receipt in `state/sessions.md`: the dispatch ID and the Orca task ID (`task_…`), which a retry needs. If the receipt says `outcome_unknown` or `turn_start_unobserved`, the task may not have reached the sub: follow `references/orca-failures.md`.
+   - `--independent` runs `orca agent launch ... --surface terminal` through the same usage check, launch lock and unknown-model retry as a worker. It takes only `--agent`, `--worktree`, `--spec-file` (sent as `--prompt`) or `--prompt`, `--model` and `--effort`: any `worker-start`-only flag (`--keep-open` included, which a terminal agent does not need) is refused with exit 2. The session stays open until the user closes it. A worker keeps `worker-start` (`references/orca-commands.md`).
+   - On success the script prints `session: term=<handle> pane=<paneKey> op=<operationId>` and then `session-id: <id>` or `session-id: pending (orca agent list --worktree <sel>)`: Orca gives the ID only once the agent first reports, and the script looks it up by pane key for about 20 s. Record in `state/sessions.md` the ID as `orca_session_id:<id>` (or `pending`, to fill in later with `bash "{skill folder}/scripts/session.sh" pane <paneKey> <worktree>`), the terminal handle and the pane key. If the reply is lost, the script prints the `operationId` and the exact `--retry-launch` command: run that, never a fresh launch (`references/orca-failures.md`).
    - Use absolute paths; never `cd` into the sub's folder (`SKILL.md`).
-   - Everything the sub needs at start goes **inside the specification**: never send it a message right after `worker-start` with notes you forgot. A message to a dispatch that has not taken its task yet, or has just finished, can start a second session in the same folder (seen in the alpha, SI-019).
+   - Everything the sub needs at start goes **inside the specification** (`--spec-file`). Later messages go to its session ID (`references/communication.md`, "Messages to subs").
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
-   - The agent and its tier (`strong`: the subs are the ones who think) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
+   - The agent and its tier (`standard`; `strong` only for one step: design, a hard plan, or the analysis of a failure) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
    - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.
-6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`.
+   - An old sub that still has a Dispatch keeps working as before; the user moves it to an independent session at its next task boundary.
+6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`. Tell it also the routing rule: before it asks or reports it checks its focus (unknown or stale counts as out of focus), and out of focus it puts the question or the full report in the pile and ends the turn with an `ask` or one `worker_done` with the pile ID, never by staying idle (`pile.md`, "Closing a turn: worker_done or ask"). A sub started independently has no Dispatch, so it has no preamble commands: it sends those to the super as mail (`communication.md`, "Messages to subs").
 
 After the skeleton is created, the folder belongs to the sub. The super no longer edits it.
 
-**Verified:** a Claude Code session started in a sub's folder loads its own `AGENTS.md` and `CLAUDE.md` (2026-11-10). The skill is found if it is installed for the user in the agent's skills folder (`agent-support.md`).
+**Checked:** a Claude Code session started in a sub's folder loads its own `AGENTS.md` and `CLAUDE.md`. The skill is found if it is installed for the user in the agent's skills folder (`agent-support.md`).
 
-**Verified (2026-11-10):** `orca repo add --kind folder` accepts a folder nested in another registered folder workspace. Such a folder is a project root for Orca, and its entry cannot be removed from the CLI (`orca worktree rm` answers "Cannot delete the project root workspace"): the user removes it in the Orca app (remove the project), which forgets the entry and keeps the folder. Closing a sub does not need it: the entry stays for the next session.
+**Checked:** `orca repo add --kind folder` accepts a folder nested in another registered folder workspace. Such a folder is a project root for Orca, and its entry cannot be removed from the CLI (`orca worktree rm` answers "Cannot delete the project root workspace"): the user removes it in the Orca app (remove the project), which forgets the entry and keeps the folder. Closing a sub does not need it: the entry stays for the next session.
 
 ## `.orchestrator.json` template (sub)
 
@@ -104,11 +108,11 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 }
 ```
 
-The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent and the model" in `SKILL.md`). The super fills it only if the user chose agents for this project; otherwise it leaves it out.
+The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent and the model" in `SKILL.md`). The skeleton inherits the super's `agents` block when it has one; the super adjusts it only if the user chose agents for this project.
 
 `blind` is `instructed` by default (`sdd-cycle.md`, "Blind mode"); the user can set it to `off` for this project. The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 
-The super copies `language`, `debug`, `limits` and `tiers` from its own file when it creates the skeleton, because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
+The super copies `language`, `debug`, `limits`, `tiers`, `agents` and `review` from its own file when it creates the skeleton (without a `review` block the sub gets the default phases `spec` and `code`), because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
 
 The project's worktrees are created and kept by Orca, so the file holds no worktree path.
 

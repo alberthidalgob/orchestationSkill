@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # create-sub.sh: build a sub-orchestrator's skeleton (references/create-sub-orchestrator.md, step 2 and 4).
 #
-#   create-sub.sh <workspace> <sub name> <project path> [<project name>] [--no-register]
+#   create-sub.sh <workspace> <sub name> <project path> [<project name>]
+#     [--icon <png path> | --no-icon] [--no-register]
 #
 # Re-runnable: it writes only what is missing, never overwrites a file, and says what it did.
-# Writes in <workspace>/subs/<sub name>/: .orchestrator.json (language, debug, limits and tiers
+# Writes in <workspace>/subs/<sub name>/: .orchestrator.json (language, debug, limits, tiers, agents and review
 # copied from the workspace's), CONTEXT.md, AGENTS.md, CLAUDE.md, .claude/settings.json,
 # .agents/hooks.json, .codex/hooks.json, .codex/config.toml, state/ reports/ memory/,
-# .gitignore, .gitattributes; then git init and a commit of the skeleton, and registers the
+# .gitignore, .gitattributes and the chosen icon.png; then git init and a commit of the skeleton, and registers the
 # folder in Orca as a folder workspace named "sub · <name>" (skip with --no-register).
 # The agent still confirms the project with the user first (step 1), fills CONTEXT.md's
 # purpose and launches the sub (step 5). Only bash, sed, awk, git (node, if present, checks
@@ -16,44 +17,84 @@
 export PATH="/usr/bin:/bin:$PATH"
 set -u
 die() { echo "create-sub.sh: $*" >&2; exit 1; }
-register=1; args=()
-for a in "$@"; do case "$a" in --no-register) register=0 ;; *) args+=("$a") ;; esac; done
-[ ${#args[@]} -ge 3 ] || die "usage: create-sub.sh <workspace> <sub name> <project path> [<project name>] [--no-register]"
+register=1; icon=""; no_icon=0; args=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --no-register) register=0 ;;
+    --no-icon) no_icon=1 ;;
+    --icon)
+      shift
+      [ -n "${1:-}" ] && [ -z "$icon" ] || die "--icon needs one PNG path"
+      icon=$1
+      ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+[ ${#args[@]} -ge 3 ] && [ ${#args[@]} -le 4 ] || die "usage: create-sub.sh <workspace> <sub name> <project path> [<project name>] [--icon <png path> | --no-icon] [--no-register]"
+[ -z "$icon" ] || [ "$no_icon" = 0 ] || die "choose either --icon or --no-icon"
 ws=${args[0]}; name=${args[1]}; proj=$(printf '%s' "${args[2]}" | tr '\\' '/'); pname=${args[3]:-$(basename "$proj")}
 here=$(cd "$(dirname "$0")" && pwd); skill=$(cd "$here/.." && (pwd -W 2>/dev/null || pwd)); t="$here/../templates"
 [ -f "$ws/.orchestrator.json" ] || die "no .orchestrator.json in $ws"
 printf '%s' "$name" | grep -q -E '^[a-z0-9]+(-[a-z0-9]+)*$' || die "the sub's name must be kebab-case: $name"
 [ -d "$proj" ] || die "project path not found: $proj"
 proj=$(cd "$proj" && (pwd -W 2>/dev/null || pwd))
-d="$ws/subs/$name"; mkdir -p "$d" || die "cannot create $d"
-done_=""; kept=""
+d="$ws/subs/$name"
+if [ "$register" = 1 ] && [ -z "$icon" ] && [ "$no_icon" = 0 ] && [ ! -f "$d/icon.png" ]; then
+  die "choose --icon <png path> or explicitly pass --no-icon before registration"
+fi
+if [ -n "$icon" ]; then
+  [ -f "$icon" ] && [ "$(wc -c < "$icon")" -le 262144 ] &&
+    [ "$(od -An -tx1 -N8 < "$icon" | tr -d ' \n')" = 89504e470d0a1a0a ] ||
+    die "--icon must be a PNG of at most 256 KiB"
+fi
+mkdir -p "$d" || die "cannot create $d"
+done_=""; kept=""; created=()
 put() { # put <relative path>: content on stdin, written only if missing
-  if [ -e "$d/$1" ]; then kept="$kept $1"; cat > /dev/null; return; fi
-  mkdir -p "$(dirname "$d/$1")"; cat > "$d/$1"; done_="$done_ $1"
+  if [ -e "$d/$1" ] || [ -L "$d/$1" ]; then kept="$kept $1"; cat > /dev/null; return; fi
+  mkdir -p "$(dirname "$d/$1")" && (set -C; cat > "$d/$1") || die "cannot write $d/$1"
+  created+=("$1")
+  done_="$done_ $1"
 }
 
-# A top-level "key": value of the workspace's JSON, with its nested braces (not a full parser:
-# it counts braces and brackets outside strings).
-cfg=$(tr -d '\r' < "$ws/.orchestrator.json")
-block() {
-  printf '%s\n' "$cfg" | awk -v k="\"$1\"" '
-    BEGIN { RS = "\001" }
-    { s = $0; i = index(s, k ":"); if (!i) { i = index(s, k " :") } if (!i) exit
-      s = substr(s, i); j = index(s, ":"); out = substr(s, 1, j); s = substr(s, j + 1)
-      sub(/^[ \t\n]*/, "", s); depth = 0; instr = 0
-      for (p = 1; p <= length(s); p++) {
-        c = substr(s, p, 1); out = out c
-        if (instr) { if (c == "\\") { p++; out = out substr(s, p, 1) } else if (c == "\"") instr = 0; if (!instr && depth == 0) break; continue }
-        if (c == "\"") { instr = 1; continue }
-        if (c == "{" || c == "[") depth++
-        else if (c == "}" || c == "]") { depth--; if (depth == 0) break }
-        else if (depth == 0 && (c == "," || c == "\n")) { out = substr(out, 1, length(out) - 1); break }
+config_blocks() {
+  # Copy entire top-level members, preserving nested values and quoted delimiters.
+  awk '
+    { sub(/\r$/, ""); json = json $0 "\n" }
+    END {
+      for (i = 1; i <= length(json); i++) {
+        c = substr(json, i, 1)
+        if (quoted) {
+          if (c == "\\") i++
+          else if (c == "\"") quoted = 0
+          continue
+        }
+        if (depth == 1 && (c == "," || c == "}")) {
+          member = substr(json, start, i - start)
+          sub(/^[ \t\n]+/, "", member)
+          sub(/[ \t\n]+$/, "", member)
+          if (member ~ /^"review"[ \t\n]*:/) review = member
+          else if (member ~ /^"(language|debug|limits|tiers|agents)"[ \t\n]*:/) {
+            inherited = inherited ",\n  " member
+          }
+          start = i + 1
+        }
+        if (c == "\"") quoted = 1
+        else if (c == "{" || c == "[") {
+          depth++
+          if (depth == 1) start = i + 1
+        } else if (c == "}" || c == "]") depth--
       }
-      print " " out }'
+      if (!review) review = "\"review\": { \"phases\": [\"spec\", \"code\"] }"
+      # review.sh reads the first review object, which must precede agents.review.
+      printf ",\n  %s%s", review, inherited
+    }' "$ws/.orchestrator.json"
 }
-copied=""
-for k in language debug limits tiers; do b=$(block "$k"); [ -n "$b" ] && copied="$copied,
-$b"; done
+json_fields() { awk -f "$here/json-fields.awk"; }
+orca_field() {
+  printf '%s\n' "$fields" | awk -F '\t' -v key="$1" -v type="$2" '$1 == key && $2 == type { print $3 }'
+}
+copied=$(config_blocks) || die "cannot read workspace config"
 
 put .orchestrator.json <<EOF
 {
@@ -61,7 +102,6 @@ put .orchestrator.json <<EOF
   "name": "$name",
   "projects": [ { "name": "$pname", "path": "$proj" } ]$copied,
   "blind": "instructed",
-  "review": { "phases": ["spec", "code"] },
   "tests": { "status": "pending" },
   "promotion": { "status": "pending" }
 }
@@ -84,7 +124,8 @@ Reference to the specification sent by the super.
 EOF
 put AGENTS.md < "$t/AGENTS.md"
 put CLAUDE.md < "$t/CLAUDE.md"
-put .claude/settings.json < "$t/claude-settings.json"
+rs=$(mktemp); bash "$here/render.sh" "$t/claude-settings.json" "$rs" || { rm -f "$rs"; die "cannot render claude-settings.json"; }
+put .claude/settings.json < "$rs"; rm -f "$rs"
 fs=$(printf '%s' "$skill" | tr '\\' '/')
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) put .agents/hooks.json < <(sed "s#<skill folder>#$fs#g" "$t/agy-hooks.json") ;;
@@ -92,39 +133,75 @@ case "$(uname -s)" in
 esac
 put .codex/hooks.json < <(sed "s#<skill folder>#$fs#g; s# <workspace, only for a super bot>##g" "$t/codex-hooks.json")
 put .codex/config.toml < "$t/codex-config.toml"
-for k in state reports memory; do [ -d "$d/$k" ] || { mkdir -p "$d/$k"; : > "$d/$k/.keep"; done_="$done_ $k/"; }; done
-put .gitignore < <(printf 'views/\n')
+for k in state reports memory; do [ -d "$d/$k" ] || put "$k/.keep" < /dev/null; done
+put .gitignore < <(printf '%s\n' views/ state/resume/ state/.launch.lock/ state/launches/ state/continuation/ 'state/.statusline.cache*')
 put .gitattributes < <(printf '* text=auto eol=lf\n')
+icon_pending=''
+if [ -e "$d/icon.png" ] || [ -L "$d/icon.png" ]; then
+  kept="$kept icon.png"
+  if [ -n "$icon" ] && ! cmp -s "$icon" "$d/icon.png"; then
+    icon_pending='existing icon.png differs from the supplied PNG'
+    echo "- Icon selection pending: $icon_pending." >&2
+  fi
+elif [ -n "$icon" ]; then
+  put icon.png < "$icon"
+fi
 
+json_fields < "$d/.orchestrator.json" >/dev/null || die ".orchestrator.json does not parse: fix it by hand in $d"
 if command -v node >/dev/null 2>&1; then
-  for j in .orchestrator.json .claude/settings.json .agents/hooks.json .codex/hooks.json; do
+  for j in .claude/settings.json .agents/hooks.json .codex/hooks.json; do
     node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$d/$j" 2>/dev/null || die "$j does not parse: fix it by hand in $d"
   done
 fi
 
-if [ ! -d "$d/.git" ]; then git -C "$d" init -q || die "git init failed"; done_="$done_ git"; fi
-git -C "$d" add -A >/dev/null 2>&1
-if ! git -C "$d" diff --cached --quiet 2>/dev/null; then
-  git -C "$d" commit -q -m "skeleton of the sub $name (created by the super)" && done_="$done_ commit"
+if [ ! -e "$d/.git" ]; then git -C "$d" init -q || die "git init failed"; done_="$done_ git"; fi
+if [ -n "${created[0]:-}" ]; then
+  git -C "$d" add -- "${created[@]}" || die "cannot stage skeleton"
+  if ! git -C "$d" diff --cached --quiet -- "${created[@]}"; then
+    git -C "$d" commit -q -m "skeleton of the sub $name (created by the super)" --only -- "${created[@]}" ||
+      die "cannot commit skeleton"
+    done_="$done_ commit"
+  fi
 fi
 
 echo "Sub $name in $d"
 echo "- written:${done_:- nothing}"
 [ -n "$kept" ] && echo "- already there, kept:$kept"
 if [ "$register" = 1 ]; then
-  if command -v orca >/dev/null 2>&1; then
-    wd=$(cd "$d" && (pwd -W 2>/dev/null || pwd))
-    ans=$(orca repo add --path "$wd" --kind folder --json 2>&1)
-    id=$(printf '%s' "$ans" | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-    if [ -n "$id" ]; then
-      orca project setup-update --setup "$id" --display-name "sub · $name" --json >/dev/null 2>&1
-      echo "- Orca: registered as \"sub · $name\" ($id)"
+  wd=$(cd "$d" && (pwd -W 2>/dev/null || pwd))
+  ans=$(bash "$here/orca.sh" "$ws" --whole repo add --path "$wd" --kind folder --environment local) ||
+    die "Orca repo registration failed for $wd${ans:+: $ans}"
+  fields=$(printf '%s\n' "$ans" | json_fields) &&
+    [ "$(orca_field /ok literal)" = true ] ||
+    die "Orca repo registration failed for $wd: $ans"
+  id=$(orca_field /result/repo/id string)
+  [ -n "$id" ] || die "Orca repo registration returned no repo ID for $wd"
+  ans=$(bash "$here/orca.sh" "$ws" --whole project setup-update --setup "$id" --display-name "sub · $name" --environment local) ||
+    die "Orca setup-update failed for repo $id${ans:+: $ans}"
+  fields=$(printf '%s\n' "$ans" | json_fields) &&
+    [ "$(orca_field /ok literal)" = true ] ||
+    die "Orca setup-update failed for repo $id: $ans"
+  echo "- Orca: registered as \"sub · $name\" ($id)"
+  if ans=$(bash "$here/orca.sh" "$ws" --whole repo show --repo "id:$id" --environment local) &&
+    fields=$(printf '%s\n' "$ans" | json_fields) &&
+    [ "$(orca_field /ok literal)" = true ] && [ "$(orca_field /result/repo/id string)" = "$id" ]; then
+    status=$(printf '%s\n' "$fields" | awk -F '\t' '
+      $1 == "/result/repo/repoIcon/type" { type = $3 }
+      $1 == "/result/repo/repoIcon/source" { source = $3 }
+      $1 == "/result/repo/repoIcon/label" { label = $3 }
+      END { if (type != "") print type (source == "" ? "" : "/" source) (label == "" ? "" : " (" label ")") }')
+    if [ -n "$icon_pending" ]; then
+      echo "- Orca repoIcon: unverified ($icon_pending; observed ${status:-absent})"
+    elif [ -f "$d/icon.png" ] && [ "$status" != 'image/file (icon.png)' ]; then
+      echo "- Orca repoIcon: unverified (expected image/file (icon.png); observed ${status:-absent})"
     else
-      echo "- Orca: not registered: $(printf '%s' "$ans" | tr -d '\n' | cut -c1-200)"
+      echo "- Orca repoIcon: ${status:-absent}"
     fi
   else
-    echo "- Orca: orca not on the PATH, not registered"
+    echo "- Orca repoIcon: unverified (repo show failed)"
   fi
+else
+  echo "- Orca repoIcon: unverified (registration skipped)"
 fi
 echo "- Codex: the first Codex session in this folder asks the user to trust the folder and then its hooks (agent-support.md)."
-echo "Next: fill CONTEXT.md's purpose, record the decision, launch the sub (create-sub-orchestrator.md, step 5)."
+echo "Next: fill CONTEXT.md's purpose, record the decision and icon status, then launch the sub (create-sub-orchestrator.md)."

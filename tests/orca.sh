@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Run with bash tests/orca.sh. All wrapper calls use a stub.
+set -eu
+cd "$(dirname "$0")/.."
+script=.claude/skills/orchestrator/scripts/orca.sh
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir -p "$scratch/bin" "$scratch/my workspace"
+export PATH="$scratch/bin:$PATH" TMPDIR="$scratch"
+export ORCA_RESULT="$scratch/result" ORCA_ARGS="$scratch/args" ORCA_RC=0
+ws="$scratch/my workspace"
+printf '{}\n' > "$ws/.orchestrator.json"
+printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$@" > "$ORCA_ARGS"' \
+  'cat "$ORCA_RESULT"' 'exit "$ORCA_RC"' > "$scratch/bin/orca"
+chmod +x "$scratch/bin/orca"
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+wrap() { bash "$script" "$ws" "$@"; }
+long=$(printf '%200s' '' | tr ' ' x)
+{
+  printf '%s\n' '{ "ok": true, "result": {'
+  printf '%s\n' '"dispatchId":"dispatch_test","terminal":"term_test",'
+  printf '%s\n' '"receipts":[null'
+  for ((i=0; i<16; i++)); do printf ',{"id":%d}\n' "$i"; done
+  printf '%s\n' '], "next": {"action":"check"}, "failedStage":"agent_readiness",'
+  printf '%s\n' '"stage":"settled", "warning":"turn_start_unobserved",'
+  printf '%s\n' '"warnings":["turn_start_unobserved"], "keepOpenByDefault":true, "autoReleaseAt":123,'
+  printf '%s\n' '"recovery":{"command":"orca orchestration worker-show"},'
+  printf '%s\n' '"setup":{"status":"ok"}, "effects":[], "residualResources":[]'
+  printf '%s\n' '} }'
+} > "$ORCA_RESULT"
+
+out=$(wrap orchestration worker-start)
+for field in 'dispatchId="dispatch_test"' 'terminal="term_test"' 'next={"action":"check"}' \
+  'failedStage="agent_readiness"' 'stage="settled"' 'warning="turn_start_unobserved"' \
+  'warnings=["turn_start_unobserved"]' 'keepOpenByDefault=true' 'autoReleaseAt=123' \
+  'recovery={"command":"orca orchestration worker-show"}' 'setup={"status":"ok"}' \
+  'effects=[]' 'residualResources=[]'; do
+  [[ "$out" == *"$field"* ]] || fail "compact result omitted $field"
+done
+answer_path=${out##*'(whole answer: '}
+answer_path=${answer_path%)}
+cmp -s "$answer_path" "$ORCA_RESULT" || fail "saved answer path is unreadable or incorrect"
+if command -v cygpath >/dev/null 2>&1; then
+  [[ "$answer_path" == "$(cygpath -m "$answer_path")" ]] || fail "answer path is not Windows-readable"
+fi
+grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "missing local environment"
+
+printf '{"ok":true,"message":"before \\"quote\\" %s tail","state":"ready"}\n' "$long" > "$ORCA_RESULT"
+out=$(wrap orchestration send --type status)
+[[ "$out" == *'message="before \"quote\" '*...*'state="ready"'* ]] || fail "long message was not truncated"
+[[ "$out" != *"$long"* ]] || fail "compact output included the entire message"
+
+export ORCA_RC=7
+rc=0
+wrap orchestration worker-start > "$scratch/failed" || rc=$?
+[ "$rc" -eq 7 ] || fail "wrapper did not propagate exit status"
+sed '$d' "$scratch/failed" > "$scratch/failed-answer"
+cmp -s "$scratch/failed-answer" "$ORCA_RESULT" || fail "failed call did not print the whole answer"
+grep -q '^(whole answer: ' "$scratch/failed" || fail "failed action lost its replay receipt"
+wrap --whole orchestration worker-start > "$scratch/failed" || [ "$?" -eq 7 ] || fail "wrong --whole failure status"
+cmp -s "$scratch/failed" "$ORCA_RESULT" || fail "--whole failure mixed receipt metadata with the answer"
+cp "$ORCA_RESULT" "$scratch/nonempty"
+: > "$ORCA_RESULT"
+wrap orchestration worker-start > "$scratch/failed" || [ "$?" -eq 7 ] || fail "wrong empty failure status"
+grep -qx '(whole answer: .*\.json)' "$scratch/failed" || fail "silent failure lost its replay receipt"
+mv "$scratch/nonempty" "$ORCA_RESULT"
+export ORCA_RC=0
+
+for opt in --whole --full; do
+  wrap "$opt" orchestration send > "$scratch/whole"
+  cmp -s "$scratch/whole" "$ORCA_RESULT" || fail "$opt did not print the whole answer"
+  ! grep -qx -- "$opt" "$ORCA_ARGS" || fail "wrapper flag reached Orca"
+done
+wrap orchestration send --full > /dev/null
+grep -qx -- '--full' "$ORCA_ARGS" || fail "Orca --full was consumed"
+
+for opt in --on --environment; do
+  wrap orchestration worker-start "$opt" selected > /dev/null
+  grep -A1 -x -- "$opt" "$ORCA_ARGS" | grep -qx selected || fail "target was not forwarded"
+  ! grep -qx local "$ORCA_ARGS" || fail "local environment overrode explicit target"
+done
+wrap orchestration worker-start --environment=selected > /dev/null
+! grep -qx local "$ORCA_ARGS" || fail "local environment overrode equals-form target"
+wrap terminal send --text example > /dev/null
+! grep -qx -- '--environment' "$ORCA_ARGS" || fail "terminal command gained an environment"
+
+# Every workflow call targets this machine, even with ORCA_ENVIRONMENT exported; a named target stays.
+printf '{"ok":true,"result":{"agents":[]}}\n' > "$ORCA_RESULT"
+export ORCA_ENVIRONMENT=remote-x
+for cmd in "agent launch --agent a" "agent list" "automations list" "agent show --id x" "orchestration check"; do
+  wrap $cmd > /dev/null
+  grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "no local environment on: $cmd"
+done
+wrap agent hooks status > /dev/null
+! grep -qx -- '--environment' "$ORCA_ARGS" || fail "agent hooks gained an environment"
+for cmd in "agent list" "automations list" "agent launch --agent a"; do
+  wrap $cmd --environment mine > /dev/null
+  [ "$(grep -c -x -- '--environment' "$ORCA_ARGS")" = 1 ] && grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx mine || fail "explicit target changed on: $cmd"
+  ! grep -qx local "$ORCA_ARGS" || fail "local added beside explicit target on: $cmd"
+done
+# session.sh goes through orca.sh, so its inventory read is pinned too
+printf '{"ok":true,"result":{"agents":[{"orcaSessionId":"orca_session_id:s1","paneKey":"p1"}]}}\n' > "$ORCA_RESULT"
+bash .claude/skills/orchestrator/scripts/session.sh alive s1 > /dev/null || fail "session.sh alive failed"
+grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "session.sh did not pin the environment"
+unset ORCA_ENVIRONMENT
+echo "Orca wrapper receipts and arguments ok"

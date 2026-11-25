@@ -10,12 +10,20 @@
 # at the first model call of each user turn (invocationNum 0) it prints the same
 # memory as {"injectSteps":[{"ephemeralMessage":"..."}]}, and {} on the other calls.
 #
-# Can also be run by hand: reload.sh [<orchestrator folder>]. With a folder it
+# Can also be run by hand: reload.sh [--summary] [<orchestrator folder>]. With a folder it
 # never reads stdin, so it does not wait for one that stays open (SI-017).
-# Only bash, grep, sed, awk, git, sha256sum and timeout. Always exits 0: a failing
+# Only bash, grep, sed, tr, awk, git, sha256sum and timeout. Always exits 0: a failing
 # hook must not block a session.
 
 export PATH="/usr/bin:/bin:$PATH"   # a hook run through cmd /c may start bash without them
+
+options=()
+if [ "${1:-}" = --summary ]; then
+  options=(--summary)
+  shift
+elif [ "${2:-}" = --summary ]; then
+  options=(--summary)
+fi
 
 input=""
 if [ -z "${1:-}" ] && [ ! -t 0 ]; then input=$(timeout 3 cat 2>/dev/null || true); fi
@@ -33,10 +41,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 if [ "$(field hookEventName)" = PreInvocation ]; then   # Antigravity
   n=$(printf '%s' "$input" | sed -n 's/.*"invocationNum"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
   if [ "${n:-0}" != 0 ]; then echo '{}'; exit 0; fi
-  out=$(RELOAD_SOURCE="turn start" bash "$0" "$dir" < /dev/null 2>/dev/null)
+  out=$(RELOAD_SOURCE="turn start" bash "$0" "${options[@]}" "$dir" < /dev/null 2>/dev/null |
+    LC_ALL=C tr -d '\000-\010\013\014\016-\037')
   [ -n "$out" ] || { echo '{}'; exit 0; }
-  printf '{"injectSteps":[{"ephemeralMessage":"%s"}]}\n' "$(printf '%s' "$out" | awk '
-    { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, ""); printf "%s%s", (NR > 1 ? "\\n" : ""), $0 }')"
+  esc=$(printf '%s' "$out" | sed 's/\\/\\\\/g; s/"/\\"/g; s/'$'\t''/\\t/g; s/'$'\r''//g' |
+    awk '{ printf "%s%s", (NR > 1 ? "\\n" : ""), $0 }')
+  printf '{"injectSteps":[{"ephemeralMessage":"%s"}]}\n' "$esc"
   exit 0
 fi
 [ "$source" = manual ] && [ -n "${RELOAD_SOURCE:-}" ] && source=$RELOAD_SOURCE
@@ -75,113 +85,180 @@ headers() { # only the ### entries of a file (issues, notes)
   [ -n "$out" ] && printf '%s\n' "$out" || echo "(none)"
 }
 
-echo "# Orchestrator memory, reloaded ($source)"
-echo
-echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. A copy of your own files, printed by a hook. The files are the source: write there, never only in the conversation. Your role's flow: \`roles/$level.md\` of the skill."
+show_focus() {
+  # The super records open decisions alongside the task in focus (super-bot.md).
+  show "Focus" state/focus.md "$(cap 40 15)"
+}
 
-show "Configuration" .orchestrator.json "$(cap 60 25)"
-show "Session lock" state/lock.md 20
-show "Focus" state/focus.md "$(cap 40 15)"
+# A sub out of focus must not end a turn quietly (roles/sub.md, references/pile.md).
+show_routing_rule() {
+  [ "$level" = sub ] || return 0
+  local done_step='then one `worker_done`'
+  if [ -f state/lock.md ] && tr -d '\r' < state/lock.md | grep -Eq '^(- )?Kind: `?agent session'; then
+    done_step='then mail it to the super as ordinary mail (`references/communication.md`, "Coming back up"; no `worker_done`, you have no Dispatch)'
+  fi
+  echo
+  printf '%s\n' "Out of focus: a question goes to the pile (\`pile.sh add ... question waiting\`), a finished task as a report, $done_step. Never end a turn idle. Rule: \`roles/sub.md\`, \"Before you ask or report, check the focus\"."
+}
 
-if [ "$level" = super ]; then
-  section "Pile (scripts/pile.sh count)"
-  bash "$here/pile.sh" count . 2>/dev/null || echo "(pile.sh not available)"
-fi
+show_full_memory() {
+  echo
+  echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. A copy of your own files, printed by a hook. The files are the source: write there, never only in the conversation. Your role's flow: \`roles/$level.md\` of the skill."
 
-show "Open tasks" state/tasks.md "$(cap "$MAX_LINES" 30)"
-show "Open sessions" state/sessions.md "$(cap 40 20)"
-[ "$level" = sub ] && show "Prime branches" state/branches.md 30
-headers "Known issues" state/issues.md
-headers "Notes" state/notes.md
-show "Lessons" memory/lessons.md 120
-[ "$level" = super ] && show "Contracts map" memory/contracts.md 60
+  show "Configuration" .orchestrator.json "$(cap 60 25)"
+  show "Session lock" state/lock.md 20
+  show_focus
+  show_routing_rule
 
-if [ "$level" = sub ]; then
-  show "Context" CONTEXT.md "$(cap 40 20)"
-  # Fingerprints: which files of the project map changed since the map was built.
-  if [ "$compact" = 1 ]; then :   # checked at session start; not again at every turn
-  elif [ -f PROJECT-MAP.md ]; then
-    project=$(printf '%s' "$cfg" | tr -d '\n' | sed -n 's/.*"projects"[^]]*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | tr '\\' '/' | sed 's#//*#/#g')
-    section "Project map fingerprints"
-    if [ -z "$project" ] || [ ! -d "$project" ]; then
-      echo "(project path not found: $project)"
-    else
-      changed=""; checked=0
-      while IFS='|' read -r _ file hash _; do
-        file=$(echo "$file" | sed 's/^ *//; s/ *$//; s/`//g'); hash=$(echo "$hash" | sed 's/^ *//; s/ *$//; s/…//')
-        case "$file" in ''|File|-*|'(none)') continue ;; esac
-        checked=$((checked + 1))
-        if [ ! -f "$project/$file" ]; then changed="$changed\n- $file: missing"; continue; fi
-        now=$(sha256sum < "$project/$file" | cut -c1-64)   # from stdin: no "\" prefix on Windows paths
-        case "$now" in "$hash"*) ;; *) changed="$changed\n- $file: changed" ;; esac
-      done < <(tr -d '\r' < PROJECT-MAP.md | awk '
-        /^## Fingerprints/ { on = 1; next } /^## / { on = 0 }
-        on && /^\|[[:space:]]*`?File`?[[:space:]]*\|/ { tbl = 1; next }   # only the | File | SHA-256 | table (SI-016)
-        !/^\|/ { tbl = 0 }
-        on && tbl')
-      # The tree: a line "Tree: <ref> <sha>" under the heading catches files added or removed (SI-005).
-      tree=$(tr -d '\r' < PROJECT-MAP.md | awk '/^## Fingerprints/{on=1;next} /^## /{on=0} on' \
-        | sed -n 's/^[-*[:space:]]*Tree:[[:space:]]*`\{0,1\}\([^ `]*\)`\{0,1\}[[:space:]]\{1,\}`\{0,1\}\([0-9a-f]\{7,40\}\).*/\1 \2/p' | head -1)
-      treemsg=""
-      if [ -n "$tree" ]; then
-        ref=${tree%% *}; want=${tree#* }
-        have=$(git -C "$project" rev-parse -q --verify "$ref^{tree}" 2>/dev/null)
-        if [ -z "$have" ]; then treemsg="- The project's tree at \`$ref\` cannot be read: check the ref in the map."
-        else case "$have" in "$want"*) ;; *) treemsg="- The project's tree at \`$ref\` changed since the map (now ${have:0:12}): files were added, removed or changed. List them with \`git -C $project diff --stat $want $have\`, reread the new rule files, docs and tests, then update the map (project-onboarding.md)." ;; esac
+  if [ "$level" = super ]; then
+    section "Pile (scripts/pile.sh count)"
+    bash "$here/pile.sh" count . 2>/dev/null || echo "(pile.sh not available)"
+  fi
+
+  show "Open tasks" state/tasks.md "$(cap "$MAX_LINES" 30)"
+  show "Open sessions" state/sessions.md "$(cap 40 20)"
+  [ "$level" = sub ] && show "Prime branches" state/branches.md 30
+  headers "Known issues" state/issues.md
+  headers "Notes" state/notes.md
+  show "Lessons" memory/lessons.md 120
+  [ "$level" = super ] && show "Contracts map" memory/contracts.md 60
+
+  if [ "$level" = sub ]; then
+    show "Context" CONTEXT.md "$(cap 40 20)"
+    # Fingerprints: which files of the project map changed since the map was built.
+    if [ "$compact" = 1 ]; then :   # checked at session start; not again at every turn
+    elif [ -f PROJECT-MAP.md ]; then
+      project=$(printf '%s' "$cfg" | tr -d '\n' | sed -n 's/.*"projects"[^]]*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | tr '\\' '/' | sed 's#//*#/#g')
+      section "Project map fingerprints"
+      if [ -z "$project" ] || [ ! -d "$project" ]; then
+        echo "(project path not found: $project)"
+      else
+        changed=""; checked=0
+        while IFS='|' read -r _ file hash _; do
+          file=$(echo "$file" | sed 's/^ *//; s/ *$//; s/`//g')
+          case "$file" in ''|File|-*|'(none)') continue ;; esac
+          checked=$((checked + 1))
+          hash=$(printf '%s' "$hash" | sed 's/^ *//; s/ *$//' | tr 'A-F' 'a-f')
+          if [ "${#hash}" -lt 12 ] || [[ "$hash" == *[!0123456789abcdef]* ]]; then
+            changed="$changed\n- $file: changed (bad hash)"
+            continue
+          fi
+          if [ ! -f "$project/$file" ]; then changed="$changed\n- $file: missing"; continue; fi
+          now=$(sha256sum < "$project/$file" | cut -c1-64 | tr 'A-F' 'a-f')   # from stdin: no "\" prefix on Windows paths
+          case "$now" in "$hash"*) ;; *) changed="$changed\n- $file: changed" ;; esac
+        done < <(tr -d '\r' < PROJECT-MAP.md | awk '
+          /^## Fingerprints/ { on = 1; next } /^## / { on = 0 }
+          on && /^\|[[:space:]]*`?File`?[[:space:]]*\|/ { tbl = 1; next }   # only the | File | SHA-256 | table (SI-016)
+          !/^\|/ { tbl = 0 }
+          on && tbl')
+        # The tree: a line "Tree: <ref> <sha>" under the heading catches files added or removed (SI-005).
+        tree=$(tr -d '\r' < PROJECT-MAP.md | awk '/^## Fingerprints/{on=1;next} /^## /{on=0} on' \
+          | sed -n 's/^[-*[:space:]]*Tree:[[:space:]]*`\{0,1\}\([^ `]*\)`\{0,1\}[[:space:]]\{1,\}`\{0,1\}\([0-9a-f]\{7,40\}\).*/\1 \2/p' | head -1)
+        treemsg=""
+        if [ -n "$tree" ]; then
+          ref=${tree%% *}; want=${tree#* }
+          have=$(git -C "$project" rev-parse -q --verify "$ref^{tree}" 2>/dev/null)
+          if [ -z "$have" ]; then treemsg="- The project's tree at \`$ref\` cannot be read: check the ref in the map."
+          else case "$have" in "$want"*) ;; *) treemsg="- The project's tree at \`$ref\` changed since the map (now ${have:0:12}): files were added, removed or changed. List them with \`git -C $project diff --stat $want $have\`, reread the new rule files, docs and tests, then update the map (project-onboarding.md)." ;; esac
+          fi
+        fi
+        if [ "$checked" -eq 0 ] && [ -z "$tree" ]; then echo "(no fingerprints in PROJECT-MAP.md)"
+        elif [ -z "$changed" ] && [ -z "$treemsg" ]; then
+          if [ "$checked" -eq 0 ]; then echo "The tree at ${tree%% *} is the same: the map is valid."
+          else echo "All $checked files unchanged${tree:+, and the tree at ${tree%% *} is the same}: the map is valid."; fi
+        else
+          [ -n "$changed" ] && printf 'Changed since the map was built: reread only these, then update the map (project-onboarding.md).%b\n' "$changed"
+          [ -n "$treemsg" ] && echo "$treemsg"
         fi
       fi
-      if [ "$checked" -eq 0 ] && [ -z "$tree" ]; then echo "(no fingerprints in PROJECT-MAP.md)"
-      elif [ -z "$changed" ] && [ -z "$treemsg" ]; then
-        if [ "$checked" -eq 0 ]; then echo "The tree at ${tree%% *} is the same: the map is valid."
-        else echo "All $checked files unchanged${tree:+, and the tree at ${tree%% *} is the same}: the map is valid."; fi
-      else
-        [ -n "$changed" ] && printf 'Changed since the map was built: reread only these, then update the map (project-onboarding.md).%b\n' "$changed"
-        [ -n "$treemsg" ] && echo "$treemsg"
-      fi
+    else
+      section "Project map"; echo "(no PROJECT-MAP.md yet: onboarding not done)"
     fi
-  else
-    section "Project map"; echo "(no PROJECT-MAP.md yet: onboarding not done)"
   fi
-fi
+}
+
+# Usage limit: what the resume automation runs (context.md, "Resuming on its own").
+# Printed only when the current folder has a queued command or an open checkpoint.
+show_usage_limit() {
+  limit=""
+  resume_state=state/resume
+  for q in "$resume_state"/*.queue; do
+    [ -s "$q" ] || continue
+    p=${q##*/}; p=${p%.queue}
+    idf="$resume_state/$p.automation"
+    at="no automation: due now"; [ -f "$idf" ] && at="automation at $(cut -d' ' -f2 "$idf")"
+    resume_command=$(printf '%q ' bash "$here/resume.sh" "$PWD" --run "$p")
+    limit+="- $p: $(grep -c . "$q") queued command(s), $at. When the queue is due, run \`${resume_command% }\`."$'\n'
+  done
+  # Workers stopped on a limit that never ran `hit` are found by their launch record (full mode only,
+  # and only when a record exists: no record, no Orca call).
+  if [ "${compact:-0}" != 1 ] && compgen -G "state/launches/*.argv" > /dev/null; then
+    scanned=$(bash "$here/continuation.sh" scan . 2>&1 | grep '^scan:') || true
+    [ -z "$scanned" ] || limit+="$scanned"$'\n'
+  fi
+  checkpoints=$(bash "$here/continuation.sh" show . 2>/dev/null)
+  if [ -n "$checkpoints" ]; then
+    limit+="Tasks stopped mid-work by a usage limit (state/continuation/):"$'\n'"$checkpoints"$'\n'
+    if printf '%s\n' "$checkpoints" | grep -q ', paused (.*wake \(unknown\|failed\)'; then
+      limit+="- A paused task with no scheduled wake: once its limit has reset, run \`bash $here/continuation.sh wake $(pwd) <task>\`."$'\n'
+    fi
+  fi
+  if [ -n "$limit" ]; then section "Usage limit"; printf '%s' "$limit"; fi
+}
 
 # Health: what the files say is not being kept.
-section "Health"
-warn=0
-if [ -f reports/decisions.md ]; then
-  # Corrections (reports.md): each one must be cited by a signal.
-  missing=""
-  for id in $(tr -d '\r' < reports/decisions.md | awk -F ' · ' '/^- D-[0-9]+ · / && $NF == "correction" { sub(/^- /, "", $1); print $1 }'); do
-    grep -qw -- "$id" memory/signals.md 2>/dev/null || missing="$missing $id"
-  done
-  if [ -n "$missing" ]; then
-    echo "- Corrections by the user with no signal yet:$missing. Write a \`corrected\` signal for each, citing it, and rebuild the lessons."
-    warn=1
+show_health() {
+  section "Health"
+  warn=0
+  if [ -f reports/decisions.md ]; then
+    # Corrections (reports.md): each one must be cited by a signal.
+    missing=""
+    for id in $(tr -d '\r' < reports/decisions.md | awk -F ' · ' '/^- D-[0-9]+ · / && $NF == "correction" { sub(/^- /, "", $1); print $1 }'); do
+      grep -qw -- "$id" memory/signals.md 2>/dev/null || missing="$missing $id"
+    done
+    if [ -n "$missing" ]; then
+      echo "- Corrections by the user with no signal yet:$missing. Write a \`corrected\` signal for each, citing it, and rebuild the lessons."
+      warn=1
+    fi
+    # Every decision entry must say whether it was a correction (reports.md).
+    unmarked=""
+    for f in reports/tasks/*/decisions.md; do
+      [ -f "$f" ] || continue
+      unmarked="$unmarked$(tr -d '\r' < "$f" | awk '
+        /^### D-[0-9]+ · / { if (id != "" && !seen) printf " %s", id; split($0, p, " · "); id = substr(p[1], 5); seen = 0; next }
+        /^- Correction:/ { seen = 1 }
+        END { if (id != "" && !seen) printf " %s", id }')"
+    done
+    if [ -n "$unmarked" ]; then
+      echo "- Decisions with no \`Correction\` field:$unmarked. Add whether each one corrected you (reports.md), and record a signal for each correction."
+      warn=1
+    fi
   fi
-  # Every decision entry must say whether it was a correction (reports.md).
-  unmarked=""
-  for f in reports/tasks/*/decisions.md; do
-    [ -f "$f" ] || continue
-    unmarked="$unmarked$(tr -d '\r' < "$f" | awk '
-      /^### D-[0-9]+ · / { if (id != "" && !seen) printf " %s", id; split($0, p, " · "); id = substr(p[1], 5); seen = 0; next }
-      /^- Correction:/ { seen = 1 }
-      END { if (id != "" && !seen) printf " %s", id }')"
-  done
-  if [ -n "$unmarked" ]; then
-    echo "- Decisions with no \`Correction\` field:$unmarked. Add whether each one corrected you (reports.md), and record a signal for each correction."
-    warn=1
+  if [ -f memory/signals.md ] && [ -f memory/lessons.md ] && [ memory/signals.md -nt memory/lessons.md ]; then
+    echo "- memory/signals.md is newer than memory/lessons.md: rebuild the lessons."; warn=1
   fi
+  if [ -s state/pending-records ]; then
+    # queued by record.sh --queue and not yet written (a crash, or a flush that left one: see why)
+    echo "- $(grep -c . state/pending-records) queued record(s) in state/pending-records: run \`record.sh flush <this folder>\`."; warn=1
+  fi
+  if [ -d .git ]; then
+    # reports/debug.log alone is not a warning: whoever launched this session logs it right after.
+    dirty=$(git status --porcelain 2>/dev/null | grep -v -E ' (reports/debug.log|state/pending-records(.d/)?|state/.statusline.cache.*)$' | grep -c '' || true)
+    [ "$dirty" -gt 0 ] && { echo "- $dirty uncommitted change(s) in this folder: commit them."; warn=1; }
+  fi
+  [ "$warn" -eq 0 ] && echo "OK"
+}
+
+echo "# Orchestrator memory, reloaded ($source)"
+if [ "${#options[@]}" -gt 0 ]; then
+  show_focus
+  show_routing_rule
+  show_health
+  show_usage_limit
+  printf '\nFull memory: bash "%s/reload.sh" "%s"\n' "$here" "$(pwd -W 2>/dev/null || pwd)"
+else
+  show_full_memory
+  show_usage_limit
+  show_health
 fi
-if [ -f memory/signals.md ] && [ -f memory/lessons.md ] && [ memory/signals.md -nt memory/lessons.md ]; then
-  echo "- memory/signals.md is newer than memory/lessons.md: rebuild the lessons."; warn=1
-fi
-if [ -s state/pending-records ]; then
-  # queued by record.sh --queue and not yet written (a crash, or a flush that left one: see why)
-  echo "- $(grep -c . state/pending-records) queued record(s) in state/pending-records: run \`record.sh flush <this folder>\`."; warn=1
-fi
-if [ -d .git ]; then
-  # reports/debug.log alone is not a warning: whoever launched this session logs it right after.
-  dirty=$(git status --porcelain 2>/dev/null | grep -v -E ' (reports/debug.log|state/pending-records(.d/)?)$' | grep -c '' || true)
-  [ "$dirty" -gt 0 ] && { echo "- $dirty uncommitted change(s) in this folder: commit them."; warn=1; }
-fi
-[ "$warn" -eq 0 ] && echo "OK"
 exit 0

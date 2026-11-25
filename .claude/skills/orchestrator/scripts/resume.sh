@@ -3,103 +3,730 @@
 #
 #   resume.sh <workspace> [--provider P] <resume time, ISO> [<command>...]   queue, schedule
 #   resume.sh <workspace> --run [P]                                          what the run does
+#   resume.sh <workspace> [--provider P] --drop <command>...                 unqueue one command
 #
 # P is the agent whose limit stopped the work: claude (the default), codex or antigravity.
 # Each provider has its own limit and its own reset, so each has its own queue and its own
-# automation, at its own time: claude in state/resume-queue.sh and state/.resume-automation,
-# any other in state/resume-queue-P.sh and state/.resume-automation-P.
-# <workspace> is the super's folder. A start refused by launch.sh calls it itself with its
+# automation, at its own time, in state/resume/P.queue and state/resume/P.automation.
+# <workspace> is the owning orchestrator's folder. A start refused by launch.sh calls it with its
 # own launch.sh command; a session that hit the limit mid-work (or the super for it) calls it
 # with no command, only to have the resume scheduled. A later call for the same provider adds
 # its command to that queue and keeps the automation that is already there, unless that one
 # is gone or set later than this call's time, then it is replaced by one at this time.
 #
-# The automation is one Orca run at the resume time: in the super bot's chat when
-# .orchestrator.json names it ("bot": "<name>"; --once --by), otherwise a new super session in
-# the workspace (default standard tier; a cron with the day and month, as --once is for bots only).
-# Its prompt runs `resume.sh <workspace> --run P`, which removes the automation,
-# reruns every queued command of P (each through launch.sh, which queues it again if it is
-# still refused), and prints what it did; the session then resumes the workspace as context.md says.
-# Prints "resume-at: <ISO time>" and "resume-automation: <id>". Exit 1 if Orca refused.
+# The automation runs in the owner's bot chat when .orchestrator.json names a bot. For a
+# terminal owner it starts in the owner's workspace and can reuse that automation's own session.
+# A terminal owner's tier without a model uses the agent's default.
+# Orca's list confirms which automations exist. Failed removals go in state/resume/P.orphans
+# for retry on the next call. The automation name carries a digest of the owner path, so equal folder
+# names never collide; a legacy name without it is ours only by saved id or a prompt naming this
+# folder. The prompt makes the new session run only resume.sh <workspace> --run P,
+# which is also printed by reload.sh ("Usage limit"). The command removes the automation,
+# reruns queued commands in order, and schedules another run if a command refuses on quota
+# (exit 3 with the new time in $ORCHESTRATOR_RESUME_QUOTA, as launch.sh and continuation.sh do).
+# An unconfirmed start goes to the reconciliation file, with a launch retry command when Orca
+# gave an operation ID.
+# --drop removes a queued command that is not in flight (continuation.sh done, or a wake run by
+# hand), and the automation with it when the queue is left empty.
+# Prints "resume-at: <ISO time>" and "resume-automation: <id>" on success.
+# When scheduling fails, it prints "reset-at: <ISO time> (not queued)" and exits 1.
 
 here=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
+usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> [--provider P] --drop <command>... | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
-ws=$(printf '%s' "$1" | tr '\\' '/'); shift
+absolute_folder() { CDPATH= cd -P -- "$1" && (pwd -W 2>/dev/null || pwd); }
+ws=${1//$'\r'/}; ws=${ws//\\//}; shift
 [ -f "$ws/.orchestrator.json" ] || { echo "resume.sh: no .orchestrator.json in $ws" >&2; exit 1; }
-prov=claude; run=0
+ws=$(absolute_folder "$ws") || exit 1
+prov=claude; run=0; drop=0
 if [ "$1" = "--run" ]; then run=1; prov=${2:-claude}
 elif [ "$1" = "--provider" ]; then [ $# -ge 3 ] || usage; prov=$2; shift 2; fi
+if [ "$run" = 0 ] && [ "${1:-}" = "--drop" ]; then drop=1; shift; fi
 case "$prov" in claude|codex|antigravity) ;; *) usage ;; esac
-sfx=""; [ "$prov" = claude ] || sfx="-$prov"
-mkdir -p "$ws/state"
-queue="$ws/state/resume-queue$sfx.sh"; idf="$ws/state/.resume-automation$sfx"
-cfg=$(awk -f "$here/json-fields.awk" "$ws/.orchestrator.json") || exit 1
+state="$ws/state/resume"
+queue="$state/$prov.queue"
+idf="$state/$prov.automation"
+lock="$state/.lock"
+quota="$queue.quota"
+running="$queue.running"
+inflight='# resume-in-flight: '
+mkdir -p "$state" || exit 1
 field() { printf '%s\n' "$cfg" | awk -F '\t' -v path="$1" '$1 == path && $2 == "string" { print $3 }'; }
 orca_() { bash "$here/orca.sh" "$ws" "$@"; }
 
-if [ "$run" = 1 ]; then
-  echo "provider: $prov"
-  if [ -f "$idf" ]; then
-    read -r id _ < "$idf"; [ -n "$id" ] && orca_ automations remove "$id" >/dev/null 2>&1
-    rm -f "$idf"; echo "removed the resume automation ${id:-?}"
+locked=0
+migration_lock=
+take_lock() { bash "$here/lock.sh" take "$1" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid "$$"; }
+drop_lock() { bash "$here/lock.sh" drop "$1" --pid "$$"; }
+unlock() {
+  if [ "$locked" = 1 ]; then drop_lock "$lock" || return 1; locked=0; fi
+}
+release_locks() {
+  unlock
+  [ -z "$migration_lock" ] || drop_lock "$migration_lock"
+}
+trap release_locks EXIT
+trap 'exit 1' HUP INT TERM
+acquire() {
+  take_lock "$lock" || return 1
+  locked=1
+}
+
+append_line() { # append_line <file> <line> [additional grep patterns]; hold the queue lock
+  local file=$1 entry=$2 tmp
+  shift 2
+  if [ -e "$file" ]; then
+    [ -f "$file" ] || return 1
+    grep -qxF -e "$entry" "$@" -- "$file"
+    case $? in 0) return 0 ;; 1) ;; *) return 1 ;; esac
   fi
-  [ -s "$queue" ] || { echo "queue empty: resume the workspace (context.md, 'After a crash or restart, resume')"; exit 0; }
-  rf="$queue.running"; mv "$queue" "$rf"
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    echo "rerun: $line"; bash -c "$line"; echo "exit: $?"
-  done < "$rf"
-  rm -f "$rf"
+  tmp=$(mktemp "$file.XXXXXX") || return 1
+  {
+    { [ ! -f "$file" ] || awk '{ print }' "$file"; } &&
+    printf '%s\n' "$entry"
+  } > "$tmp" && mv -f "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+}
+
+find_super() {
+  local folder=$ws parent
+  while :; do
+    if [ -f "$folder/.orchestrator.json" ] &&
+      tr -d '\r\n' < "$folder/.orchestrator.json" | grep -q '"level" *: *"super"'; then
+      printf '%s\n' "$folder"
+      return 0
+    fi
+    parent=$(absolute_folder "$folder/..") || return 1
+    [ "$parent" != "$folder" ] || return 1
+    folder=$parent
+  done
+}
+
+# Read a literal shell word from the migration command prefix. Legacy lines were written
+# with printf %q. Also accept ordinary single- and double-quoted paths. Never run the line.
+legacy_word() {
+  local plain='([^[:space:]\\'"'\"\$"'`;&|<>()]|\\.)+'
+  local quoted='"[^"\\'"'\$"'`]*"|'"'[^']*'"
+  local ansi="\\\$'([^'\\\\]|\\\\.)*'"
+  local pattern="^[[:blank:]]*($plain|$quoted|$ansi)([[:blank:]]+|$)"
+  local escape='^([^\\]*)\\(.)(.*)$' token
+  [[ "$rest" =~ $pattern ]] || return 1
+  token=${BASH_REMATCH[1]}
+  rest=${rest:${#BASH_REMATCH[0]}}
+  case "$token" in
+    "\$'"*) token=${token#"\$'"}; word=$(printf '%b' "${token%\'}") ;;
+    \"*\"|\'*\') word=${token:1:${#token}-2} ;;
+    *)
+      word=
+      while [[ "$token" =~ $escape ]]; do
+        word+=${BASH_REMATCH[1]}${BASH_REMATCH[2]}
+        token=${BASH_REMATCH[3]}
+      done
+      word+=$token ;;
+  esac
+}
+
+legacy_owner() {
+  local rest=${1#"$inflight"} super=$2 word parent target
+  legacy_word && [ "$word" = bash ] && legacy_word || return 1
+  word=${word//\\//}
+  case "${word##*/}" in
+    launch.sh) ;;
+    continuation.sh) legacy_word && [ "$word" = wake ] || return 1 ;;
+    *) return 1 ;;
+  esac
+  legacy_word && [ -n "$word" ] || return 1
+  word=${word//\\//}
+  case "$word" in
+    /*|[a-zA-Z]:/*) absolute_folder "$word" 2>/dev/null ;;
+    *)
+      # Relative owners in old launch commands were written from an ancestor of the super.
+      parent=$super
+      while :; do
+        if target=$(absolute_folder "$parent/$word" 2>/dev/null); then
+          case "$target" in "$super"|"${super%/}/"*) printf '%s\n' "$target"; return 0 ;; esac
+        fi
+        target=$(absolute_folder "$parent/..") || return 1
+        [ "$target" != "$parent" ] || return 1
+        parent=$target
+      done ;;
+  esac
+}
+
+migrate_line() (
+  local line=$1 file=$2 super=$3 target target_state target_lock
+  target=$(legacy_owner "$line" "$super") || target=$super
+  target_state="$target/state/resume"
+  if [ "$target" != "$ws" ] && [ "$target" != "$super" ]; then
+    target_lock="$target_state/.lock"
+    mkdir -p "$target_state" && take_lock "$target_lock" || return 1
+    trap 'drop_lock "$target_lock"' EXIT
+  fi
+  append_line "$target_state/$file" "$line"
+)
+
+migrate_queue() {
+  local source=$1 file=$2 super=$3 line
+  [ -e "$source" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    migrate_line "${line%$'\r'}" "$file" "$super" || return 1
+  done < "$source" || return 1
+  rm -f -- "$source"
+}
+
+move_legacy_file() {
+  local source=$1 target=$2
+  [ -e "$source" ] || return 0
+  [ ! -d "$target" ] && mv -f -- "$source" "$target"
+}
+
+prepare_queue() {
+  local super super_state super_lock old_queue old_id suffix provider legacy_queue legacy_found=0
+  local -a legacy_suffixes=('' -claude -codex -antigravity)
+  super=$(find_super) || { acquire; return $?; }
+  super_state="$super/state/resume"
+  super_lock="$super_state/.lock"
+  old_queue="$super/state/resume-queue"
+  old_id="$super/state/.resume-automation"
+  for suffix in "${legacy_suffixes[@]}"; do
+    legacy_queue="$old_queue$suffix.sh"
+    if [ -e "$legacy_queue" ] || [ -e "$legacy_queue.running" ] ||
+      [ -e "$legacy_queue.quota" ] || [ -e "$old_id$suffix" ]; then
+      legacy_found=1
+      break
+    fi
+  done
+  # All migrations take the super lock before a sub lock. Ordinary runs never
+  # need both locks, and a sub with no legacy state leaves the super untouched.
+  if [ "$legacy_found" = 1 ] && [ "$ws" != "$super" ]; then
+    mkdir -p "$super_state" && take_lock "$super_lock" || return 1
+    migration_lock=$super_lock
+  fi
+  acquire || return 1
+  [ "$legacy_found" = 1 ] || return 0
+
+  for suffix in "${legacy_suffixes[@]}"; do
+    provider=${suffix#-}; provider=${provider:-claude}
+    legacy_queue="$old_queue$suffix.sh"
+    migrate_queue "$legacy_queue.running" "$provider.queue.running" "$super" &&
+      migrate_queue "$legacy_queue" "$provider.queue" "$super" &&
+      move_legacy_file "$legacy_queue.quota" "$super_state/$provider.queue.quota" &&
+      move_legacy_file "$old_id$suffix" "$super_state/$provider.automation" || return 1
+  done
+  if [ -n "$migration_lock" ]; then
+    drop_lock "$migration_lock" || return 1
+    migration_lock=
+  fi
+}
+
+prepare_queue || { echo "resume.sh: could not prepare the queue in $state" >&2; exit 1; }
+cfg=$(awk -f "$here/json-fields.awk" "$ws/.orchestrator.json") || exit 1
+
+# Replace or remove one exact entry with the queue lock held. The file can shift while
+# a command is running, since scheduling and --drop remain available during replay.
+replace_queue_line() {
+  local tmp
+  tmp=$(mktemp "$queue.XXXXXX") || return 1
+  if old_line=$1 new_line=${2:-} position=${3:-} awk '
+    BEGIN {
+      old = ENVIRON["old_line"]; replacement = ENVIRON["new_line"]
+      front = ENVIRON["position"] == "front"
+      if (front) print replacement
+    }
+    { sub(/\r$/, "") }
+    !found && $0 == old {
+      found = 1
+      if (!front && replacement != "") print replacement
+      next
+    }
+    { print }
+    END { if (!found) exit 1 }
+  ' "$queue" > "$tmp" && mv -f -- "$tmp" "$queue"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
+}
+
+read_head() {
+  if [ -s "$running" ]; then
+    echo "resume.sh: reconcile the interrupted legacy batch in $running before replay" >&2
+    return 1
+  fi
+  local kept
+  found=0
+  [ -s "$queue" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    for kept in "${kept_lines[@]}"; do
+      if [ "$line" = "$kept" ]; then continue 2; fi
+    done
+    found=1
+    return 0
+  done < "$queue"
+  return 0
+}
+
+failures="$state/$prov.failures"
+
+failure_count() {
+  local row count
+  if [ -f "$failures" ]; then
+    while IFS= read -r row || [ -n "$row" ]; do
+      row=${row%$'\r'}
+      count=${row%%$'\t'*}
+      if [[ "$row" == *$'\t'* && "$count" =~ ^[12]$ && "${row#*$'\t'}" == "$1" ]]; then
+        printf '%s\n' "$count"
+        return 0
+      fi
+    done < "$failures" || return 1
+  fi
+  echo 0
+}
+
+set_failure_count() {
+  local tmp source=$failures
+  if [ ! -e "$source" ]; then
+    [ "$2" != 0 ] || return 0
+    source=/dev/null
+  fi
+  tmp=$(mktemp "$failures.XXXXXX") || return 1
+  if failed_line=$1 new_count=$2 awk '
+    BEGIN { line = ENVIRON["failed_line"]; count = ENVIRON["new_count"] }
+    {
+      sub(/\r$/, "")
+      tab = index($0, "\t")
+      if (!tab || substr($0, tab + 1) != line) print
+    }
+    END { if (count > 0) printf "%s\t%s\n", count, line }
+  ' "$source" > "$tmp" && mv -f -- "$tmp" "$failures"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
+}
+
+orphans="$state/$prov.orphans"
+
+list_automations() {
+  local out fields
+  if ! out=$(orca_ --whole automations list --json) ||
+    ! fields=$(printf '%s\n' "$out" | awk -f "$here/json-fields.awk") ||
+    ! grep -qxF $'/ok\tliteral\ttrue' <<< "$fields"; then
+    echo "resume.sh: could not list Orca automations" >&2
+    return 1
+  fi
+  automations=$(printf '%s\n' "$fields" | awk -F '\t' '
+    $1 ~ /^\/result\/automations\/[0-9]+\/(id|name|prompt)$/ && $2 == "string" {
+      split($1, path, "/")
+      if (path[5] == "id" && $3 ~ /^[[:alnum:]_][[:alnum:]_-]*$/) ids[path[4]] = $3
+      if (path[5] == "name") names[path[4]] = $3
+      if (path[5] == "prompt") { p = $3; gsub(/[\t\r\n]+/, " ", p); prompts[path[4]] = p }
+    }
+    END { for (i in ids) printf "%s\t%s\t%s\n", ids[i], names[i], prompts[i] }
+  ')
+}
+
+remove_automation() {
+  local out fields
+  out=$(orca_ --whole automations remove "$1" --json) &&
+    fields=$(printf '%s\n' "$out" | awk -f "$here/json-fields.awk") &&
+    grep -qxF $'/ok\tliteral\ttrue' <<< "$fields" &&
+    grep -qxF $'/result/removed\tliteral\ttrue' <<< "$fields"
+}
+
+retry_orphans() {
+  [ -s "$orphans" ] || return 0
+  local id tmp
+  tmp=$(mktemp "$orphans.XXXXXX") || return 1
+  while IFS= read -r id || [ -n "$id" ]; do
+    id=${id%$'\r'}
+    if [[ "$automations" == "$id"$'\t'* || "$automations" == *$'\n'"$id"$'\t'* ]]; then
+      if ! remove_automation "$id" && ! printf '%s\n' "$id" >> "$tmp"; then
+        rm -f -- "$tmp"
+        return 1
+      fi
+      # This list is a snapshot. An orphan stays out of the scheduling decision even if
+      # removal failed again, so it is neither kept nor removed twice in this call.
+      automations=$(printf '%s\n' "$automations" | awk -F '\t' -v id="$id" '$1 != id')
+    fi
+  done < "$orphans"
+  if [ -s "$tmp" ]; then
+    mv -f -- "$tmp" "$orphans" || { rm -f -- "$tmp"; return 1; }
+  else
+    rm -f -- "$tmp" "$orphans"
+  fi
+}
+
+create_automation_id() {
+  local token previous= key= depth=0
+  local -a objects
+  # Tokenize JSON strings whole so a prompt or a nested object cannot supply the id.
+  while IFS= read -r token; do
+    case "$token" in
+      '{'|'[') depth=$((depth + 1)); objects[depth]=$token$key ;;
+      '}'|']') depth=$((depth - 1)) ;;
+      ':') key=$previous; continue ;;
+      \"*)
+        if [ "$depth" = 3 ] && [ "${objects[1]}" = '{' ] &&
+          [ "${objects[2]}" = '{"result"' ] && [ "${objects[3]}" = '{"automation"' ] &&
+          [ "$key" = '"id"' ]; then
+          printf '%s\n' "$token" | sed -nE 's/^"([[:alnum:]_][[:alnum:]_-]*)"$/\1/p'
+          return
+        fi ;;
+    esac
+    previous=$token
+    key=
+  done < <(printf '%s' "$1" | tr -d '\r\n' | grep -oE '"([^"\\]|\\.)*"|[][{}:,]')
+}
+
+remove_resume_automation() {
+  local id
+  [ -f "$idf" ] || return 0
+  read -r id _ < "$idf"
+  id=${id%$'\r'}
+  if [ -n "$id" ]; then
+    if remove_automation "$id"; then
+      printf 'removed the resume automation %s%s\n' "$id" "${1:-}"
+    else
+      append_line "$orphans" "$id" || return 1
+      echo "resume.sh: could not remove automation $id; recorded in $orphans" >&2
+    fi
+  fi
+  rm -f -- "$idf"
+}
+
+epoch_of() {
+  date -d "$1" +%s 2>/dev/null ||
+    date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null
+}
+
+date_at() {
+  local seconds=$1
+  shift
+  date -d "@$seconds" "$@" 2>/dev/null || date -r "$seconds" "$@"
+}
+
+read_replay_command() {
+  local rest=$1 word token decoded
+  local ansi="^[[:blank:]]*\\\$'(([^'\\\\]|\\\\.)*)'([[:blank:]]+|$)"
+  local escape='^([^\\]*)\\(.)(.*)$'
+  replay_args=()
+  while [[ "$rest" =~ [^[:blank:]] ]]; do
+    if [[ "$rest" =~ $ansi ]]; then
+      # printf %q also emits ANSI-C words. Keep trailing newlines and decode
+      # escaped apostrophes, which printf %b does not handle on its own.
+      token=${BASH_REMATCH[1]}
+      rest=${rest:${#BASH_REMATCH[0]}}
+      decoded=
+      while [[ "$token" =~ $escape ]]; do
+        decoded+=${BASH_REMATCH[1]}
+        case ${BASH_REMATCH[2]} in
+          "'") decoded+='\x27' ;;
+          *) decoded+="\\${BASH_REMATCH[2]}" ;;
+        esac
+        token=${BASH_REMATCH[3]}
+      done
+      printf -v word '%b' "$decoded$token"
+    else
+      legacy_word || return 1
+    fi
+    replay_args+=("$word")
+  done
+  [ "${#replay_args[@]}" -ge 3 ] && [ "${replay_args[0]}" = bash ] || return 1
+  case "${replay_args[1]}" in
+    "$skill/scripts/launch.sh"|"$native_skill/scripts/launch.sh") replay_kind=launch ;;
+    "$skill/scripts/continuation.sh"|"$native_skill/scripts/continuation.sh")
+      [ "${#replay_args[@]}" -ge 4 ] && [ "${replay_args[2]}" = wake ] || return 1
+      replay_kind=wake ;;
+    *) return 1 ;;
+  esac
+}
+
+replay_backoff() {
+  local file="$state/$prov.backoff" count=0 delay tmp
+  if [ -f "$file" ]; then
+    count=$(tr -d '\r\n' < "$file") || return 1
+    if [[ "$count" =~ ^[0-9]+$ ]]; then count=$((10#$count)); else count=0; fi
+  fi
+  case "$count" in
+    0) delay=1800 ;;
+    1) delay=3600 ;;
+    2) delay=7200 ;;
+    *) delay=14400 ;;
+  esac
+  tmp=$(mktemp "$file.XXXXXX") || return 1
+  if ! { printf '%s\n' "$((count + 1))" > "$tmp" && mv -f -- "$tmp" "$file"; }; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  date_at "$(( $(date +%s) + delay ))" -u +%Y-%m-%dT%H:%M:%SZ
+}
+
+move_to_dead() {
+  printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$command" >> "$dead_file" &&
+    remove_replayed_line || return 1
+  dead_count=$((dead_count + 1))
+}
+
+move_to_reconcile() {
+  {
+    printf '# %s\n' "$1"
+    if [ -n "${3:-}" ]; then printf '# %s\n' "$3"; fi
+    printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" "$command"
+  } >> "$reconcile_file" &&
+    remove_replayed_line || return 1
+  reconcile_count=$((reconcile_count + 1))
+}
+
+remove_replayed_line() {
+  set_failure_count "$command" 0 && replace_queue_line "$line"
+}
+
+if { [ "$run" = 1 ] || [ "$drop" = 1 ]; } && [ -s "$orphans" ]; then
+  if list_automations; then retry_orphans || exit 1; fi
+fi
+
+if [ "$run" = 1 ]; then
+  # The queue lock is released while running a command (a wake can call --drop).
+  # A separate provider lock lets another run distinguish a crash from a live replay.
+  replay_lock="$state/$prov.run.lock"
+  bash "$here/lock.sh" take "$replay_lock" 0 --pid "$$" || exit 1
+  replay_output=
+  trap 'release_locks; drop_lock "$replay_lock"; if [ -n "$replay_output" ]; then rm -f -- "$replay_output"; fi' EXIT
+  skill=$(cd "$here/.." && pwd) || exit 1
+  native_skill=$(absolute_folder "$skill") || exit 1
+  dead_file="$state/$prov.dead"
+  reconcile_file="$state/$prov.reconcile"
+  done_count=0 dead_count=0 reconcile_count=0 kept_count=0
+  kept_lines=()
+  read_head || exit 1
+  echo "provider: $prov"
+  remove_resume_automation || exit 1
+  quota_at=
+  while [ "$found" = 1 ]; do
+    command=${line#"$inflight"}
+    if ! read_replay_command "$command"; then
+      move_to_dead 'not allowed' || exit 1
+    elif [ "$command" != "$line" ] && [ "$replay_kind" = launch ]; then
+      move_to_reconcile 'interrupted run' - || exit 1
+    else
+      replay_output=$(mktemp "$state/$prov.stdout.XXXXXX") || exit 1
+      rm -f -- "$quota" || exit 1
+      if [ "$line" = "$command" ]; then
+        replace_queue_line "$line" "$inflight$command" || exit 1
+        line="$inflight$command"
+      fi
+      unlock || exit 1
+      echo "rerun: $command"
+      ORCHESTRATOR_RESUME_QUOTA="$quota" bash "${replay_args[@]:1}" | tee -- "$replay_output"
+      replay_status=("${PIPESTATUS[@]}")
+      rc=${replay_status[0]}
+      echo "exit: $rc"
+      acquire || exit 1
+      next=
+      if [ "$rc" = 3 ] && [ -s "$quota" ]; then
+        IFS= read -r next < "$quota"
+        next=${next%$'\r'}
+      fi
+      rm -f -- "$quota" || exit 1
+      receipt_status=1
+      if [ "$rc" != 0 ] && [ "$replay_kind" = launch ]; then
+        grep -q '^(whole answer: ' "$replay_output"
+        receipt_status=$?
+      fi
+      if [ "$rc" = 0 ]; then
+        remove_replayed_line || exit 1
+        done_count=$((done_count + 1))
+      elif [ -n "$next" ] && epoch_of "$next" >/dev/null; then
+        replace_queue_line "$line" "$command" front || exit 1
+        quota_at=$next
+        break
+      elif [ "$replay_kind" = launch ] && {
+        [ "${replay_status[1]}" != 0 ] || [ "$receipt_status" != 1 ]
+      }; then
+        recovery=$(sed -n '/^Retry from the same directory and host: MSYS_NO_PATHCONV=1 orca agent launch /p' "$replay_output" | tail -1)
+        move_to_reconcile 'start may have happened' "$rc" "$recovery" || exit 1
+      else
+        count=$(failure_count "$command") || exit 1
+        count=$((count + 1))
+        if [ "$count" -ge 3 ]; then
+          move_to_dead "failed 3 times, last exit $rc" || exit 1
+        else
+          set_failure_count "$command" "$count" && replace_queue_line "$line" "$command" || exit 1
+          kept_lines+=("$command")
+        fi
+      fi
+      rm -f -- "$replay_output" || exit 1
+      replay_output=
+    fi
+    read_head || exit 1
+  done
+
+  at=$quota_at
+  run_rc=0
+  if [ -s "$queue" ]; then
+    kept_count=$(awk 'END { print NR }' "$queue") || exit 1
+    run_rc=1
+    if [ -z "$at" ]; then
+      at=$(replay_backoff) || echo "resume.sh: could not set the replay backoff" >&2
+    fi
+  fi
+  unlock || exit 1
+  if [ -n "$at" ]; then
+    if bash "$here/resume.sh" "$ws" --provider "$prov" "$at" && [ -n "$quota_at" ]; then
+      run_rc=3
+    fi
+  fi
+  if [ "$kept_count" = 0 ]; then
+    echo "queue empty: resume the workspace (context.md, 'After a crash or restart, resume')"
+  fi
+  [ "$dead_count" = 0 ] || echo "attention: $dead_file"
+  [ "$reconcile_count" = 0 ] || echo "attention: $reconcile_file"
+  echo "run: $done_count done, $kept_count kept, $dead_count dead, $reconcile_count reconcile"
+  exit "$run_rc"
+fi
+
+if [ "$drop" = 1 ]; then
+  [ $# -ge 1 ] || usage
+  line=$(printf '%q ' "$@"); line=${line% }
+  if [ -f "$queue" ] && grep -qxF -e "$line" -e "$line"$'\r' -- "$queue"; then
+    set_failure_count "$line" 0 && replace_queue_line "$line" || exit 1
+    echo "dropped: $line"
+  fi
+  if [ ! -s "$queue" ]; then remove_resume_automation ' (queue empty)' || exit 1; fi
   exit 0
 fi
 
 [ $# -ge 1 ] || usage; at=$1; shift
-epoch=$(date -d "$at" +%s 2>/dev/null) || { echo "resume.sh: not a time: $at" >&2; exit 2; }
-now=$(date +%s); [ "$epoch" -lt $((now + 60)) ] && epoch=$((now + 60))
-iso=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)
+epoch=$(epoch_of "$at") || { echo "resume.sh: not a time: $at" >&2; exit 2; }
+# Cron has minute resolution plus day and month: a missed minute recurs a year later.
+now=$(date +%s); [ "$epoch" -lt $((now + 120)) ] && epoch=$((now + 120))
+epoch=$(( (epoch + 59) / 60 * 60 ))
+iso=$(date_at "$epoch" -u +%Y-%m-%dT%H:%M:%SZ) || exit 1
 
+appended=0
 if [ $# -gt 0 ]; then
   line=$(printf '%q ' "$@"); line=${line% }
-  grep -qxF -- "$line" "$queue" 2>/dev/null || printf '%s\n' "$line" >> "$queue"
-fi
-
-if [ -f "$idf" ]; then
-  read -r id old < "$idf"
-  if [ -n "$id" ] && orca automations list --json 2>/dev/null | grep -q "$id"; then
-    oe=$(date -d "$old" +%s 2>/dev/null || echo 0)
-    if [ "$oe" -le "$epoch" ]; then echo "resume-at: $old"; echo "resume-automation: $id (kept)"; exit 0; fi
-    orca_ automations remove "$id" >/dev/null 2>&1
+  if [ -f "$queue" ]; then
+    grep -qxF -e "$line" -e "$line"$'\r' -e "$inflight$line" -e "$inflight$line"$'\r' -- "$queue"
+    case $? in 0) appended=0 ;; 1) appended=1 ;; *) exit 1 ;; esac
+  else
+    appended=1
   fi
-  rm -f "$idf"
+  if [ "$appended" = 1 ]; then append_line "$queue" "$line" || exit 1; fi
 fi
 
-bot=$(field /bot)
-prompt="The $prov usage window turned. Run: bash ~/.claude/skills/orchestrator/scripts/resume.sh $ws --run $prov (it removes this automation and reruns the queued starts through launch.sh). Then resume the workspace as references/context.md says ('After a crash or restart, resume'): relaunch only what is gone, never a second session of a live sub. Tell the user what was relaunched and what was refused again."
-name="orchestrator: resume after the $prov usage limit"
-if [ -n "$bot" ]; then
-  out=$(orca_ automations create --name "$name" --bot "$bot" --runs-in chat --once --by "$iso" --prompt "$prompt" --json 2>&1)
-else
-  agent=$(field /agents/super/agent)
-  [ -n "$agent" ] || agent=$(field /agents/default/agent)
-  agent=${agent:-claude}
-  tier=$(field /agents/super/tier)
-  tier=${tier:-standard}
-  model=$(field "/tiers/$agent/$tier/model")
-  effort=$(field "/tiers/$agent/$tier/effort")
-  if ! [[ "$model" =~ ^[[:alnum:]_./:+-]+$ && "$effort" =~ ^[[:alnum:]_-]*$ ]]; then
-    echo "resume.sh: set a valid model and optional effort at tiers.$agent.$tier" >&2
+schedule_failed() {
+  if [ "$appended" = 1 ] && ! replace_queue_line "$line"; then
+    echo "resume.sh: could not roll back the new command in $queue" >&2
     exit 1
   fi
-  agent_args="--model $model"
-  [ -z "$effort" ] || agent_args+=" --effort $effort"
-  # --once is for bots only: a cron with the day and the month, which --run removes first
-  cron=$(date -d "@$epoch" +"%-M %-H %-d %-m *")
-  out=$(orca_ automations create --name "$name" --provider "$agent" --workspace "path:$ws" --trigger "$cron" --extra-agent-args="$agent_args" --prompt "$prompt" --json 2>&1)
+  echo "reset-at: $iso (not queued)"
+  exit 1
+}
+list_automations && retry_orphans || schedule_failed
+
+digest=$(printf %s "$ws" | cksum | awk '{ printf "%08x", $1 }') || schedule_failed
+legacy_name="orchestrator-resume ${ws##*/} $prov"
+name="$legacy_name $digest"
+saved_id= old= kept= candidates=()
+if [ -f "$idf" ]; then
+  read -r saved_id old < "$idf"
+  saved_id=${saved_id%$'\r'}
+  old=${old%$'\r'}
 fi
-# the first "id" is the request's, the second the automation's
-id=$(printf '%s' "$out" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | sed -n 2p)
-if [ -z "$id" ]; then echo "resume.sh: Orca did not create the automation: $out" >&2; echo "resume-at: $iso"; exit 1; fi
-printf '%s %s\n' "$id" "$iso" > "$idf"
-echo "resume-at: $iso"; echo "resume-automation: $id"
+# Only the local receipt gives us a confirmed time. Treat a matching name without that
+# receipt as later and replace it, since keeping it could miss the requested wake.
+# Orca's list is global: only the saved id, the exact scoped name, or a legacy (digest-free)
+# name whose prompt names this folder and provider is ours. Never remove another owner's.
+legacy_proof="\"$ws\" --run $prov"
+while IFS=$'\t' read -r id listed_name listed_prompt; do
+  [ -n "$id" ] || continue
+  if [ "$id" != "$saved_id" ] && [ "$listed_name" != "$name" ]; then
+    [ "$listed_name" = "$legacy_name" ] && [[ "${listed_prompt//\\/}" == *"$legacy_proof"* ]] || continue
+  fi
+  candidates+=("$id")
+  if [ "$id" = "$saved_id" ] && [ -n "$old" ] &&
+    old_epoch=$(epoch_of "$old") && [ "$old_epoch" -le "$epoch" ]; then
+    kept=$id
+  fi
+done <<< "$automations"
+
+if [ -z "$kept" ]; then
+  skill=$(cd "$here/.." && pwd) || schedule_failed
+  prompt="This session only runs: bash \"$skill/scripts/resume.sh\" \"$ws\" --run $prov. It does not take the folder's session lock, does no other work, and ends its turn after the command."
+  bot=$(field /bot)
+  if [ -n "$bot" ]; then
+    destination=(--bot "$bot" --runs-in chat --once --by "$iso")
+  else
+    role=super
+    [ "$(field /level)" != sub ] || role=sub
+    agent=$(field "/agents/$role/agent")
+    [ -n "$agent" ] || agent=$(field /agents/default/agent)
+    tier=$(field "/agents/$role/tier")
+    super_cfg=
+    if super=$(find_super) && [ "$super" != "$ws" ]; then
+      super_cfg=$(awk -f "$here/json-fields.awk" "$super/.orchestrator.json") || super_cfg=
+      [ -n "$agent" ] || agent=$(cfg=$super_cfg field "/agents/$role/agent")
+      [ -n "$agent" ] || agent=$(cfg=$super_cfg field /agents/default/agent)
+      [ -n "$tier" ] || tier=$(cfg=$super_cfg field "/agents/$role/tier")
+    fi
+    agent=${agent:-claude}
+    tier=${tier:-standard}
+    model=$(field "/tiers/$agent/$tier/model")
+    effort=$(field "/tiers/$agent/$tier/effort")
+    if [ -z "$model" ] && [ -n "$super_cfg" ]; then
+      model=$(cfg=$super_cfg field "/tiers/$agent/$tier/model")
+      effort=$(cfg=$super_cfg field "/tiers/$agent/$tier/effort")
+    fi
+    # --once is for bots only. The date in the cron limits it to one run each year,
+    # and --run removes the automation.
+    cron=$(date_at "$epoch" +'%M %H %d %m *' | sed -E 's/(^| )0([0-9])/\1\2/g')
+    [ -n "$cron" ] || schedule_failed
+    # Orca refuses --extra-agent-args with --reuse-session. The automation runs once, so a
+    # modeled tier gets a fresh session with its model; a model-free tier may reuse one.
+    destination=(--provider "$agent" --workspace "path:$ws" --workspace-mode existing --trigger "$cron")
+    if [ -z "$model" ]; then
+      destination+=(--reuse-session)
+    else
+      if ! [[ "$model" =~ ^[[:alnum:]_./:+-]+$ && "$effort" =~ ^[[:alnum:]_-]*$ ]]; then
+        echo "resume.sh: set a valid model and optional effort at tiers.$agent.$tier" >&2
+        schedule_failed
+      fi
+      agent_args="--model $model"
+      [ -z "$effort" ] || agent_args+=" --effort $effort"
+      destination+=("--extra-agent-args=$agent_args")
+    fi
+  fi
+fi
+
+for id in "${candidates[@]}"; do
+  [ "$id" = "$kept" ] && continue
+  remove_automation "$id" || append_line "$orphans" "$id" || schedule_failed
+done
+if [ -n "$kept" ]; then
+  echo "resume-at: $old"
+  echo "resume-automation: $kept (kept)"
+  exit 0
+fi
+rm -f -- "$idf" || schedule_failed
+
+# Orca chooses the precheck shell, which may lack Git Bash. A skipped cron run would not
+# recur for a year. --run checks the quota itself and rearms on exit 3.
+if out=$(orca_ --whole automations create --name "$name" "${destination[@]}" --prompt "$prompt" --json); then
+  id=$(create_automation_id "$out")
+else
+  id=
+fi
+if [ -z "$id" ]; then
+  echo "resume.sh: Orca did not create the automation: $out" >&2
+  schedule_failed
+fi
+tmp=$(mktemp "$idf.XXXXXX") || schedule_failed
+if ! { printf '%s %s\n' "$id" "$iso" > "$tmp" && mv -f -- "$tmp" "$idf"; }; then
+  rm -f -- "$tmp"
+  schedule_failed
+fi
+echo "resume-at: $iso"
+echo "resume-automation: $id"
 exit 0

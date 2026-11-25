@@ -12,6 +12,30 @@ Every message between sessions is written in the files language (`SKILL.md`, cri
 
 Specifications, follow-up instructions and answers to a worker's question: plain, complete sentences, with the template in `task-spec.md`. Concise is fine; dropping a fact, a condition or a negation is not.
 
+## Messages to subs
+
+The one statement of how the super writes to a sub. Other files point here.
+
+- **A task is mailed, to the sub's session.** An independent sub (no Dispatch) gets its next task by mail to its `orca_session_id:` with `--type dispatch` and the spec as `--body-file` (`roles/super.md`, step 6; `context.md`, "Giving a sub its next task"). That keeps its conversation. An old sub that still has a Dispatch keeps the terminal path until its next task boundary: `launch.sh` with `--terminal`.
+- **Never `orchestration send --to dispatch:{id}`**, whatever its `--type` (`handoff` included). Orca starts it as a follow-up in a new session with no context. For a super bot, that session shows as the bot's own worker in its "Open work" panel. An independent sub has no Dispatch to address.
+- **Messages are for tasks, answers and questions:** a sub's next task (above), answering its question (`orca orchestration reply` when it came through `ask`, otherwise a mail), or a question to it.
+- **The command.** Write the body with your file tools, then:
+
+  ```bash
+  orca orchestration send --to "orca_session_id:{id}" --type question --subject "[{task ID}] {subject}" --body-file "{file}" --json
+  ```
+
+  Use `--body-file`, never a long inline `--body` (`references/orca-commands.md`).
+- **Addressing:** by `orca_session_id:{id}`, taken from the sub's session record in `state/sessions.md` (`session.sh alive <id>` says whether Orca lists it). When Orca refuses mail to that ID for a terminal agent (`session_caller_terminal_agent`), send to the same pane's terminal handle (`session.sh pane-for-id <id>` gives the pane key; `orca terminal list` maps it to `term_…`); `continuation.sh` does this itself for a wake. Never by bot name plus `--chat`: that reached an old run instead of the session. (A super bot's own task chats are another case: below, "A super bot's own task chats".)
+- **Coming back up.** An independent sub has no Dispatch, so its `worker_done` does not reach the super's Run: it mails its report and its question to the super (its `orca_session_id:` or terminal handle, which the super gives it in its first specification) and waits for mail. The super reads them as ordinary mail.
+- **Interrupt flag.** A question to a sub out of focus says whether its answer interrupts the super:
+  - `interrupt: yes`: the sub answers directly through Orca, and the super handles the answer when it arrives. Use it for information needed now.
+  - `interrupt: no` (the default out of focus): the sub answers with `pile.sh add "{folder}" "{task ID}" answer - Q-NNN`, and the answer waits in the pile (`pile.md`).
+  - A question to the focus project always gets its answer directly.
+  - A sub out of focus never ends a turn without a `worker_done` or an `ask` (an independent sub, with no Dispatch, mails the same content): the rule is in `pile.md`, "Closing a turn: worker_done or ask".
+  - The first line of the body says it: `[{task ID}] Q-NNN · interrupt: yes|no · {question}`.
+- **Completeness rule:** what goes down is complete, as in "Going down: complete" above. A question carries every fact the sub needs to answer it without asking back.
+
 ## Coming up: compact
 
 Routine reports (progress, a task done, verification results) use a fixed shape. The **first word is the status**:
@@ -68,10 +92,20 @@ After that, the next routine report goes back to compact.
 
 | Role | Shape of its final report |
 |------|---------------------------|
-| sub → super | status; per project task: what was done, evidence, open items; decisions taken within its margin; questions in full sentences. The whole report goes in `reports/tasks/<id>/closing.md`; the `worker_done` carries the status and at most three sentences in `--body`, and the report's path in `--report-path` (Orca's preamble asks for three sentences; SM-004) |
+| sub → super | status; per project task: what was done, evidence, open items; decisions taken within its margin; questions in full sentences. The whole report goes in `reports/tasks/<id>/closing.md`; the `worker_done` carries the status and at most three sentences in `--body`, and the report's path in `--report-path` (Orca's preamble asks for three sentences). An independent sub has no Dispatch and no `worker_done`: it mails the same status, three sentences and report path to the super |
 | spec | status; documents changed as `path`, with the sections; questions in full sentences |
 | test | status; test groups written as `path`, with the requirement each covers; never anything about the code |
 | code | status; changes as `path:line-range — what`; `verified:`; never anything about tests |
 | verify | status; `totals: N pass, N fail`; each failure as `requirement · scenario · test path:line · error line` |
 | integration | status; branch and commit; conflicts as `path`; `totals` of the test run |
 | review | status; `totals: N blocker, N major, N minor`; the path of its review file; never a fix applied |
+
+## A super bot's own task chats
+
+For a long orchestrated task (`super-bot.md`, "One chat per orchestrated task"), a super bot starts a chat on itself, never on a sub:
+
+```sh
+orca orchestration send --to "bot:<its name>" --chat new --type handoff --subject "<task ID>: <title>" --body-file "<spec>"
+```
+
+The chat is titled from the subject. `orca bot chats` gives each chat's id, the only thing `--chat <id>` takes. Mail about one of the bot's items: `--to "bot:<its name>" --item <n>`. The chat you send from is refused.

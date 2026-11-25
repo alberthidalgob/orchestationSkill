@@ -141,7 +141,7 @@ release: 0.3.0-alpha.6
 - **Only what is always there:** bash, git, grep, sed, awk, sort, sha256sum. On Windows they run in Git Bash.
 - **`.sh` files keep LF** (`.gitattributes`) and are committed executable (`git update-index --chmod=+x <file>`).
 - **Windows paths:** turn `\` into `/` before using a path; hash from stdin (`sha256sum < file`), because a path with `\` changes the output.
-- **A hook script always exits 0**, and prints nothing outside an orchestrator folder: a failing hook must never block a session.
+- **A hook script never exits non-zero because of its own failure**, and prints nothing outside an orchestrator folder: a failing hook must never block a session. The guards (`guard.sh`) exit 2 on purpose, to block a forbidden action.
 - **Usage in the header** of each script, and a clear message for bad input.
 
 ---

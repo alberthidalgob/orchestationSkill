@@ -53,7 +53,7 @@ The sub-orchestrator does not edit the project. Worker sessions write, each one 
 
 - **Spec session:** phases 1 to 3, in the same session to keep the context. In phase 6 it promotes the documentation.
 - **Test session:** phase 4a. In phase 6 it promotes the tests. It can be reused for all the tasks of the change: the sub starts it with `--keep-open` and closes it when the change is done.
-- **Code session:** phase 4b. There can be several if there are independent tasks.
+- **Code session:** phase 4b. There can be several if there are independent tasks. The sub starts it with `--keep-open`, so a small fix can go back to it ("Fix rounds").
 
 - **Review session:** reads what another session wrote and reports findings; it never edits (below, "Review").
 
@@ -78,6 +78,35 @@ Before dispatching each phase, run `spec.sh` with the matching kind and fill onl
 - In autonomous mode, every change goes to prime branches, and integrating into the original branches always needs the user's OK (`autonomous-mode.md`).
 - OpenSpec has no phase gates on purpose. The gates of this cycle are enforced by the orchestrator, not by the tool.
 
+## Short path for small single-repo changes
+
+The full cycle runs 8 to 12 sessions of about 50k tokens each before any useful work. A small change does not need it. The short path is cheaper, and it keeps the checks that matter.
+
+**Criteria. All must hold:**
+- One repo.
+- No contract, API, schema or data format between projects changes.
+- At most 5 files of code (tests are not counted).
+- No data migration.
+
+**The user's OK, for each task.** The super or the sub proposes the short path and names the criteria it checked. It uses the short path only after the user says yes for that task. A yes for one task does not cover the next.
+
+**What runs:**
+- One worker writes the code and the tests, and runs the tests.
+- One light verify session (or the sub itself) reviews the diff.
+
+**What is skipped:**
+- The separate spec session.
+- Blind tests (`blind: off` for this task).
+- The external spec review.
+- Separate code sessions.
+
+**What is never skipped:**
+- The verify of the diff.
+- The test run.
+- Every record: decisions, reports, the pile and sessions.
+
+**If the change grows past a criterion** during the work, stop and switch to the full cycle. Record the switch in the task's `decisions.md`.
+
 ## Clarify and analyze
 
 **Clarify (phase 1, before asking for spec approval):**
@@ -97,7 +126,7 @@ Each project sets how blind its sessions are, in the `blind` field of the sub's 
 | Mode | What it means | Status |
 |------|---------------|--------|
 | `instructed` | Blind by instruction, by branch and by audit (below). The other side may be on disk, but the session is told what it may read, never receives the other side's branch, and the sub checks afterwards what it read. | **Default in the alpha** |
-| `enforced` | The other side is not on disk at all: Orca creates each blind worktree already filtered with `git sparse-checkout`. | Pending: Orca must create the filtered worktree, since the orchestrators never make checkouts themselves |
+| `enforced` | The other side is not on disk at all: Orca creates each blind worktree already filtered with `git sparse-checkout`. | Pending: the sub prepares each worktree itself (`roles/sub.md`, step 4), so it could apply the filter there; until it does, no session is filtered |
 | `off` | No blind tests: the project's own way of working (for example, TDD, where the implementer writes the tests). | For projects where the user resolved a rules conflict this way |
 
 `off` is also the standard answer to a conflict with the cycle, such as a project that requires TDD: the user can choose it for that project (`project-onboarding.md`).
@@ -114,21 +143,34 @@ Sessions share the change through branches of the project, never through the sub
 
 ## Review
 
-A review session reads the output of a phase and reports what is wrong or missing, against the phase's own rules and its acceptance criterion. It is a second opinion from another model, not a second author (SM-010; the user asked in the alpha for a Gemini review of what Claude workers write).
+A review session reads the output of a phase and reports what is wrong or missing, against the phase's own rules and its acceptance criterion. It is a second opinion from another model, not a second author .
 
 - **When:** after the phases the project's `review` setting lists (`.orchestrator.json`, `"review": { "phases": ["spec", "design", "plan", "tests", "code"] }`; default: `spec` and `code`). The sub reviews the result itself before it asks for a review; the review comes before the phase's approval.
-- **Off switch** (the user's request, 2026-11-23: the review session is the largest token cost). `"review": { "enabled": false }` in the super's `.orchestrator.json` turns it off for every sub; a sub's own `"enabled"` wins over the super's, and an empty `"phases": []` is off too. Before each phase the sub runs `bash <skill folder>/scripts/review.sh <its folder> <phase>`: `on` (exit 0) or `off: <why>` (exit 1). It reads the files every time, so a change needs no restart. To change it at runtime, on the user's word, the super edits the setting, commits, and tells each open sub with a `status` mail; the sub only reruns `review.sh` at its next phase. With review off the sub still reviews the result itself before the approval, and writes in the task's `decisions.md`: "Phase <phase>: no external review (review off: <review.sh's reason>)". Rules given to reviewers go to the code workers too, so the code follows them with review off: for code, `code-rules.md` (both get it named in their specification, `task-spec.md`).
+- **Off switch** (the review session is the largest token cost). `"review": { "enabled": false }` in the super's `.orchestrator.json` turns it off for every sub created afterwards, because creation copies the review values into each sub's own file (a later change is made in each sub's copy); a sub's own `"enabled"` wins over the super's, and an empty `"phases": []` is off too. Before each phase the sub runs `bash <skill folder>/scripts/review.sh <its folder> <phase>`: `on` (exit 0) or `off: <why>` (exit 1). It reads the files every time, so a change needs no restart. To change it at runtime, on the user's word, the super edits the setting, commits, and tells each open sub with a `status` mail; the sub only reruns `review.sh` at its next phase. With review off the sub still reviews the result itself before the approval, and writes in the task's `decisions.md`: "Phase <phase>: no external review (review off: <review.sh's reason>)". Rules given to reviewers go to the code workers too, so the code follows them with review off: for code, `code-rules.md` (both get it named in their specification, `task-spec.md`).
 - **Who:** the `review` role of the `agents` block. By default **a provider other than the writer's** (Claude writes, Gemini or Codex reviews): the same model tends to miss the same things. Tier `standard`; `strong` for the spec and the design, where a mistake costs the most.
 - **Read-only:** a worktree from the branch it reviews. Its specification forbids editing, committing and pushing; the sub checks with `git -C <worktree> status` that it left nothing.
 - **Blind limits:** a reviewer takes the side of what it reviews. Reviewing tests, it gets what the test session got and never the code; reviewing code, what the code session got and never the tests or the test documents. The audit of blind sessions applies to it too.
 - **Its report:** `reports/tasks/<id>/review-<phase>-<round>.md` in the sub's folder (`-1`, `-2`...). Each finding: severity (`blocker`, `major`, `minor`), `path:line` or the requirement, what is wrong, why (the rule or the scenario it breaks), and a proposed fix. Findings are listed most severe first; a code review checks against `code-rules.md`. No finding without evidence; a claim of absence is checked once by the sub (`communication.md`).
-- **What the sub does with it:** it decides on every finding (accept, reject with its reason) and writes the decisions under the findings. Accepted findings go to **a new writing worker** with the review file in its specification, never as a follow-up to the writer (`context.md`: a spec worker that got every round as a follow-up reached 527k of context).
+- **What the sub does with it:** it decides on every finding (accept, reject with its reason) and writes the decisions under the findings. Accepted findings go to a writing worker with the review file in its specification ("Fix rounds", below).
+- **Which provider:** reviews and test sessions run on another provider than the writer's when the `agents` block allows it (for example Codex for a Claude project). It spends a different plan, and another model finds different things.
 - **Rounds:** at most two review rounds per phase. If blockers are left after the second, the sub stops, thinks the phase through itself or splits it, and asks the super; it does not start a third round.
+
+## Fix rounds
+
+- **A small fix reuses the worker that wrote the code.** That worker was opened with `--keep-open`, so its context is still cached and the fix costs less. Use it when the old context is still small and the fix is small.
+- **Start a new worker** when the old context is already large (past `limits.context.reset`, `context.md`) or the fix is not small. Put the findings in its specification (a path to the review report).
+- **How the sub sends more work to the kept worker:** the worker must have reported `worker_done` for its last task. Then, in its same terminal:
+  ```
+  bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the worker's term_…}"
+  ```
+  For a worker that is not Claude, add `--provider <its agent>` before `--spec-file`, or the usage check reads the wrong limit. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the worker's first start receipt. The start gets a new dispatch: record it in `state/sessions.md`.
+- **Never `orchestration send --to dispatch:<id>` for this:** Orca answers `delivery: follow_up` and starts a new session with no context (`communication.md`, Messages to subs; `context.md`, "Giving a sub its next task").
+- A worker that got more than a few small fixes is past the point of reuse: start a new one.
 
 ## What each blind session gets (`instructed` mode)
 
 - **Test session:** a worktree from the change branch. Its task specification lists exactly what it may read: the behavior documents of the project, `proposal.md`, the specs, `contracts/` and the test infrastructure (configuration, fixtures, sample files). It must not open `design.md`, `tasks.md` or any code file.
-- **Code session:** a worktree from the change branch, which holds no blind tests. Its specification forbids opening the project's test paths and test documents (the `tests` block of the sub's `.orchestrator.json`). **Mixed documents reach it inside its task specification:** the sub puts the view (only the behavior sections, extracted by script) in the specification file, so the session never needs the original.
+- **Code session:** a worktree from the change branch, which holds no blind tests. Its specification forbids opening the project's test paths and test documents (the `tests` block of the sub's `.orchestrator.json`). **Mixed documents reach it inside its task specification:** the sub puts the view (only the behavior sections, extracted by `scripts/view.sh`, `project-onboarding.md`) in the specification file, so the session never needs the original.
 - **Audit:** when a blind session finishes, the sub reads its transcript (`orca orchestration worker-read --dispatch <id> --source transcript`) and checks which files it opened. If it opened something forbidden, record a known issue, discard that session's work for the task and redo it with a new session. The audit is what makes `instructed` trustworthy until `enforced` exists.
 
 The sub decides what each side must not see during project onboarding (`project-onboarding.md`), and records it in the `tests` block of its `.orchestrator.json`.

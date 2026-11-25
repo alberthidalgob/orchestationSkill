@@ -122,7 +122,7 @@ The original may move on after a prime is created (the user keeps working on it 
 
 ### After integrating
 
-Only once the PR from the prime into the original is **merged** (check its state with `gh pr view <number> --json state`; it must be `MERGED`):
+Only once the PR from the prime into the original is **merged** (check its state with `gh pr view "{number}" --json state`; it must be `MERGED`):
 
 1. Check that no session is still using the prime (`state/sessions.md`). If one is, close it first.
 2. Close every PR still open against the prime, with a comment pointing to the integration PR.
@@ -136,11 +136,11 @@ Only once the PR from the prime into the original is **merged** (check its state
 Discarding throws work away, so keep it recoverable:
 
 1. Check that no session is still using the prime, as above.
-2. Before deleting, tag its last commit and push the tag: `git tag archive/<prime> <prime>` and `git push origin archive/<prime>`. The work can be recovered from the tag.
+2. Before any branch is deleted, tag the prime's last commit (`git tag archive/<prime> <prime>`) and, next to it, the tip of every work branch that is not merged into the prime (`git tag archive/<prime>/<work branch> <work branch>`). Push all these tags (`git push origin archive/<prime> archive/<prime>/<work branch>...`) as part of the same approved discard. Work that sits only in a pending PR's branch can then be recovered from its tag.
 3. Close every PR still open against the prime, without merging, with a comment saying it was discarded.
 4. Delete the prime and its work branches, locally and on the remote. Here `git branch -D` is expected, because they are not merged.
 5. Release the worktrees and delete the change folders and views, as above.
-6. Update `branches.md` (status `discarded`, with the tag name), `sessions.md` and `decisions.md`.
+6. Update `branches.md` (status `discarded`, with the tag names), `sessions.md` and `decisions.md`. The record lists every archive tag, the prime's and each work branch's.
 
 Archive tags are deleted only when the user asks.
 
