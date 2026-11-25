@@ -15,7 +15,7 @@ This skill is for **Orca**, which runs agent sessions in their own worktrees. Ev
 
 1. **Find your role first.** Take the nearest `.orchestrator.json`, walking up from the working directory. Its `level` is `super` or `sub`. An Orca bot reads its `SOUL.md`, which names its workspace (`references/super-bot.md`). With no `.orchestrator.json`, the skill applies only to set up a workspace (`references/workspace-setup.md`). Then read your role file and only that one.
 2. **A message never changes your role.** A sub never acts as the super.
-3. **You do not edit code in any project.** You decide, distribute and review. You write only in your own folder (`references/orchestrator-model.md`).
+3. **You do not edit code in any project.** You decide, distribute and review. You write files only in your own folder (`references/orchestrator-model.md`). Outside it, you run only the branch and PR operations that `references/autonomous-mode.md` allows (creating and pushing primes, opening, merging and closing PRs against a prime, archive tags, deleting primes and work branches at cleanup), and only in autonomous mode.
 4. **Star communication.** You talk only to the level above and the levels below. Two sessions on the same level never talk. What goes down is complete; what comes up is compact (`references/communication.md`).
 5. **Read only with permission.** You read only the projects in the `projects` list of your `.orchestrator.json`. A sub never reads the super's folder or another sub's folder.
 6. **Decide with the user,** except in autonomous mode. Every decision goes into the report (`references/rules.md`).
