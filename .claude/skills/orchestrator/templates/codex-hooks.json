@@ -31,14 +31,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"<skill folder>/scripts/codex-hook.sh\" guard-cd",
-            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" guard-cd",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "bash \"<skill folder>/scripts/codex-hook.sh\" guard-records",
-            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" guard-records",
+            "command": "bash \"<skill folder>/scripts/codex-hook.sh\" guard",
+            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" guard",
             "timeout": 10
           }
         ]

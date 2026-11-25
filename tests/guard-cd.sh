@@ -2,6 +2,7 @@
 set -eu
 
 guard=$(cd "$(dirname "$0")/../.claude/skills/orchestrator/scripts" && pwd)/guard-cd.sh
+combined=${guard%/*}/guard.sh
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export HOME="$scratch/home"
@@ -21,15 +22,18 @@ json_string() {
 }
 
 expect() {
-  local expected=$1 command=$2 tool=${3:-Bash} cwd=${4:-$workspace} actual=0 output
+  local expected=$1 command=$2 tool=${3:-Bash} cwd=${4:-$workspace} script actual output
   local args=()
   if [ "$#" -ge 5 ]; then args=("$5"); fi
-  output=$(printf '{"tool_name":"%s","cwd":%s,"tool_input":{"command":%s}}\r\n' \
-    "$tool" "$(json_string "$cwd")" "$(json_string "$command")" | bash "$guard" "${args[@]}" 2>&1) || actual=$?
-  if [ "$actual" != "$expected" ]; then
-    printf 'Expected exit %s, got %s for %q (%s)\n' "$expected" "$actual" "$command" "$output" >&2
-    exit 1
-  fi
+  for script in "$guard" "$combined"; do
+    actual=0
+    output=$(printf '{"tool_name":"%s","cwd":%s,"tool_input":{"command":%s}}\r\n' \
+      "$tool" "$(json_string "$cwd")" "$(json_string "$command")" | bash "$script" "${args[@]}" 2>&1) || actual=$?
+    if [ "$actual" != "$expected" ]; then
+      printf '%s expected exit %s, got %s for %q (%s)\n' "$script" "$expected" "$actual" "$command" "$output" >&2
+      exit 1
+    fi
+  done
 }
 
 expect 2 'cd subs/a'
