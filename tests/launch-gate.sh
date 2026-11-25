@@ -18,7 +18,15 @@ cat > "$scratch/bin/orca" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >> "$ORCA_LOG"
 [ "$1 $2" = 'orchestration worker-start' ] || exit 99
-if [ "${START_SPEC_STDIN:-}" = 1 ]; then cat >> "$ORCA_LOG"; fi
+if [ "${START_SPEC_STDIN:-}" = 1 ]; then
+  # launch.sh saves a piped spec first, so Orca gets a file path, never stdin
+  prev=""
+  for arg do
+    case "$prev" in --spec-file) cat -- "$arg" >> "$ORCA_LOG" ;; esac
+    case "$arg" in --spec-file=*) cat -- "${arg#*=}" >> "$ORCA_LOG" ;; esac
+    prev=$arg
+  done
+fi
 case "${START_FAILURE:-}" in
   model|model-twice|model-text)
     for arg do
@@ -230,4 +238,35 @@ expect_output 'Claude tokens read in the window'
 expect_output 'seven_day limit'
 expect_reset "$((long_reset + 300))"
 
+
+# A spec piped on stdin is saved once to an owner-scoped file before it is queued or recorded.
+printf '%s\n' '{"level":"super","bot":"stub"}' > "$ws/.orchestrator.json"
+stub_scripts="$scratch/scripts-copy"
+cp -R "$scripts" "$stub_scripts"
+printf '#!/usr/bin/env bash\nprintf "%%s\n" "$@" > "%s/resume-args"\n' "$scratch" > "$stub_scripts/resume.sh"
+claude_limits 5 "$short_reset" 96 "$long_reset"
+piped=$'piped spec line 1\nline 2 with trailing blanks\n\n'
+rc=0
+out=$(printf '%s' "$piped" | bash "$stub_scripts/launch.sh" "$ws" --agent claude --spec-file - --task-title T-9 2> "$scratch/stderr") || rc=$?
+[ "$rc" = 3 ] || fail "piped spec refusal returned $rc: $out"
+queued_spec=$(awk 'p { print; exit } $0 == "--spec-file" { p = 1 }' "$scratch/resume-args")
+[ -n "$queued_spec" ] && [ "$queued_spec" != - ] && [ "${queued_spec##*/}" != - ] || fail "queued line lost the spec: $(cat "$scratch/resume-args")"
+[ -f "$queued_spec" ] || fail "queued spec file does not exist: $queued_spec"
+case "$queued_spec" in *"/state/launches/specs/"*) ;; *) fail "queued spec is not under the owner's state: $queued_spec" ;; esac
+[ "$(cat "$queued_spec"; printf .)" = "$piped." ] || fail 'queued spec content differs from the piped text'
+[ ! -e "$ws/-" ] || fail 'a file named - was created'
+# --spec-file=- takes the same path, and a file literally named "-" is never the spec
+(cd "$scratch" && printf 'file named dash\n' > ./-)
+rc=0
+out=$(cd "$scratch" && printf 'from stdin\n' | bash "$stub_scripts/launch.sh" "$ws" --agent claude --spec-file=- 2> "$scratch/stderr") || rc=$?
+[ "$rc" = 3 ] || fail "--spec-file=- refusal returned $rc"
+queued_spec=$(grep -- '^--spec-file=' "$scratch/resume-args" | cut -d= -f2-)
+[ "$(cat "$queued_spec")" = 'from stdin' ] || fail 'the file named - was used as the spec'
+# an immediate launch delivers the same text and records a readable spec path
+claude_limits 5 "$short_reset" 5 "$long_reset"
+: > "$ORCA_LOG"
+out=$(printf '%s' "$piped" | START_SPEC_STDIN=1 bash "$stub_scripts/launch.sh" "$ws" --agent claude --spec-file - 2> "$scratch/stderr") || fail "piped launch failed: $out $(cat "$scratch/stderr")"
+recorded=$(eval "set -- $(sed -n 's/^argv	//p' "$ws/state/launches/ctx_stub.argv")"; while [ $# -gt 1 ]; do [ "$1" = --spec-file ] && { printf '%s' "$2"; break; }; shift; done)
+[ -f "$recorded" ] && [ "$(cat "$recorded"; printf .)" = "$piped." ] || fail "recorded spec path unreadable or different: $recorded"
+grep -Fxq 'piped spec line 1' "$ORCA_LOG" || fail 'the launch did not deliver the piped text'
 echo 'Launch gate tests passed'

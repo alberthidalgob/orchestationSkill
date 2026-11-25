@@ -27,6 +27,11 @@
 # to 4 hours when a provider window has no reset. resume.sh --provider P queues the start.
 # It prints "resume-at: <ISO time, UTC>" when queued and "reset-at: <ISO time> (not queued)"
 # with --no-resume or when scheduling fails.
+# A spec piped on stdin (--spec-file -) is saved first to state/launches/specs/<stamp>-<pid>.md
+# under the owner's folder, and the start, the queued line and state/launches/*.argv all name
+# that file. It is kept as long as the argv record or the queued line that names it exists:
+# nothing in these scripts deletes it, so removing an old record or a done queue entry must remove
+# its spec too (otherwise it stays, one small file per piped start).
 # Starts from the same owner are taken one at a time under its launch lock.
 # The start itself runs through orca.sh, which writes its debug line.
 # A pre-start unknown-model rejection gets one retry with the agent's default model.
@@ -64,13 +69,43 @@ num() { printf '%s' "$u" | grep -o "\"$1\" *: *[0-9][0-9]*" | grep -o '[0-9]*$';
 str() { printf '%s' "$u" | grep -o "\"$1\" *: *\"[^\"]*\"" | sed 's/.*: *"//; s/"$//'; }
 budget=$(num budget); hours=$(num window_hours); hours=${hours:-5}; wt=$(str worktrees)
 
+# A spec read from stdin ("--spec-file -") is saved once, before anything queues or records the
+# line, to state/launches/specs/<stamp>-<pid>.md (written atomically, under this owner's state/).
+# From here on every word, the immediate start, the queued line and the argv record, names that
+# file, so a replay later delivers the same text. A file literally named "-" is never the spec.
+save_stdin_spec() {
+  local i arg folder tmp final shown
+  for ((i=0; i<${#start[@]}; i++)); do
+    arg=${start[i]}
+    case "$arg" in
+      --) return 0 ;;
+      --spec-file|--spec-file=-)
+        if [ "$arg" = --spec-file ]; then [ "${start[i+1]:-}" = - ] || { i=$((i + 1)); continue; }
+        fi
+        folder="$dir/state/launches/specs"
+        mkdir -p "$folder" || exit 1
+        tmp=$(mktemp "$folder/.spec.XXXXXX") || exit 1
+        cat > "$tmp" || { rm -f "$tmp"; exit 1; }
+        final="$folder/$(date +%Y%m%dT%H%M%S)-$$.md"
+        mv -f "$tmp" "$final" || { rm -f "$tmp"; exit 1; }
+        shown=$(cygpath -m "$final" 2>/dev/null) || shown=$final
+        if [ "$arg" = --spec-file ]; then start[i+1]=$shown; else start[i]="--spec-file=$shown"; fi
+        return 0 ;;
+      --agent|--worktree|--prompt|--model|--effort|--environment|--spec|--task|--on|--terminal|--task-title|--deps|\
+      --parent|--name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
+      --from|--retry-request|--item|--for|--pairing-code)
+        i=$((i + 1)) ;;
+    esac
+  done
+}
+
 parse_independent() {
-  local flag value effort="" content=""
+  local flag value effort="" content="" environment=""
   while [ $# -gt 0 ]; do
     flag=$1
     shift
     case "${flag%%=*}" in
-      --agent|--worktree|--spec-file|--prompt|--model|--effort) ;;
+      --agent|--worktree|--spec-file|--prompt|--model|--effort|--environment) ;;
       *)
         echo "launch.sh: ${flag%%=*} is not supported with --independent" >&2
         exit 2 ;;
@@ -87,6 +122,9 @@ parse_independent() {
       --worktree) worktree=$value ;;
       --model) model=$value ;;
       --effort) effort=$value ;;
+      --environment)
+        [ "$value" = local ] || { echo "launch.sh: --independent runs on this machine only (--environment local)" >&2; exit 2; }
+        environment=$value ;;
       --prompt|--spec-file)
         [ -z "$content" ] || usage
         content=$flag
@@ -103,6 +141,7 @@ parse_independent() {
     prompt=${prompt%.}
   fi
   launch_args=(--agent "$agent" --worktree "$worktree" --prompt "$prompt")
+  [ -z "$environment" ] || launch_args+=(--environment "$environment")
   default_start=("${launch_args[@]}" --surface terminal --json)
   [ -z "$model" ] || launch_args+=(--model "$model")
   [ -z "$effort" ] || launch_args+=(--effort "$effort")
@@ -139,6 +178,8 @@ parse_worker() {
 }
 
 agent=""; model=""; name=""; spec_stdin=0; default_start=()
+save_stdin_spec
+set -- "${start[@]}"
 launch_command=(orchestration worker-start)
 if [ "$independent" = 1 ]; then
   parse_independent "$@"
