@@ -665,9 +665,12 @@ if [ -z "$kept" ]; then
     # and --run removes the automation.
     cron=$(date_at "$epoch" +'%M %H %d %m *' | sed -E 's/(^| )0([0-9])/\1\2/g')
     [ -n "$cron" ] || schedule_failed
-    destination=(--provider "$agent" --workspace "path:$ws" --workspace-mode existing --reuse-session
-      --trigger "$cron")
-    if [ -n "$model" ]; then
+    # Orca refuses --extra-agent-args with --reuse-session. The automation runs once, so a
+    # modeled tier gets a fresh session with its model; a model-free tier may reuse one.
+    destination=(--provider "$agent" --workspace "path:$ws" --workspace-mode existing --trigger "$cron")
+    if [ -z "$model" ]; then
+      destination+=(--reuse-session)
+    else
       if ! [[ "$model" =~ ^[[:alnum:]_./:+-]+$ && "$effort" =~ ^[[:alnum:]_-]*$ ]]; then
         echo "resume.sh: set a valid model and optional effort at tiers.$agent.$tier" >&2
         schedule_failed

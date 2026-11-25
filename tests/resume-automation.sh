@@ -149,9 +149,10 @@ native_owner=$(cd "$owner" && (pwd -W 2>/dev/null || pwd))
 bash "$scripts/resume.sh" "$owner" --provider codex "$earlier" > "$scratch/out"
 expect_calls list create
 for arg in 'orchestrator-resume x codex' --provider codex --workspace "path:$native_owner" \
-  --workspace-mode existing --reuse-session --trigger '--extra-agent-args=--model test-model --effort high'; do
+  --workspace-mode existing --trigger '--extra-agent-args=--model test-model --effort high'; do
   argument "$arg"
 done
+if grep -Fxq -- --reuse-session "$CREATE_ARGS"; then fail "a modeled tier combined extra agent args with --reuse-session"; fi
 argument "Continue where you left off. Usage-limit queue due: run bash \"$scripts/resume.sh\" \"$native_owner\" --run codex."
 if grep -Exq -- '--bot|--precheck' "$CREATE_ARGS"; then fail "sub used a bot or a precheck"; fi
 
@@ -162,6 +163,7 @@ out=$(schedule "$earlier")
 expect_calls list create
 argument codex
 if grep -q '^--extra-agent-args' "$CREATE_ARGS"; then fail 'model-free tier passed model or effort'; fi
+argument --reuse-session
 grep -Fxq "resume-automation: $NEW_ID" <<< "$out" || fail 'model-free tier did not schedule an automation'
 
 if grep -n Sigue "$scripts/resume.sh" "$scripts/reload.sh"; then fail "old prompt still present"; fi
