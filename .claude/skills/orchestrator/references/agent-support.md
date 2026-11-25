@@ -33,7 +33,7 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 
 ### Mid-task quota continuation
 
-A task stopped mid-work by its agent's usage limit is saved and woken by `scripts/continuation.sh` (`context.md`, "When the usage limit stops everything", step 2, and "Resuming on its own"). The reset is read only by `scripts/quota.sh`. **Implemented** = in the scripts; **tested by fixture** = `tests/quota-continuation.sh` with a stubbed Orca and fake sources; **verified live** = seen in a real session. None is verified live yet.
+A task stopped mid-work by its agent's usage limit is saved and woken by `scripts/continuation.sh` (`usage-limits.md`, "When the usage limit stops everything", step 2, and "Resuming on its own"). The reset is read only by `scripts/quota.sh`. **Implemented** = in the scripts; **tested by fixture** = `tests/quota-continuation.sh` with a stubbed Orca and fake sources; **verified live** = seen in a real session. None is verified live yet.
 
 The wake is delivered to the live terminal with `orchestration send --to <terminal handle>` and the text `Continue where you left off. Next: <next>.`. The automation's own prompt is `Continue where you left off. Usage-limit queue due: run bash "<skill>/scripts/resume.sh" "<workspace>" --run <provider>.`.
 

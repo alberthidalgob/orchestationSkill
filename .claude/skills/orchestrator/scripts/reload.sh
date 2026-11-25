@@ -12,6 +12,8 @@
 #
 # Can also be run by hand: reload.sh [--summary] [<orchestrator folder>]. With a folder it
 # never reads stdin, so it does not wait for one that stays open (SI-017).
+# The "Usage limit" section runs continuation.sh scan only in full mode and only with launch
+# records. The manual wake hint for a paused checkpoint quotes its paths as the scan command does.
 # Only bash, grep, sed, tr, awk, git, sha256sum and timeout. Always exits 0: a failing
 # hook must not block a session.
 
@@ -58,7 +60,7 @@ cfg=$(tr -d '\r' < .orchestrator.json)
 jget() { printf '%s' "$cfg" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1; }
 level=$(jget level); name=$(jget name)
 
-MAX_LINES=${RELOAD_MAX_LINES:-80}
+MAX_LINES=${RELOAD_MAX_LINES:-50}
 # Antigravity re-injects the block at every user turn: there it is compact (fewer lines,
 # no project map check); the rest stays in the files.
 compact=0; [ "$source" = "turn start" ] && compact=1
@@ -86,8 +88,14 @@ headers() { # only the ### entries of a file (issues, notes)
 }
 
 show_focus() {
+  # A sub reads its focus from the super's state/focus.md (pile.sh focus); it keeps no copy.
+  if [ "$level" = sub ]; then
+    section "Focus (pile.sh focus: from the super's state/focus.md)"
+    bash "$here/pile.sh" focus . 2>/dev/null || echo "out of focus"
+    return 0
+  fi
   # The super records open decisions alongside the task in focus (super-bot.md).
-  show "Focus" state/focus.md "$(cap 40 15)"
+  show "Focus" state/focus.md "$(cap 40 10)"
 }
 
 # A sub out of focus must not end a turn quietly (roles/sub.md, references/pile.md).
@@ -115,7 +123,7 @@ show_full_memory() {
     bash "$here/pile.sh" count . 2>/dev/null || echo "(pile.sh not available)"
   fi
 
-  show "Open tasks" state/tasks.md "$(cap "$MAX_LINES" 30)"
+  show "Open tasks" state/tasks.md "$(cap "$MAX_LINES" 20)"
   show "Open sessions" state/sessions.md "$(cap 40 20)"
   [ "$level" = sub ] && show "Prime branches" state/branches.md 30
   headers "Known issues" state/issues.md
@@ -177,7 +185,7 @@ show_full_memory() {
   fi
 }
 
-# Usage limit: what the resume automation runs (context.md, "Resuming on its own").
+# Usage limit: what the resume automation runs (usage-limits.md, "Resuming on its own").
 # Printed only when the current folder has a queued command or an open checkpoint.
 show_usage_limit() {
   limit=""
@@ -190,17 +198,19 @@ show_usage_limit() {
     resume_command=$(printf '%q ' bash "$here/resume.sh" "$PWD" --run "$p")
     limit+="- $p: $(grep -c . "$q") queued command(s), $at. When the queue is due, run \`${resume_command% }\`."$'\n'
   done
-  # Workers stopped on a limit that never ran `hit` are found by their launch record (full mode only,
-  # and only when a record exists: no record, no Orca call).
-  if [ "${compact:-0}" != 1 ] && compgen -G "state/launches/*.argv" > /dev/null; then
-    scanned=$(bash "$here/continuation.sh" scan . 2>&1 | grep '^scan:') || true
-    [ -z "$scanned" ] || limit+="$scanned"$'\n'
+  # Workers stopped on a limit that never ran `hit` are found by their launch record. The hook makes
+  # no Orca call (each one takes about a second and the hook is cut at 10-30 s): it only says how to scan.
+  launch_records=$(compgen -G "state/launches/*.argv" | grep -c '' || true)
+  if [ "${launch_records:-0}" -gt 0 ]; then
+    scan_command=$(printf '%q ' bash "$here/continuation.sh" scan "$PWD")
+    limit+="- $launch_records launch record(s): if a worker may have stopped on a limit, run \`${scan_command% }\`."$'\n'
   fi
   checkpoints=$(bash "$here/continuation.sh" show . 2>/dev/null)
   if [ -n "$checkpoints" ]; then
     limit+="Tasks stopped mid-work by a usage limit (state/continuation/):"$'\n'"$checkpoints"$'\n'
     if printf '%s\n' "$checkpoints" | grep -q ', paused (.*wake \(unknown\|failed\)'; then
-      limit+="- A paused task with no scheduled wake: once its limit has reset, run \`bash $here/continuation.sh wake $(pwd) <task>\`."$'\n'
+      wake_command=$(printf '%q ' bash "$here/continuation.sh" wake "$PWD")
+      limit+="- A paused task with no scheduled wake: once its limit has reset, run \`${wake_command}<task>\`."$'\n'
     fi
   fi
   if [ -n "$limit" ]; then section "Usage limit"; printf '%s' "$limit"; fi

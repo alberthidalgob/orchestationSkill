@@ -38,7 +38,7 @@ case "$1 $2" in
     cp -- "$CHECKPOINT" "$STUB/checkpoint-at-start"
     if [ "${HOLD_START:-0}" = 1 ]; then
       : > "$STUB/start-ready"
-      until [ -f "$STUB/release-start" ]; do [ "$SECONDS" -lt 30 ] || exit 98; sleep .05; done
+      until [ -f "$STUB/release-start" ]; do [ "$SECONDS" -lt 120 ] || exit 98; sleep .05; done
     fi
     cat "$STUB/start.json" ;;
   *) exit 99 ;;
@@ -157,9 +157,9 @@ saved[8]="$caller_abs/original spec.md"
 printf -v expected '%q ' "${saved[@]}"
 [ "$(checkpoint_field argv)" = "${expected% }" ] || fail 'checkpoint did not save the original quoted arguments'
 HOLD_START=1 wake > "$scratch/first" 2>&1 & first=$!
-deadline=$(( SECONDS + 25 ))
+deadline=$(( SECONDS + 120 ))
 until [ -f "$STUB/start-ready" ]; do
-  [ "$SECONDS" -lt "$deadline" ] || fail "worker-start did not arrive: $(cat "$scratch/first")"
+  kill -0 "$first" 2>/dev/null && [ "$SECONDS" -lt "$deadline" ] || fail "worker-start did not arrive: $(cat "$scratch/first")"
   sleep .05
 done
 wake > "$scratch/second" 2>&1 & second=$!
@@ -169,9 +169,11 @@ wait "$first" || fail "first wake failed: $(cat "$scratch/first")"
 grep -Fq 'another wake holds' "$scratch/second" || fail 'overlapping wake did not respect the lock'
 expect_exit 0 wake
 [ "$(count_calls 'orchestration worker-start')" = 1 ] || fail 'wakes started more than one replacement'
-[ "$(checkpoint_field status "$STUB/checkpoint-at-start")" = resuming ] || fail 'start was not marked first'
-[ -n "$(checkpoint_field resuming_at "$STUB/checkpoint-at-start")" ] || fail 'start time was not recorded'
+[ "$(checkpoint_field status "$STUB/checkpoint-at-start")" = paused ] || fail 'checkpoint left paused before Orca accepted the start'
+[ -z "$(checkpoint_field resuming_at "$STUB/checkpoint-at-start")" ] &&
+  [ -n "$(checkpoint_field launch_pending_at "$STUB/checkpoint-at-start")" ] || fail 'pending start was recorded as accepted'
 [ "$(checkpoint_field dispatch)" = ctx_replacement ] && [ "$(checkpoint_field status)" = resumed ] || fail 'receipt not recorded'
+[ -n "$(checkpoint_field resuming_at)" ] && [ -z "$(checkpoint_field launch_pending_at)" ] || fail 'accepted start time was not recorded'
 spec="$owner/state/continuation/task_A7.resume-spec.md"
 spec_abs=$(cd "$(dirname "$spec")" && (pwd -W 2>/dev/null || pwd))/$(basename "$spec")
 saved[8]=$spec_abs

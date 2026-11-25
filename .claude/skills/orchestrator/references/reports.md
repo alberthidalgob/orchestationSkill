@@ -39,7 +39,7 @@ Each kind of record has its own file, always in the same place, and kinds are ne
 | Notes | Ideas and intentions for later | `notes.md` | `notes-log.md` |
 | Sessions | Who is working now | `sessions.md` | in `sessions-log.md` |
 | Prime branches | Autonomous mode (sub) | `branches.md` | in `decisions.md` |
-| Focus and pile | What is being dealt with, and what the subs left for the super | `focus.md` (super and subs) | sub: `outbox.md`; super: `pile-log.md` (`pile.md`) |
+| Focus and pile | What is being dealt with, and what the subs left for the super | `focus.md` (super; subs read it with `pile.sh focus`) | sub: `outbox.md`; super: `pile-log.md` (`pile.md`) |
 | Lessons, contracts | What was learned | in `memory/` (`memory.md`) | `memory/signals.md` |
 
 ## Known issues
@@ -123,7 +123,6 @@ A note is an idea or an intention for later, not a decision and not a problem: "
 
 <sub folder>\state\            updated in place
 ├── tasks.md
-├── focus.md             whether its project is in focus (pile.md)
 ├── issues.md            known issues of its project: open and accepted
 ├── notes.md             ideas for later about its project
 ├── sessions.md

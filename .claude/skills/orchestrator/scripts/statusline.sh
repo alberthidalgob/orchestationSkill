@@ -39,6 +39,8 @@ cache_key() {
   local path stamps
   local files=(.orchestrator.json state/focus.md state/tasks.md reports/pile-log.md subs/*/reports/outbox.md)
   local present=()
+  # A sub reads its focus from the super (pile.sh focus), so the super's file also invalidates the cache.
+  grep -q '"level"[[:space:]]*:[[:space:]]*"sub"' .orchestrator.json 2>/dev/null && files+=(../../state/focus.md)
   [ -z "$transcript" ] || files+=("$transcript")
   for path in "${files[@]}"; do
     [ ! -f "$path" ] || present+=("$path")
@@ -130,7 +132,11 @@ if [ -n "$transcript" ] && [ -f "$transcript" ]; then
   fi
 fi
 
-focus=$(cat state/focus.md 2>/dev/null | tr -d '\r')
+if [ "$level" = sub ]; then
+  focus=$(bash "$here/pile.sh" focus . 2>/dev/null)   # from the super's state/focus.md (pile.md)
+else
+  focus=$(cat state/focus.md 2>/dev/null | tr -d '\r')
+fi
 
 if [ "$level" = super ]; then
   task=$(printf '%s\n' "$focus" | sed -n 's/^- Task:[[:space:]]*\([^ ·]*\).*/\1/p' | head -1 | short)
@@ -154,6 +160,7 @@ if [ "$level" = super ]; then
 else
   if printf '%s\n' "$focus" | grep -qi 'out of focus'; then f="${MAGENTA}○ out of focus · pile${R}"
   elif printf '%s\n' "$focus" | grep -qi 'in focus'; then f="${GREEN}● in focus${R}"
+  elif [ "$focus" = setup ]; then f="${MAGENTA}⚙ setup · pile${R}"
   else f="${GREEN}○ no focus set${R}"; fi
   open=$(cat state/tasks.md 2>/dev/null | tr -d '\r' | grep -c '^| [0-9]\{4\}-' || true)
   line="${ORANGE}${B}sub ${name}${R}${SEP}${f}${SEP}${BLUE}tasks: ${open:-0}${R}${ctx}"

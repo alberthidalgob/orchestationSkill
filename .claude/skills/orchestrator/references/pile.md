@@ -24,7 +24,7 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
 - **Setup:** while the user and the super work on the workspace itself (configuration, new projects or subs, the skill's feedback), the focus is `setup`: no sub is in focus, and every sub uses the pile. `state/focus.md` says `- Setup: since <time>`. It starts when the user starts configuring or asks for it, and ends when the user goes back to a task; then offer to take the pile.
 - The focus is set when the user starts talking about a task or a project, or picks an item of the pile.
 - It is stored in `state/focus.md`, so it survives a restart or a compaction: the task ID and its projects (or the project), and since when. Read it at session start.
-- **Tell the subs.** When the focus changes, send each sub that enters it `[<task ID>] in focus: report directly`, and each sub that leaves it `[<task ID>] out of focus: use the pile`. The sub records it in its `state/focus.md`.
+- **The subs read it; the super does not mail them.** A focus change sends no message. Before it asks or reports, a sub runs `bash <skill folder>/scripts/pile.sh focus <its folder>`, which reads the super's `state/focus.md` and prints `in focus: <task ID>`, `out of focus` or `setup`; the sub's reload shows the same result at session start. A sub keeps no `state/focus.md` of its own. The super still mails a sub that must act now: a question marked `interrupt: yes` (below, "The super asks the subs at any time").
 
 ## The pile
 
@@ -35,6 +35,7 @@ The pile is the open items of every sub, kept in files. Each sub appends to its 
 | Who | Command | What it does |
 |-----|---------|--------------|
 | sub | `pile.sh add <sub folder> <task ID> <type> <flag> [Q-NNN]`, with the message on stdin | Appends an item to its outbox and prints its ID (`P-<sub>-NNN`) |
+| sub | `pile.sh focus <sub folder>` | Reads the super's `state/focus.md` and prints `in focus: <task ID>`, `in focus: <project> (no task)`, `out of focus` or `setup` for this sub |
 | super | `pile.sh list <workspace>` | Open items of every sub, in the order to take them |
 | super | `pile.sh show <workspace> <item ID>` | One item with its whole message |
 | super | `pile.sh count <workspace>` | Open items per type, for the status line |
@@ -63,7 +64,7 @@ The message follows `communication.md`: reports compact with the status first; q
 
 ## Closing a turn: worker_done or ask
 
-Orca wakes the super each time any sub ends a turn. A sub out of focus that only "stays idle" also raises "stopped without reporting". So a sub never ends a turn quietly. Before it asks or reports, it checks its `state/focus.md`. An unknown or stale focus counts as out of focus. An independent sub has no Dispatch, so Orca raises no "stopped without reporting" for it and sends no `worker_done` into the super's Run: it closes the same way by mailing the super a `worker_done`-shaped report (outcome, pile ID, three sentences) or its question (`communication.md`, "Messages to subs"), and it still never ends a turn quietly.
+Orca wakes the super each time any sub ends a turn. A sub out of focus that only "stays idle" also raises "stopped without reporting". So a sub never ends a turn quietly. Before it asks or reports, it runs `pile.sh focus <its folder>`. Anything but `in focus: <task ID>`, an error included, counts as out of focus. An independent sub has no Dispatch, so Orca raises no "stopped without reporting" for it and sends no `worker_done` into the super's Run: it closes the same way by mailing the super a `worker_done`-shaped report (outcome, pile ID, three sentences) or its question (`communication.md`, "Messages to subs"), and it still never ends a turn quietly.
 
 - **In focus:** ask with `orca orchestration ask`, or report as `communication.md` says.
 - **Out of focus, with a question:** `pile.sh add <your folder> <task ID> question waiting`, then `ask` or wait, as this file says.

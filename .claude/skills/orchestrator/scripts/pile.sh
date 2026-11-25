@@ -15,6 +15,7 @@
 #   pile.sh show  <workspace> <item ID>         one item with its body
 #   pile.sh count <workspace>                   open items per type, for the status line
 #   pile.sh close <workspace> "<outcome>" <item ID>...
+#   pile.sh focus <sub folder>                  in focus: <task ID> | out of focus | setup (read-only)
 #
 # Only bash, grep, sed, awk, sort and date: no Python, no Node.
 
@@ -58,7 +59,7 @@ open_rows() {
   done | sort -t "$(printf '\t')" -k1,1n -k2,2
 }
 
-cmd=${1:-}; [ -n "$cmd" ] || die "no command (add, list, show, count, close)"; shift
+cmd=${1:-}; [ -n "$cmd" ] || die "no command (add, list, show, count, close, focus)"; shift
 
 case "$cmd" in
   add)
@@ -140,6 +141,54 @@ case "$cmd" in
       printf -- '- %s · %s · %s\n' "$id" "$(now)" "$outcome" >> "$log"
     done
     echo "closed: $*"
+    ;;
+
+  focus)
+    # Read-only: whether this sub is in the super's focus, from the super's state/focus.md.
+    # Prints one of "in focus: <task ID>", "out of focus" or "setup". Unknown counts as out of focus.
+    [ $# -eq 1 ] || die "usage: focus <sub folder>"
+    sub=${1//$'\r'/}; sub=${sub//\\//}
+    out_of_focus() { echo "out of focus"; exit 0; }
+    folder=$(CDPATH= cd -P -- "$sub" 2>/dev/null && pwd) || out_of_focus
+    cfg=$(tr -d '\r\n' 2>/dev/null < "$folder/.orchestrator.json") || out_of_focus
+    # The sub's projects: the names in "projects", and the sub's own name.
+    projects=$(printf '%s' "$cfg" | sed -n 's/.*"projects"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' |
+      grep -o '"name"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/' || true)
+    own=$(printf '%s' "$cfg" | sed 's/"projects"[[:space:]]*:[[:space:]]*\[[^]]*\]//' |
+      sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+    projects=$(printf '%s\n%s\n' "$projects" "$own" | sed '/^$/d')
+    [ -n "$projects" ] || out_of_focus
+    # The super: the nearest parent folder whose .orchestrator.json says "level": "super".
+    super=""
+    while :; do
+      # ${folder%/}: Git Bash reads "//.." as "//", so "/" + "/.." would never end the walk.
+      parent=$(CDPATH= cd -P -- "${folder%/}/.." 2>/dev/null && pwd) || out_of_focus
+      [ "$parent" != "$folder" ] || out_of_focus
+      folder=$parent
+      if [ -f "$folder/.orchestrator.json" ] &&
+        tr -d '\r\n' 2>/dev/null < "$folder/.orchestrator.json" | grep -q '"level"[[:space:]]*:[[:space:]]*"super"'; then
+        super=$folder; break
+      fi
+    done
+    focus=$(tr -d '\r' 2>/dev/null < "$super/state/focus.md") || out_of_focus
+    if printf '%s\n' "$focus" | grep -q '^- Setup:'; then echo setup; exit 0; fi
+    in_list() { # in_list <comma-separated names>: one of them is a project of this sub
+      local name
+      while IFS= read -r name; do
+        name=$(printf '%s' "$name" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/`//g')
+        [ -n "$name" ] && printf '%s\n' "$projects" | grep -qxF -- "$name" && return 0
+      done < <(printf '%s\n' "$1" | tr ',' '\n')
+      return 1
+    }
+    task=$(printf '%s\n' "$focus" | sed -n 's/^- Task:[[:space:]]*`\{0,1\}\([^ ·`]*\).*/\1/p' | head -1)
+    list=$(printf '%s\n' "$focus" | sed -n 's/^- Task:.*projects:[[:space:]]*\([^·]*\).*/\1/p' | head -1)
+    if [ -n "$task" ] && in_list "$list"; then echo "in focus: $task"; exit 0; fi
+    # A project with no task yet (pile.md, "Focus").
+    project=$(printf '%s\n' "$focus" | sed -n 's/^- Project:[[:space:]]*\([^·]*\).*/\1/p' | head -1)
+    if [ -z "$task" ] && [ -n "$project" ] && in_list "$project"; then
+      echo "in focus: $(printf '%s' "$project" | sed 's/[[:space:]]*$//; s/`//g') (no task)"; exit 0
+    fi
+    out_of_focus
     ;;
 
   *) die "unknown command: $cmd" ;;

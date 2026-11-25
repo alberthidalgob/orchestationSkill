@@ -71,7 +71,8 @@ This repository holds the skill only. The orchestrators work in a separate, loca
     ├── autonomous-mode.md         prime branches, end of mode, cleanup
     ├── code-rules.md              what code workers follow and code reviewers check
     ├── communication.md           how sessions write to each other: complete down, compact up
-    ├── context.md                 context size, compaction, the usage limit and its resume
+    ├── context.md                 context size and compaction
+    ├── usage-limits.md            usage limits, checkpoints, automatic resume
     ├── create-sub-orchestrator.md
     ├── orca-commands.md           Orca commands, session lifetime, the debug log
     ├── orca-failures.md           what to do when an Orca command fails
@@ -83,6 +84,11 @@ This repository holds the skill only. The orchestrators work in a separate, loca
     ├── pile.md                    focus, and the pile of what the subs leave for the super
     ├── project-onboarding.md
     ├── sdd-cycle.md               spec, test, code, verify, review, short path, fix rounds
+    ├── blind-tests.md             blind tests and a project's blind mode
+    ├── change-folder.md           the change folder, its branches, clarify and analyze
+    ├── contracts-and-parallelism.md  contracts between projects, what runs in parallel
+    ├── verification.md            test groups, verification and promotion
+    ├── review-switch.md           turning external reviews on or off (review.sh)
     ├── reports.md
     ├── task-spec.md
     └── workspace-setup.md         where the super lives, and how it is created

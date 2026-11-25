@@ -38,6 +38,12 @@ case "$1 $2" in
     case "${LIST_MODE:-}" in
       unavailable) echo '{"ok":true,"result":{"agents":[],"truncated":true}}'; exit 0 ;;
       empty) echo '{"ok":true,"result":{"agents":[]}}'; exit 0 ;;
+      missing-once)
+        if [ ! -e "$STUB/first-miss" ]; then
+          : > "$STUB/first-miss"
+          echo '{"ok":true,"result":{"agents":[]}}'
+          exit 0
+        fi ;;
       pane-only) echo '{"ok":true,"result":{"agents":[{"paneKey":"tab:leaf"}]}}'; exit 0 ;;
     esac
     count=$(( $(cat "$STUB/polls" 2>/dev/null || echo 0) + 1 ))
@@ -159,7 +165,10 @@ grep -Fq -- '--retry-launch op_lost' "$ws/state/resume/claude.reconcile" || fail
 hit() {
   local task=$1 session=$2
   shift 2
-  bash "$scripts/continuation.sh" hit "$ws" --task "$task" --session "$session" --agent claude \
+  local -a location=()
+  [ -z "${TERMINAL:-}" ] || location+=(--terminal "$TERMINAL")
+  [ -z "${PANE:-}" ] || location+=(--pane "$PANE")
+  bash "$scripts/continuation.sh" hit "$ws" --task "$task" --session "$session" --agent claude "${location[@]}" \
     --step parser --done tests --next 'mail the checkpoint' -- \
     --independent --agent claude --worktree "path:$sub" "$@"
 }
@@ -187,10 +196,33 @@ grep -Fq 'orchestration send --to term_sub --type dispatch' "$STUB/calls" || fai
 grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'terminal fallback lost the checkpoint'
 
 : > "$STUB/calls"
+TERMINAL=term_sub hit unlisted-terminal id_sub --spec-file "$spec" >/dev/null
+out=$(LIST_MODE=empty wake unlisted-terminal)
+grep -Fq 'resumed by mail' <<< "$out" || fail 'unlisted session with a live terminal did not resume'
+[ "$(calls 'orchestration send --to term_sub --type dispatch')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'an unlisted live terminal caused a replacement'
+grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'unlisted terminal did not get the checkpoint'
+
+: > "$STUB/calls"
+TERMINAL=term_sub PANE=tab:leaf hit reopened id_sub --spec-file "$spec" >/dev/null
+LIST_MODE=empty TERMINALS_MODE=new-handle wake reopened >/dev/null
+[ "$(calls 'orchestration send --to term_reopened --type dispatch')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'recorded pane did not locate its reopened terminal'
+
+: > "$STUB/calls"
+TERMINAL=term_gone hit terminal-gone id_gone --spec-file "$spec" >/dev/null
+TERMINALS_MODE=empty wake terminal-gone >/dev/null
+[ "$(calls 'terminal list')" = 1 ] && [ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] || fail 'confirmed missing terminal did not cause one replacement'
+
+: > "$STUB/calls"
+hit transient id_sub --spec-file "$spec" >/dev/null
+LIST_MODE=missing-once wake transient >/dev/null
+[ "$(calls 'agent list')" = 2 ] && [ "$(calls 'orchestration send --to orca_session_id:id_sub')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'a single complete miss caused a replacement'
+
+: > "$STUB/calls"
 hit gone id_gone --prompt 'original inline spec' >/dev/null
 out=$(wake gone)
 grep -Fq 'new independent session' <<< "$out" || fail 'missing session was not replaced'
 [ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] && [ "$(calls 'worker-start')" = 0 ] || fail 'replacement routed incorrectly'
+[ "$(calls 'agent list')" = 3 ] || fail 'untracked terminal was replaced without two complete misses and a launch lookup'
 grep -Fq $'previous_session\tid_gone' "$(checkpoint gone)" && grep -Fxq $'session\tid_sub' "$(checkpoint gone)" || fail 'replacement ID was not saved'
 grep -Fxq 'original inline spec' "$STUB/prompt" && grep -Fq -- '- next: mail the checkpoint' "$STUB/prompt" || fail 'replacement prompt lost the original or continuation'
 

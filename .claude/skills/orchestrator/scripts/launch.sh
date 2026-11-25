@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# launch.sh: start a sub or a worker only within the usage check (references/context.md,
+# launch.sh: start a sub or a worker only within the usage check (references/usage-limits.md,
 # "When the usage limit stops everything").
 #
 #   launch.sh <your folder> [--essential] [--no-resume] [--provider P] <worker-start arguments...>
@@ -23,8 +23,14 @@
 # quota.sh reads provider limits. Codex uses primary and secondary from its newest rollout.
 # Antigravity is checked on its worst window if the quota can be read.
 # An unreadable quota falls back to the current windows from the last successful read.
+# state/resume/P.last stores one row per kind, with the reading epoch, percent used, kind
+# (short or long) and reset epoch (or -), separated by tabs. The short and long rows are
+# valid for 5 hours and 7 days respectively, and only before a known reset.
 # A refusal waits until the latest refusing reset plus 5 minutes, with a backoff of 30 minutes
 # to 4 hours when a provider window has no reset. resume.sh --provider P queues the start.
+# A token-budget refusal uses the oldest Claude call in the window, plus window_hours and
+# 5 minutes. Without that oldest call it uses window_hours from now. state/resume/P.backoff
+# counts retries at 30, 60 and 120 minutes, then 4 hours. A permitted start clears the count.
 # It prints "resume-at: <ISO time, UTC>" when queued and "reset-at: <ISO time> (not queued)"
 # with --no-resume or when scheduling fails.
 # A spec piped on stdin (--spec-file -) is saved first to state/launches/specs/<stamp>-<pid>.md
@@ -35,6 +41,11 @@
 # Starts from the same owner are taken one at a time under its launch lock.
 # The start itself runs through orca.sh, which writes its debug line.
 # A pre-start unknown-model rejection gets one retry with the agent's default model.
+# A confirmed dispatch writes state/launches/<dispatch>.argv for continuation.sh scan.
+# Its tab-separated keys and values hold argv, dispatch, terminal, agent, model, name and
+# started. The saved argv uses absolute spec and worktree paths and reflects any default-model
+# retry. An independent start has no dispatch record. A write failure leaves the start's exit
+# code alone.
 # Exit 3 = refused by the check; otherwise orca's code.
 # The lock records its owner and is reclaimed when its owner dies.
 
@@ -460,6 +471,36 @@ record_launch() {
   return 0
 }
 
+# drop_queued_start <worker-start words...>: a start Orca accepted leaves this provider's
+# resume queue, so the replay never starts the same task again.
+drop_queued_start() {
+  local title= id= task arg i
+  local -a words=("$@") by=()
+  [ -s "$resume_state/$prov.queue" ] || return 0
+  for ((i=0; i<${#words[@]}; i++)); do
+    arg=${words[i]}
+    case "$arg" in
+      --) break ;;
+      --task-title) i=$((i + 1)); title=${words[i]:-} ;;
+      --task-title=*) title=${arg#*=} ;;
+      --task) i=$((i + 1)); id=${words[i]:-} ;;
+      --task=*) id=${arg#*=} ;;
+      --spec-file|--spec|--prompt|--on|--worktree|--agent|--terminal|--deps|--parent|--name|--repo|\
+      --base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|--from|\
+      --retry-request|--item|--for|--environment|--pairing-code|--model|--effort)
+        i=$((i + 1)) ;;
+    esac
+  done
+  [ -z "$title" ] || by+=(--task-title "$title")
+  [ -z "$id" ] || by+=(--task "$id")
+  [ "${#by[@]}" -gt 0 ] || return 0
+  task=${title:-$id}
+  if bash "$here/resume.sh" "$dir" --provider "$prov" --drop "${by[@]}" | grep -q '^dropped: '; then
+    printf 'resume: dropped queued start for %s\n' "$task"
+  fi
+  return 0
+}
+
 unknown_model() {
   local answer fields
   answer=$(printf '%s\n' "$1" | sed -n 's/^(whole answer: \(.*\))\r*$/\1/p')
@@ -567,6 +608,7 @@ fi
 printf '%s\n' "$out"
 if [ "$independent" = 0 ]; then
   record_launch "$out" "$@"
+  if [ "$rc" = 0 ]; then drop_queued_start "$@"; fi
 elif [ "$rc" = 0 ]; then
   report_independent "$receipt" "$operation" || rc=$?
 elif [ -n "$operation" ]; then

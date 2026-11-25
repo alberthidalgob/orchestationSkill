@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # quota.sh: the one place that reads an agent's own usage limit, for launch.sh and
-# continuation.sh (references/context.md, "When the usage limit stops everything").
+# continuation.sh (references/usage-limits.md, "When the usage limit stops everything").
 #
 #   quota.sh <provider> [--model M]
 #
@@ -9,6 +9,7 @@
 # windows are skipped. Exit 1 with the reason on stderr if quota is unreadable, 2 on bad usage.
 # claude       ~/.claude/orchestrator-claude-limits, "<window> <used %> <resets_at>" per line,
 #              written by statusline.sh. five_hour is short; all other windows are long.
+#              The five-hour reading expires after 5 hours; long readings expire after 7 days.
 # codex        rate_limits.primary (short) and secondary (long) of the newest rollout in the
 #              last 5 hours. A relative reset is measured from the rollout's modification time.
 # antigravity  No model-free quota source is available.

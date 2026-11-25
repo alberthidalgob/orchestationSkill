@@ -84,6 +84,18 @@ for kind in 'dispatch (sub)' 'agent session (independent sub)'; do
 done
 rm "$sub/state/lock.md"
 
+# Line limits: 50 by default (RELOAD_MAX_LINES overrides), open tasks 20 and focus 10 at turn start.
+seq 1 60 | sed 's/^/task line /' > "$ws/state/tasks.md"
+seq 1 30 | sed 's/^/focus line /' > "$ws/state/focus.md"
+out=$(bash "$scripts/reload.sh" "$ws")
+grep -qx 'task line 50' <<< "$out" && ! grep -qx 'task line 51' <<< "$out" || fail "open tasks not cut at 50"
+grep -q '^… (10 more lines in state/tasks.md)$' <<< "$out" || fail "no tail count at 50"
+out=$(RELOAD_MAX_LINES=55 bash "$scripts/reload.sh" "$ws")
+grep -qx 'task line 55' <<< "$out" && ! grep -qx 'task line 56' <<< "$out" || fail "RELOAD_MAX_LINES ignored"
+out=$(RELOAD_SOURCE="turn start" bash "$scripts/reload.sh" "$ws")
+grep -qx 'task line 20' <<< "$out" && ! grep -qx 'task line 21' <<< "$out" || fail "compact open tasks not cut at 20"
+grep -qx 'focus line 10' <<< "$out" && ! grep -qx 'focus line 11' <<< "$out" || fail "compact focus not cut at 10"
+
 # Both JSON hooks strip control bytes and still preserve escaped text and line breaks.
 printf 'hook marker: A\000\010\013\014\016\033\037B\t"C:\\dir"\r\nnext line\n' > "$ws/memory/lessons.md"
 agy=$(printf '%s\n' '{"hookEventName":"PreInvocation","invocationNum":0}' |
