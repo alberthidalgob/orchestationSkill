@@ -95,6 +95,13 @@ grep -Fxq "session-id: pending (orca agent list --worktree path:$sub)" <<< "$out
 [ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'agent list')" = 5 ] || fail 'pending launched again or did not poll'
 
 : > "$STUB/calls"
+out=$(launch --prompt local-only --environment local)
+grep -Fq -- "--environment local" "$STUB/calls" || fail 'explicit local environment was not passed'
+rc=0
+out=$(launch --prompt x --environment remote-x 2>&1) || rc=$?
+[ "$rc" = 2 ] || fail 'a remote environment was accepted'
+
+: > "$STUB/calls"
 for flag in --keep-open --terminal --run --task-title --parent --deps; do
   rc=0
   out=$(launch --prompt spec "$flag" 2>&1) || rc=$?

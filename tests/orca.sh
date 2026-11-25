@@ -84,4 +84,24 @@ wrap orchestration worker-start --environment=selected > /dev/null
 ! grep -qx local "$ORCA_ARGS" || fail "local environment overrode equals-form target"
 wrap terminal send --text example > /dev/null
 ! grep -qx -- '--environment' "$ORCA_ARGS" || fail "terminal command gained an environment"
+
+# Every workflow call targets this machine, even with ORCA_ENVIRONMENT exported; a named target stays.
+printf '{"ok":true,"result":{"agents":[]}}\n' > "$ORCA_RESULT"
+export ORCA_ENVIRONMENT=remote-x
+for cmd in "agent launch --agent a" "agent list" "automations list" "agent show --id x" "orchestration check"; do
+  wrap $cmd > /dev/null
+  grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "no local environment on: $cmd"
+done
+wrap agent hooks status > /dev/null
+! grep -qx -- '--environment' "$ORCA_ARGS" || fail "agent hooks gained an environment"
+for cmd in "agent list" "automations list" "agent launch --agent a"; do
+  wrap $cmd --environment mine > /dev/null
+  [ "$(grep -c -x -- '--environment' "$ORCA_ARGS")" = 1 ] && grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx mine || fail "explicit target changed on: $cmd"
+  ! grep -qx local "$ORCA_ARGS" || fail "local added beside explicit target on: $cmd"
+done
+# session.sh goes through orca.sh, so its inventory read is pinned too
+printf '{"ok":true,"result":{"agents":[{"orcaSessionId":"orca_session_id:s1","paneKey":"p1"}]}}\n' > "$ORCA_RESULT"
+bash .claude/skills/orchestrator/scripts/session.sh alive s1 > /dev/null || fail "session.sh alive failed"
+grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "session.sh did not pin the environment"
+unset ORCA_ENVIRONMENT
 echo "Orca wrapper receipts and arguments ok"

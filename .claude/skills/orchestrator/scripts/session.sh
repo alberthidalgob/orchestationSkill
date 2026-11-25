@@ -16,7 +16,15 @@ esac
 
 args=(agent list --json)
 [ -z "${3:-}" ] || args+=(--worktree "$3")
-answer=$(MSYS_NO_PATHCONV=1 orca "${args[@]}") || exit 2
+# Through orca.sh so the call is pinned to the local Orca (an exported ORCA_ENVIRONMENT never
+# reroutes it). orca.sh wants an orchestrator folder; this read needs none, so it gets an empty
+# stand-in (no debug line for a lookup).
+stand=$(mktemp -d) || exit 2
+printf '{}
+' > "$stand/.orchestrator.json"
+answer=$(bash "$here/orca.sh" "$stand" --whole "${args[@]}"); rc=$?
+rm -rf -- "$stand"
+[ "$rc" = 0 ] || exit 2
 fields=$(printf '%s\n' "$answer" | awk -f "$here/json-fields.awk") || exit 2
 MODE="$1" MATCH="$2" awk -F '\t' '
   function id(value) { sub(/^orca_session_id:/, "", value); return value }
