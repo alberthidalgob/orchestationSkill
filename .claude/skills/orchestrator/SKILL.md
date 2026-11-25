@@ -109,8 +109,8 @@ Every session you create runs an agent, and optionally a model and an effort lev
 | Tier | For |
 |------|-----|
 | `light` | Reading, searching, extracting, running checks and reporting them |
-| `standard` | Super, and every worker that writes: specifications, tests, code, integration; and the review sessions (`strong` for a spec or a design) |
-| `strong` | Subs: project decisions, design, plans, and analyzing failures |
+| `standard` | Super, subs, and every worker that writes: specifications, tests, code, integration; and the review sessions (`strong` for a spec or a design) |
+| `strong` | One step at a time, for a sub: design, a hard plan, or analyzing a failure |
 
 **Which agent:** from highest to lowest priority:
 1. What the user asked for in this task ("use Codex for the code session").
@@ -121,7 +121,7 @@ Every session you create runs an agent, and optionally a model and an effort lev
 Inside an `agents` block, a role key (`super`, `sub`, `spec`, `test`, `code`, `review`) wins over `default`. The `review` role should be another provider than the writers' (`references/sdd-cycle.md`, "Review").
 
 **Which tier:**
-- **Orchestrator defaults.** The super runs `standard`: the user guides its decisions and it passes their reasoning to the subs. Subs run `strong`: they know their projects and do the project-level reasoning (D-042). Every worker that writes (spec, test, code, integration) runs `standard`. Every session that only reads or runs and reports (reading documents and transcripts, searching, the verify session) runs `light`. A role's `tier` in `agents` can change this, with the user's OK.
+- **Orchestrator defaults.** The super and the subs run `standard`. A sub uses `strong` for one step at a time: design, a hard plan, or the analysis of a failure. Reading and verifying use `light`. The super's own model is the user's choice. Every worker that writes (spec, test, code, integration) runs `standard`. Every session that only reads or runs and reports (reading documents and transcripts, searching, the verify session) runs `light`. A role's `tier` in `agents` can change this, with the user's OK.
 - Since the worker does not do the thinking, its specification carries it: the decisions, the design and the exact scope come from the sub (`references/task-spec.md`).
 - **A worker that fails the same task twice is not moved up a tier.** The sub splits the task into smaller ones, or thinks the hard part through itself and writes it into a new specification. Record it in the task's `decisions.md`.
 

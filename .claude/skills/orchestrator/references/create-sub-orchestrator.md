@@ -47,7 +47,7 @@ Only the super-orchestrator does this.
    - Use absolute paths; never `cd` into the sub's folder (`SKILL.md`).
    - Everything the sub needs at start goes **inside the specification**: never send it a message right after `worker-start` with notes you forgot. A message to a dispatch that has not taken its task yet, or has just finished, can start a second session in the same folder (seen in the alpha, SI-019).
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
-   - The agent and its tier (`strong`: the subs are the ones who think) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
+   - The agent and its tier (`standard`; `strong` only for one step: design, a hard plan, or the analysis of a failure) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
    - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.
 6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`.
 
