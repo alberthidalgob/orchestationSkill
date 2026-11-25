@@ -98,9 +98,10 @@ hit
 [ "$(field "$cp_file" status)" = paused ] && [ "$(field "$cp_file" dispatch)" = ctx_a ] || fail "session not saved"
 [ "$(field "$cp_file" terminal)" = term_a ] && [ "$(field "$cp_file" next)" = "wire the CLI flag" ] || fail "checkpoint not saved"
 [ "$(field "$cp_file" resets_at)" = "$reset" ] || fail "reset not taken from the limits file"
-grep -q "^scheduled $(date -u -d "$reset 5 minutes" +%Y-%m-%dT%H:%M:%SZ)" <<< "$(field "$cp_file" wake)" || fail "wake not at reset + 5 min: $(field "$cp_file" wake)"
+want=$(( ($(date -u -d "$reset 5 minutes" +%s) + 59) / 60 * 60 ))  # the wake is rounded up to a whole minute
+grep -q "^scheduled $(date -u -d "@$want" +%Y-%m-%dT%H:%M:%SZ)" <<< "$(field "$cp_file" wake)" || fail "wake not at reset + 5 min: $(field "$cp_file" wake)"
 [ "$(wc -l < "$queue")" = 1 ] && grep -q 'continuation.sh wake' "$queue" || fail "wake not queued"
-grep -Fq -- "--prompt Continue where you left off. Usage-limit queue due: run bash \"$scripts/resume.sh\" \"$(cd "$ws" && (pwd -W 2>/dev/null || pwd))\" --run claude. --json" "$ORCA_LOG" || fail "the wake prompt did not name the owner's queue"
+grep -Fq -- "--prompt This session only runs: bash \"$scripts/resume.sh\" \"$(cd "$ws" && (pwd -W 2>/dev/null || pwd))\" --run claude. It does not take the folder's session lock, does no other work, and ends its turn after the command. --json" "$ORCA_LOG" || fail "the wake prompt did not name the owner's queue"
 [ "$(live_automations)" = 1 ] || fail "not one automation"
 ls "$ws/state/continuation/"*.tsv.* >/dev/null 2>&1 && fail "a temporary checkpoint was left"
 rm "$HOME/.claude/orchestrator-claude-limits"        # the window turned

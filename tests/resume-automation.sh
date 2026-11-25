@@ -88,7 +88,9 @@ expect_calls() {
 argument() {
   grep -Fxq -- "$1" "$CREATE_ARGS" || fail "missing argument $1"
 }
-listed() { printf '{"id":"%s","name":"%s"}\n' "$1" "$2" > "$STUB_STATE/$1.json"; }
+listed() { printf '{"id":"%s","name":"%s","prompt":"%s"}\n' "$1" "$2" "${3:-}" > "$STUB_STATE/$1.json"; }
+canon() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }
+digest_of() { printf %s "$1" | cksum | awk '{ printf "%08x", $1 }'; }
 
 # T11: require both a successful exit and ok: true at the top level.
 for failure in exit rejected; do
@@ -122,7 +124,7 @@ expect_calls list
 grep -Fxq "resume-at: $earlier" <<< "$out" || fail "did not keep the earlier wake"
 
 workspace missing-receipt
-listed "$old_id" "orchestrator-resume ${ws##*/} claude"
+listed "$old_id" "orchestrator-resume ${ws##*/} claude $(digest_of "$(canon "$ws")")"
 schedule "$earlier" > "$scratch/out"
 expect_calls list "remove $old_id" create
 
@@ -148,12 +150,12 @@ printf '%s\n' '{"level":"sub"}' > "$owner/.orchestrator.json"
 native_owner=$(cd "$owner" && (pwd -W 2>/dev/null || pwd))
 bash "$scripts/resume.sh" "$owner" --provider codex "$earlier" > "$scratch/out"
 expect_calls list create
-for arg in 'orchestrator-resume x codex' --provider codex --workspace "path:$native_owner" \
+for arg in "orchestrator-resume x codex $(digest_of "$native_owner")" --provider codex --workspace "path:$native_owner" \
   --workspace-mode existing --trigger '--extra-agent-args=--model test-model --effort high'; do
   argument "$arg"
 done
 if grep -Fxq -- --reuse-session "$CREATE_ARGS"; then fail "a modeled tier combined extra agent args with --reuse-session"; fi
-argument "Continue where you left off. Usage-limit queue due: run bash \"$scripts/resume.sh\" \"$native_owner\" --run codex."
+argument "This session only runs: bash \"$scripts/resume.sh\" \"$native_owner\" --run codex. It does not take the folder's session lock, does no other work, and ends its turn after the command."
 if grep -Exq -- '--bot|--precheck' "$CREATE_ARGS"; then fail "sub used a bot or a precheck"; fi
 
 # Model-free tiers use the agent's default. Orca's effort flag requires a model.
@@ -165,6 +167,49 @@ argument codex
 if grep -q '^--extra-agent-args' "$CREATE_ARGS"; then fail 'model-free tier passed model or effort'; fi
 argument --reuse-session
 grep -Fxq "resume-automation: $NEW_ID" <<< "$out" || fail 'model-free tier did not schedule an automation'
+
+# FA-04: same folder name and provider in two places, one shared global inventory.
+shared="$scratch/shared automations"; mkdir -p "$shared"
+ownerA="$scratch/a/owner"; ownerB="$scratch/b/owner"
+for o in "$ownerA" "$ownerB"; do
+  mkdir -p "$o/state/resume"; printf '%s\n' '{"level":"super","bot":"test bot"}' > "$o/.orchestrator.json"
+done
+export STUB_STATE="$shared"; : > "$CALLS"
+bash "$scripts/resume.sh" "$ownerA" "$earlier" > "$scratch/out"
+idA=$(sed -n 's/^resume-automation: //p' "$scratch/out")
+[ -f "$shared/$idA.json" ] || fail "A was not created"
+cp "$shared/$idA.json" "$scratch/a.json"; rm -f "$shared/$idA.json"
+printf '{"id":"%s","name":"%s"}\n' "$idA" "$(sed -n 's/.*"name":"\([^"]*\)".*/\1/p' "$scratch/a.json")" > "$shared/$idA.json"
+: > "$CALLS"
+NEW_ID=eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee bash "$scripts/resume.sh" "$ownerB" "$earlier" > "$scratch/out"
+expect_calls list create
+[ -f "$shared/$idA.json" ] || fail "scheduling B removed A's automation"
+grep -Fxq "$idA $earlier" "$ownerA/state/resume/claude.automation" || fail "A's receipt changed"
+nameA=$(sed -n 's/.*"name":"\([^"]*\)".*/\1/p' "$shared/$idA.json")
+nameB=$(sed -n 's/.*"name":"\([^"]*\)".*/\1/p' "$shared/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee.json")
+[ -n "$nameA" ] && [ "$nameA" != "$nameB" ] || fail "names collide: $nameA / $nameB"
+# A legacy name from another owner is not ours; one whose prompt names this folder is.
+nB=$(canon "$ownerB")
+listed "$old_id" "orchestrator-resume owner claude" "run bash \\\"/s/resume.sh\\\" \\\"/elsewhere/owner\\\" --run claude."
+rm -f "$ownerB/state/resume/claude.automation"; : > "$CALLS"
+NEW_ID=ffffffff-ffff-ffff-ffff-ffffffffffff bash "$scripts/resume.sh" "$ownerB" "$earlier" > /dev/null
+[ -f "$shared/$old_id.json" ] || fail "a foreign legacy automation was removed"
+listed "$gone_id" "orchestrator-resume owner claude" "run bash \\\"/s/resume.sh\\\" \\\"$nB\\\" --run claude."
+rm -f "$ownerB/state/resume/claude.automation"
+NEW_ID=eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee bash "$scripts/resume.sh" "$ownerB" "$earlier" > /dev/null
+[ ! -f "$shared/$gone_id.json" ] || fail "our own legacy automation was kept"
+
+# FF-4: a time in the past is moved to a whole minute at least a minute ahead.
+workspace past
+printf '%s\n' '{"level":"super"}' > "$ws/.orchestrator.json"
+before=$(date +%s)
+out=$(schedule 2000-01-01T00:00:00Z)
+iso=$(sed -n 's/^resume-at: //p' <<< "$out")
+at=$(date -u -d "$iso" +%s)
+[ $((at % 60)) = 0 ] || fail "wake is not on a whole minute: $iso"
+[ "$at" -ge $((before + 120)) ] || fail "wake is less than 120 s ahead: $iso"
+cron=$(grep -E '^[0-9]+ [0-9]+ [0-9]+ [0-9]+ \*$' "$CREATE_ARGS") || fail "no cron trigger"
+[ "$(awk '{print $1+0}' <<< "$cron")" = "$(date -u -d "$iso" +%M | sed 's/^0//; s/^$/0/')" ] || fail "cron minute differs from receipt"
 
 if grep -n Sigue "$scripts/resume.sh" "$scripts/reload.sh"; then fail "old prompt still present"; fi
 echo 'Resume automation tests passed'
