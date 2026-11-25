@@ -131,7 +131,7 @@ ws="$scratch/launch super"
 fixture "$ws/state/.launch.lock" "$dead"
 printf '%s\n' '{"level":"super","bot":"stub"}' > "$ws/.orchestrator.json"
 bash "$scripts/launch.sh" "$ws" --no-resume --provider stub --spec 'test launch' || fail 'launch did not recover its stale lock'
-grep -qx 'orchestration worker-start --spec test launch --json' "$ORCA_LOG" || fail 'launch did not reach the stub'
+grep -qx 'orchestration worker-start --spec test launch --json --environment local' "$ORCA_LOG" || fail 'launch did not reach the stub'
 [ ! -e "$ws/state/.launch.lock" ] || fail 'launch did not drop the lock on exit'
 
 echo 'Lock tests passed'

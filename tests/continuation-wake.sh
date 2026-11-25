@@ -175,7 +175,7 @@ expect_exit 0 wake
 spec="$owner/state/continuation/task_A7.resume-spec.md"
 spec_abs=$(cd "$(dirname "$spec")" && (pwd -W 2>/dev/null || pwd))/$(basename "$spec")
 saved[8]=$spec_abs
-printf -v expected '%q ' orchestration worker-start "${saved[@]}" --json
+printf -v expected '%q ' orchestration worker-start "${saved[@]}" --json --environment local
 [ "$(cat "$STUB/start-argv")" = "${expected% }" ] || fail "replacement argv differs: $(cat "$STUB/start-argv")"
 grep -Fxq 'Original specification.' "$spec" && grep -Fxq -- '- next: Run the focused test' "$spec" || fail 'resumed spec lost the original or the checkpoint'
 [ "$(cat "$caller/original spec.md")" = 'Original specification.' ] || fail 'original spec was overwritten'
