@@ -35,10 +35,11 @@ case "$1 $2" in
     printf '%s' "$2" > "$STUB/prompt"
     echo '{"ok":true,"result":{"outcome":{"kind":"terminal","handle":"term_sub","paneKey":"tab:leaf"},"worktreeId":"folder_1","receipt":{"mode":"terminal","preferred":"terminal"},"prompt":{"delivery":"submit","outcome":"handed-to-terminal"},"placement":{"groupId":"group_1"},"operationId":"op_sub"}}' ;;
   'agent list')
-    if [ "${LIST_MODE:-}" = unavailable ]; then
-      echo '{"ok":true,"result":{"agents":[],"truncated":true}}'
-      exit 0
-    fi
+    case "${LIST_MODE:-}" in
+      unavailable) echo '{"ok":true,"result":{"agents":[],"truncated":true}}'; exit 0 ;;
+      empty) echo '{"ok":true,"result":{"agents":[]}}'; exit 0 ;;
+      pane-only) echo '{"ok":true,"result":{"agents":[{"paneKey":"tab:leaf"}]}}'; exit 0 ;;
+    esac
     count=$(( $(cat "$STUB/polls" 2>/dev/null || echo 0) + 1 ))
     echo "$count" > "$STUB/polls"
     if [ "$count" -gt "${LIST_DELAY:-0}" ] && [ "${LIST_MODE:-}" != pending ]; then
@@ -59,6 +60,11 @@ case "$1 $2" in
   'orchestration worker-show')
     echo '{"ok":true,"result":{"dispatchId":"ctx_legacy","terminal":"term_legacy","liveness":"live"}}' ;;
   'terminal list')
+    case "${TERMINALS_MODE:-}" in
+      empty) echo '{"ok":true,"result":{"terminals":[]}}'; exit 0 ;;
+      truncated) echo '{"ok":true,"result":{"terminals":[],"truncated":true}}'; exit 0 ;;
+      new-handle) echo '{"ok":true,"result":{"terminals":[{"handle":"term_reopened","tabId":"tab","leafId":"leaf"}]}}'; exit 0 ;;
+    esac
     echo '{"ok":true,"result":{"terminals":[{"handle":"term_wrong","tabId":"tab","leafId":"other"},{"handle":"term_sub","tabId":"tab","leafId":"leaf"},{"handle":"term_legacy"}]}}' ;;
   'automations create')
     echo '{"ok":true,"result":{"automation":{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}}' ;;
@@ -152,6 +158,7 @@ hit() {
 }
 wake() { bash "$scripts/continuation.sh" wake "$ws" "$1"; }
 checkpoint() { printf '%s/state/continuation/%s.tsv' "$ws" "$1"; }
+checkpoint_field() { awk -F '\t' -v key="$2" '$1 == key { print substr($0, length(key) + 2) }' "$(checkpoint "$1")"; }
 
 : > "$STUB/calls"
 refuse
@@ -179,6 +186,39 @@ grep -Fq 'new independent session' <<< "$out" || fail 'missing session was not r
 [ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] && [ "$(calls 'worker-start')" = 0 ] || fail 'replacement routed incorrectly'
 grep -Fq $'previous_session\tid_gone' "$(checkpoint gone)" && grep -Fxq $'session\tid_sub' "$(checkpoint gone)" || fail 'replacement ID was not saved'
 grep -Fxq 'original inline spec' "$STUB/prompt" && grep -Fq -- '- next: mail the checkpoint' "$STUB/prompt" || fail 'replacement prompt lost the original or continuation'
+
+: > "$STUB/calls"
+refuse
+hit delayed id_gone --spec-file "$spec" >/dev/null
+reset_limits
+rc=0
+out=$(LIST_MODE=empty replay) || rc=$?
+[ "$rc" = 3 ] && [ -s "$queue" ] || fail 'delayed replacement did not keep its wake queued'
+[ -z "$(checkpoint_field delayed session)" ] && [ "$(checkpoint_field delayed status)" = awaiting_session ] || fail 'delayed replacement stored a session ID or settled early'
+[ "$(checkpoint_field delayed terminal)" = term_sub ] && [ "$(checkpoint_field delayed pane)" = tab:leaf ] &&
+  [ "$(checkpoint_field delayed operation)" = op_sub ] || fail 'delayed replacement lost its launch receipt'
+[ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] || fail 'first wake repeated the launch or sent mail'
+
+if LIST_MODE=empty hit delayed id_gone --spec-file "$spec" > "$STUB/error" 2>&1; then fail 'hit overwrote the unresolved pane'; fi
+LIST_MODE=empty TERMINALS_MODE=new-handle wake delayed >/dev/null
+LIST_MODE=empty TERMINALS_MODE=truncated wake delayed >/dev/null
+LIST_MODE=pane-only TERMINALS_MODE=empty wake delayed >/dev/null
+[ "$(checkpoint_field delayed status)" = awaiting_session ] && [ "$(calls 'agent launch')" = 1 ] &&
+  [ "$(calls 'orchestration send')" = 0 ] || fail 'wake acted while the replacement was listed or the inventory was incomplete'
+
+out=$(wake delayed)
+grep -Fq 'resumed by mail' <<< "$out" && [ ! -s "$queue" ] || fail 'wake did not settle the delayed replacement'
+[ "$(checkpoint_field delayed session)" = id_sub ] && [ "$(checkpoint_field delayed status)" = resumed ] || fail 'wake did not save the reported ID'
+[ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send --to orca_session_id:id_sub')" = 1 ] || fail 'wake did not mail the same replacement exactly once'
+grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'delayed replacement mail lost the checkpoint'
+
+: > "$STUB/calls"
+hit lost-replacement id_gone --spec-file "$spec" >/dev/null
+if LAUNCH_MODE=lost wake lost-replacement > "$STUB/error" 2>&1; then fail 'lost replacement was treated as confirmed'; fi
+grep -Fq -- '--retry-launch op_lost' "$STUB/error" || fail 'lost replacement did not show the retry command'
+if wake lost-replacement > "$STUB/error" 2>&1; then fail 'lost replacement was retried'; fi
+grep -Fq -- '--retry-launch op_lost' "$STUB/error" || fail 'later wake lost the retry command'
+[ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] || fail 'lost replacement caused another launch or send'
 
 : > "$STUB/calls"
 hit unavailable id_sub --spec-file "$spec" >/dev/null
