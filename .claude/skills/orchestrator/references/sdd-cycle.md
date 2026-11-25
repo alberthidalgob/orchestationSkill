@@ -78,6 +78,35 @@ Before dispatching each phase, run `spec.sh` with the matching kind and fill onl
 - In autonomous mode, every change goes to prime branches, and integrating into the original branches always needs the user's OK (`autonomous-mode.md`).
 - OpenSpec has no phase gates on purpose. The gates of this cycle are enforced by the orchestrator, not by the tool.
 
+## Short path for small single-repo changes
+
+The full cycle runs 8 to 12 sessions of about 50k tokens each before any useful work. A small change does not need it. The short path is cheaper, and it keeps the checks that matter.
+
+**Criteria. All must hold:**
+- One repo.
+- No contract, API, schema or data format between projects changes.
+- At most 5 files of code (tests are not counted).
+- No data migration.
+
+**The user's OK, for each task.** The super or the sub proposes the short path and names the criteria it checked. It uses the short path only after the user says yes for that task. A yes for one task does not cover the next.
+
+**What runs:**
+- One worker writes the code and the tests, and runs the tests.
+- One light verify session (or the sub itself) reviews the diff.
+
+**What is skipped:**
+- The separate spec session.
+- Blind tests (`blind: off` for this task).
+- The external spec review.
+- Separate code sessions.
+
+**What is never skipped:**
+- The verify of the diff.
+- The test run.
+- Every record: decisions, reports, the pile and sessions.
+
+**If the change grows past a criterion** during the work, stop and switch to the full cycle. Record the switch in the task's `decisions.md`.
+
 ## Clarify and analyze
 
 **Clarify (phase 1, before asking for spec approval):**
