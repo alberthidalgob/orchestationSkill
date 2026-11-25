@@ -207,4 +207,21 @@ expected_calls 'launch one' 'wake cut' 'wake cut' 'launch three'
 summary '2 done, 0 kept, 0 dead, 0 reconcile'
 [ ! -e "$base.automation" ] && [ ! -s "$queue" ] || fail 'a finished replay left its automation or queue'
 
+# A --run that finds a live run lock (another run still replaying) leaves the queue alone,
+# records no reconcile entry and keeps a retry armed.
+workspace live-run
+first=$(command_line bash "$scripts/launch.sh" "$ws" one)
+second=$(command_line bash "$scripts/launch.sh" "$ws" two)
+printf '# resume-in-flight: %s\n%s\n' "$first" "$second" > "$queue"
+cp "$queue" "$scratch/live-run.queue"
+mkdir "$base.run.lock"
+printf 'pid=%s\nhost=%s\nstart=2026-01-01T00:00:00Z\ncmd=resume.sh\n' "$$" "$(hostname | tr -d '\r\n')" > "$base.run.lock/owner"
+expect_exit 0 resume --run
+grep -Fxq 'resume: a run is in progress' <<< "$out" || fail "missing in-progress notice: $out"
+[ ! -s "$REPLAY_LOG" ] || fail "a run replayed while another held the run lock: $(cat "$REPLAY_LOG")"
+cmp -s "$scratch/live-run.queue" "$queue" || fail 'a run changed the queue while another held the run lock'
+[ ! -e "$base.reconcile" ] || fail 'the live in-flight line was moved to reconcile'
+[ -s "$base.automation" ] && grep -q '^automations create ' "$ORCA_LOG" || fail 'no retry is armed after the live run'
+[ -d "$base.run.lock" ] || fail 'the live run lock was removed'
+
 echo 'Resume run tests passed'

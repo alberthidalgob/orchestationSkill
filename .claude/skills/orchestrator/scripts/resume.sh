@@ -564,7 +564,16 @@ if [ "$run" = 1 ]; then
   # The queue lock is released while running a command (a wake can call --drop).
   # A separate provider lock lets another run distinguish a crash from a live replay.
   replay_lock="$state/$prov.run.lock"
-  bash "$here/lock.sh" take "$replay_lock" 0 --pid "$$" || exit 1
+  if ! bash "$here/lock.sh" take "$replay_lock" 0 --pid "$$" 2>/dev/null; then
+    # A live run holds it (lock.sh reclaims a dead pid on this host or an ownerless lock
+    # older than 10 s). Leave the queue alone and keep a retry armed after the live run.
+    [ -d "$replay_lock" ] || exit 1
+    echo "resume: a run is in progress"
+    unlock || exit 1
+    bash "$here/resume.sh" "$ws" --provider "$prov" "$(near_retry)" > /dev/null ||
+      { echo "resume.sh: could not arm the near retry" >&2; exit 1; }
+    exit 0
+  fi
   replay_output=
   trap 'release_locks; drop_lock "$replay_lock"; if [ -n "$replay_output" ]; then rm -f -- "$replay_output"; fi' EXIT
   skill=$(cd "$here/.." && pwd) || exit 1

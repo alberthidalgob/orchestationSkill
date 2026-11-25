@@ -474,7 +474,7 @@ drop_queued_start() {
       --task-title=*) title=${arg#*=} ;;
       --task) i=$((i + 1)); id=${words[i]:-} ;;
       --task=*) id=${arg#*=} ;;
-      --spec-file|--spec|--on|--worktree|--agent|--terminal|--deps|--parent|--name|--repo|\
+      --spec-file|--spec|--prompt|--on|--worktree|--agent|--terminal|--deps|--parent|--name|--repo|\
       --base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|--from|\
       --retry-request|--item|--for|--environment|--pairing-code|--model|--effort)
         i=$((i + 1)) ;;
