@@ -32,7 +32,8 @@
 #       through launch.sh, which retires the previous dispatch's launch record once the replacement
 #       is recorded. An `unverifiable` liveness is never "gone" (see the rule in wake). A wake that finds no checkpoint, a task already resumed, or a task Orca
 #       reports completed only cleans up. A wake that finds the limit still at 95 % or more
-#       rearms: under resume.sh --run it hands the new time back (exit 3), otherwise it queues it.
+#       rearms at the reset or with backoff if there is no reset time. Under resume.sh --run it
+#       hands the new time back (exit 3), otherwise it queues it.
 #       For an independent sub, send the checkpoint to its listed session ID. A complete list
 #       without that ID allows a new independent launch. If Orca explicitly refuses terminal
 #       session ID mail before sending, resolve the same session's current pane and use its handle.
@@ -592,7 +593,7 @@ send_continue() {
 
 wake() {
   [ $# = 1 ] || usage
-  local task=$1 file agent reading dispatch shown liveness terminal session
+  local task=$1 file agent reading epoch dispatch shown liveness terminal session
   valid_task "$task"
   take_lock "$task" 0
   case $? in
@@ -612,7 +613,12 @@ wake() {
       echo "continuation.sh: reconcile the launch for $task attempted at $(value "$file" resuming_at) before retrying" >&2; exit 1 ;;
   esac
   reading=$(wake_time "$agent" "$(value "$file" model)") || exit 1
-  case "$reading" in [0-9]*) rearm "$file" "$task" "$agent" "$reading" ;; esac
+  case "$reading" in
+    [0-9]*) rearm "$file" "$task" "$agent" "$reading" ;;
+    backoff$'\t'*)
+      epoch=$(backoff_time "$agent") || exit 1
+      rearm "$file" "$task" "$agent" "$epoch" "unknown: ${reading#*$'\t'}" ;;
+  esac
   session=$(value "$file" session)
   if [ -n "$session" ]; then
     wake_independent "$file" "$task" "$session" || exit 1
