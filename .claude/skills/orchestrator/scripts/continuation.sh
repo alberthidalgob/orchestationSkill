@@ -22,8 +22,8 @@
 #       line twice). A second hit of the same task replaces the checkpoint and keeps that one line.
 #       No exhausted window found: no wake is scheduled; "wake: unknown: <why>" is recorded, and the task is
 #       woken by the next orchestrator start (reload.sh lists it) or by the user. Orca refused the
-#       automation: "wake: failed: <why>" is recorded and the exit is 1; the line stays queued,
-#       so the next resume.sh call for that provider schedules it.
+#       automation: "wake: failed: <why>" is recorded and the exit is 1; the wake is queued only if
+#       resume.sh kept the line (its "reset-at: <ISO time> (not queued)" output says when it did not).
 # wake  sends the next step to the original session when its dispatch is live and its terminal
 #       is listed. A successful read of a dispatch that is no longer live allows one new session
 #       through launch.sh; an `unverifiable` liveness is never "gone" (see the rule in wake). A wake that finds no checkpoint, a task already resumed, or a task Orca
@@ -244,7 +244,7 @@ hit() {
   esac
   set_fields "$file" resets_at "$resets" wake "$wake" || exit 1
   echo "checkpoint: $file"; echo "resets-at: $resets"; echo "wake: $wake"
-  [ "$rc" = 0 ] || echo "continuation.sh: the wake was not scheduled; it stays queued for the next resume.sh call on $agent" >&2
+  [ "$rc" = 0 ] || echo "continuation.sh: the wake was not scheduled; it is queued only if resume.sh kept the line (see its reset-at: ... (not queued) output above)" >&2
   exit "$rc"
 }
 
@@ -304,7 +304,9 @@ rearm() {
   fi
   wake=$(schedule "$2" "$3" "$4"); local rc=$?
   set_fields "$1" resets_at "$resets" wake "$wake" || exit 1
-  echo "rearmed: the $3 limit is still exhausted; wake: $wake"; exit "$rc"
+  if [ "$rc" = 0 ]; then echo "rearmed: the $3 limit is still exhausted; wake: $wake"
+  else echo "continuation.sh: the wake could not be rearmed ($wake)" >&2; fi
+  exit "$rc"
 }
 
 resume_spec() {

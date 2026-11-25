@@ -21,7 +21,7 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 | **Automatic compaction** | `autoCompactWindow` in the settings | `/compact`; `AGY_CLI_AUTO_COMPACT_OVERRIDE` to test | `model_auto_compact_token_limit` in `.codex/config.toml` (`templates/codex-config.toml`) |
 | **Hook before a compact (queued records flushed, `precompact.sh`)** | `PreCompact` (matcher `manual\|auto`) | None: no compact event (agy 1.5.12's events are PreInvocation, PostInvocation, PreToolUse, PostToolUse, SessionStart, Stop). Flush by hand before `/compact`; the reload's Health names a queue left after an automatic one | `PreCompact`, through `codex-hook.sh precompact`: the event is in the program's hook list, not yet seen to fire in a session; a new hook must be trusted again |
 | **Transcripts (for `tokens.sh`)** | `~/.claude/projects/` | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`, read: `history.jsonl` ties each conversation to its folder (only lines with a `conversationId`) | `~/.codex/sessions/**/rollout-*.jsonl`, read |
-| **Usage limit, read before a start (`launch.sh`)** | `rate_limits` (5-hour and weekly) in the status line's input, saved by `statusline.sh`; plus the token budget | `agy -p /usage` (no model call; `MSYS_NO_PATHCONV=1` from Git Bash): share left and reset per model group | `rate_limits.primary` in the newest rollout |
+| **Usage limit, read before a start (`launch.sh`, through `quota.sh`)** | `rate_limits` (5-hour short, weekly long) in the status line's input, saved by `statusline.sh`; plus the token budget | Not readable without a model turn: the start goes on with a note | `rate_limits.primary` (short) and `secondary` (long) in the newest rollout of the last 5 hours |
 | **User-level skills** | `~/.claude/skills/` | `~/.gemini/config/skills/` (a real folder: a link or junction there is ignored, verified), or a folder declared in `~/.gemini/config/skills.json` | `~/.codex/skills/` or `~/.agents/skills/` |
 | **Project-level skills** | `.claude/skills/` | `.agents/skills/` | `.agents/skills/` |
 | **Automatic memory** | Per folder, kept in `~/.claude/projects/`. Off with `.claude/settings.json`: `{ "autoMemoryEnabled": false }`, or the environment variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | Knowledge items in `~/.gemini/antigravity/knowledge/`. None were written in the probes, and there is no documented setting to turn them off (to watch). Transcripts: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript.jsonl` | — |
@@ -35,13 +35,17 @@ The skill is not tied to one agent. Everything that changes from one agent to an
 
 A task stopped mid-work by its agent's usage limit is saved and woken by `scripts/continuation.sh` (`context.md`, "When the usage limit stops everything", step 2, and "Resuming on its own"). The reset is read only by `scripts/quota.sh`. **Implemented** = in the scripts; **tested by fixture** = `tests/quota-continuation.sh` with a stubbed Orca and fake sources; **verified live** = seen in a real session. None is verified live yet.
 
-| Agent | Reset source | Where the woken session finds the wake ("Sigue") | Implemented | Tested by fixture | Verified live |
-|---|---|---|---|---|---|
-| Claude (terminal) | status-line `rate_limits`, `~/.claude/orchestrator-claude-limits` | SessionStart hook, `reload.sh`, "Usage limit" | yes | yes | no |
-| Claude bot | the same file, written by the bot's status line | the bot's chat: its reload at chat start, or `reload.sh <workspace>` run on `Sigue` (`super-bot.md`, step 10) | yes | yes (the reload and the wake; not the chat) | no |
-| Codex | `rate_limits.primary.resets_at`, newest rollout of the last 5 hours | `codex-hook.sh reload` at session start (hooks unchanged: no new trust) | yes | yes (the source; not the hook) | no |
-| Antigravity | `agy -p /usage`, the group of the task's model | PreInvocation hook, compact reload at each user turn | yes | yes (a stubbed `agy`, with and without a reset) | no |
-| Any other agent | none | — | the reset is always recorded unknown: woken by the next start or the user | yes (`quota.sh`) | no |
+The wake is delivered to the live terminal with `orchestration send --to <terminal handle>` and the text `Continue where you left off. Next: <next>.`. The automation's own prompt is `Continue where you left off. Usage-limit queue due: run bash "<skill>/scripts/resume.sh" "<workspace>" --run <provider>.`.
+
+| Agent | Reset source | Where the woken session finds the wake | Limit message `scan` looks for | Implemented | Tested by fixture | Verified live |
+|---|---|---|---|---|---|---|
+| Claude (terminal) | status-line `rate_limits`, `~/.claude/orchestrator-claude-limits` | SessionStart hook, `reload.sh`, "Usage limit" | `usage limit reached`, `N-hour limit reached`, `weekly limit reached`, `you've hit your limit`, `limit reached … resets` (**not verified live**) | yes | yes | no |
+| Claude bot | the same file, written by the bot's status line | the bot's chat: its reload at chat start, or `reload.sh <workspace>` run when the prompt arrives (`super-bot.md`, step 10) | as Claude | yes | yes (the reload and the wake; not the chat) | no |
+| Codex | `rate_limits.primary` and `secondary` (`resets_at`), newest rollout of the last 5 hours | `codex-hook.sh reload` at session start (hooks unchanged: no new trust) | `you've hit your usage limit`, `usage limit has been reached` (**not verified live**) | yes | yes (the source; not the hook) | no |
+| Antigravity | none: its quota is not readable without a model turn, so the reset is recorded unknown | PreInvocation hook, compact reload at each user turn | `resource_exhausted`, `quota exceeded` (**not verified live**) | yes | yes (no reset) | no |
+| Any other agent | none | — | none: not scanned by text | the reset is always recorded unknown: woken by the next start or the user | yes (`quota.sh`) | no |
+
+The strings in the table are the `limit_patterns` of `continuation.sh`: they are the messages as documented or remembered, not read from a real stop. Fix them there only, after seeing a real one.
 
 ### Verified facts about Claude Code
 
@@ -59,7 +63,7 @@ A task stopped mid-work by its agent's usage limit is saved and woken by `script
   - **On Windows a hook runs through `cmd /c`** (seen 2026-11-22): there is no `bash` on that PATH and `$HOME` is not expanded, so the first probe's hooks never ran (no `"hook":true` content in its rollout). Each hook in `templates/codex-hooks.json` therefore has a `commandWindows` with Git Bash's full path (`"C:/Program Files/Git/usr/bin/bash.exe"`, forward slashes) and the skill's absolute path; `codex-hook.sh` sets its own `PATH`. Tested through `cmd /c`: the reload returns its JSON, `guard-records` refuses a hand append to `reports/debug.log` with exit 2.
   - **Trust, in two steps, by the user:** first the folder ("trust this folder"), then a separate "Hooks need review" prompt ("Trust all and continue", or `/hooks`). Codex stores a hash per hook in `~/.codex/config.toml` (`[hooks.state.'<folder>\.codex\hooks.json:<event>:<i>:<j>'] trusted_hash=…`), so **a changed hook must be trusted again**. Until then Orca's start fails with `start_failed: agent_readiness: Agent startup blocked: agent-hooks-review-prompt`: the user opens `codex` once in that folder, trusts all, and exits. Never write the hashes yourself.
 - **Edits** go through `apply_patch` (`*** Update File: <path>`), which `guard-records.sh` reads too (tested on sample inputs).
-- **Usage:** each rollout has `token_count` events (`last_token_usage`, where `input_tokens` includes `cached_input_tokens`) and the provider quota (`rate_limits.primary.used_percent`, `resets_at`, a 300-minute window). `tokens.sh` counts the first, `launch.sh` checks the second.
+- **Usage:** each rollout has `token_count` events (`last_token_usage`, where `input_tokens` includes `cached_input_tokens`) and the provider quota (`rate_limits.primary.used_percent`, `resets_at`, a 300-minute window; `secondary` too). `tokens.sh` counts the first, `launch.sh` checks the second through `quota.sh`.
 
 ### Known about Antigravity
 
