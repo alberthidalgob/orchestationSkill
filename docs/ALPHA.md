@@ -50,7 +50,7 @@ Each fix goes in a new alpha (`0.3.0-alpha.6`...) with its entry in `CHANGELOG.m
 ## Known limits of the alpha
 
 - Blind mode `instructed` relies on instructions and an audit afterwards; the other side can be on disk.
-- In Claude Code, hooks reload the memory, guard `cd` and the records, and draw the status line. The lock and every agent without those hooks rely on the agent following the rules.
+- Hooks exist for Claude Code, Codex and Antigravity: Claude Code (`templates/claude-settings.json`) reloads the memory at `SessionStart`, saves state at `PreCompact`, guards `cd` and the records with `guard.sh` at `PreToolUse`, and draws the status line; Codex (`templates/codex-hooks.json`) runs the same reload, precompact and guard through `codex-hook.sh`; Antigravity (`templates/agy-hooks.json`) only reloads, at `PreInvocation`. The lock, the Antigravity guards and every agent without hooks rely on the agent following the rules.
 - Turning off the memory in each worktree is a step the sub follows, not something enforced: the audit of blind sessions is the check.
 - If a project still has the setup script of an earlier alpha in Orca, remove it in the Orca app and set agent startup back to start immediately.
 - Orca entries for folders can only be removed in the Orca app.

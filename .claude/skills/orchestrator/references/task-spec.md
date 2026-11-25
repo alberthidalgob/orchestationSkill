@@ -6,7 +6,7 @@ Every message down a level is a self-contained specification. Generate it with:
 bash "{skill folder}/scripts/spec.sh" "{kind}" "{your folder}" "{task ID}" --out "{file}"
 ```
 
-Use `spec`, `tests`, `code`, `verify` or `review` for the standard phases. Use `generic` for a super-to-sub assignment or rare work such as toolchain setup, investigation or data deletion. Add sections inside the marked task section as needed. Without `--out`, the script prints to stdout.
+Use `spec`, `tests`, `code`, `verify`, `review-tests` or `review-code` for the standard phases (`review` alone also works, without a phase). Use `generic` for a super-to-sub assignment or rare work such as toolchain setup, investigation or data deletion. Add sections inside the marked task section as needed. Without `--out`, the script prints to stdout.
 
 The script fills the reporting rules, branch conventions and blind limits from the task ID and project configuration. Edit only the marked task section. Supply the goal, permitted context paths, scope and ownership, project constraints, and evidence required for acceptance. For cross-project dependencies, give the agreed interface, format and order with the contract revision (such as `C-001 r2`). Omit peer contact details and give questions to the sender.
 

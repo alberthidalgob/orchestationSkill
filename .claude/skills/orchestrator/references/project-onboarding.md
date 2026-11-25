@@ -68,7 +68,7 @@ If a behavior appears only in a test document, that is a documentation gap. The 
 `git sparse-checkout` hides whole files, not sections. That is why a mixed document is hidden whole, and the code session receives a view with only its behavior sections.
 
 1. The sub lists the document's visible sections in `test_docs`. It is an allowlist: a section that is not on the list stays hidden.
-2. At the start of each change, the sub generates the view in `<sub folder>\views\<id>\`. It extracts the sections by their headings with a script, without rewriting them by hand, so the view stays faithful to the original.
+2. At the start of each change, the sub generates the view in `<sub folder>\views\<id>\`. It extracts the sections by their headings with `bash "{skill folder}/scripts/view.sh" "<document>" "<heading>"... > "<sub folder>/views/<id>/<name>.md"` (exact heading titles from `visible_sections`; a missing or repeated title is an error and writes no view), without rewriting them by hand, so the view stays faithful to the original.
 3. The code session reads the view instead of the document.
 
 ## How the project takes contributions

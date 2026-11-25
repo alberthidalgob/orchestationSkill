@@ -24,6 +24,15 @@
 - `references/context.md`: the `/compact` example waits with `terminal wait --for tui-idle` instead of a fixed `sleep`.
 - `lessons.md` is rebuilt once, at the task close, and Health is informative: only records never flushed need action at once. `references/super-bot.md` has a turn policy for a routine wake (read the focus, settle, route by a table, say nothing when nothing needs the owner).
 - Doc fixes: `reports.md` loses a stray tree line and a `reports` field that does not exist; the weekly review sits after the numbered flow in `roles/super.md`; `memory.md` points to `memory/signals.md` and no longer lists Antigravity's reload as pending; the README layout, `docs/ALPHA.md` and `CONTRIBUTING.md` match the scripts and hooks; `templates/gallery/flask.svg` added; `"bot"` leaves `orchestrator.example.json` and the bot setup adds it; the handwritten status line leaves the pile example and the bot rule applies only to a Claude bot.
+- `cleanup.sh` (c70cf5f): no `--ignored`, so ignored untracked files no longer block a removal; prunable (missing) worktrees are pruned through Git; ordinary cleanup keeps every branch, and `--retain ... --delete-branch` asks Orca to delete one safely.
+- `create-sub.sh` (f26f14d): finds the right repo id, reports setup failures, copies `agents` and `review` from the super besides `language`, `debug`, `limits` and `tiers`, validates a supplied icon PNG (a different one is marked pending), and commits only the skeleton paths it wrote.
+- `orca.sh` (0b2630a, 7da7fbb): keeps the key fields failures need, truncates long values, prints the whole answer and the saved path on a failure; `--whole` replaces `--full` (kept as an alias); orchestration commands get `--environment local`. Scripts call it with `--whole`.
+- `statusline.sh` (2394f52): the forward to Orca runs only on a cache miss, in the background, with its own timeout.
+- `json-fields.awk`, `spec.sh`, `squeeze.sh` (e6908fb): BOM-safe JSON fields; `spec.sh` has the kinds `review-tests` and `review-code`; `squeeze.sh` saves to `${TMPDIR:-/tmp}/orchestrator-out` by default; scripts are stored with LF.
+- `reload.sh`, `codex-hook.sh`, `lock.sh` (b64c41f): hook edge cases fixed; lock liveness is read by worktree.
+- `launch.sh` (779a6a2): a resume that could not be queued is reported as not queued; one retry with the agent's default model after a pre-start unknown-model rejection, with a warning naming the tier to fix.
+- `resume.sh` (275f208, 4c0716e): no `--model` for a tier without one; starts go through `launch.sh`; a modeled tier's automation uses `--extra-agent-args` without `--reuse-session` (Orca refuses the pair), so it runs in a fresh session.
+- `view.sh` (3a365fa): new; builds the view of a mixed document from exact heading titles (`project-onboarding.md`).
 
 ### Background (moved out of the skill's files)
 The skill's files no longer carry incident IDs or "seen in the alpha" notes. The history is here. Each ID is one incident of the alpha, with the rule it led to:

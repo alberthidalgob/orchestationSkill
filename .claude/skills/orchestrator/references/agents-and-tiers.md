@@ -20,7 +20,7 @@ Every session you create runs an agent, and optionally a model and an effort lev
 3. The `agents` block of the super's `.orchestrator.json`.
 4. If nothing is set: `claude`.
 
-Inside an `agents` block, a role key (`super`, `sub`, `spec`, `test`, `code`, `review`) wins over `default`. The `review` role should be another provider than the writers' (`references/sdd-cycle.md`, "Review").
+A new sub's block starts as a copy of the super's. Inherited entries are then local to the sub and win over later changes in the super until the super synchronizes them. Inside an `agents` block, a role key (`super`, `sub`, `spec`, `test`, `code`, `review`) wins over `default`. The `review` role should be another provider than the writers' (`references/sdd-cycle.md`, "Review").
 
 **Which tier:**
 - **Orchestrator defaults.** The super and the subs run `standard`. A sub uses `strong` for one step at a time: design, a hard plan, or the analysis of a failure. Reading and verifying use `light`. The super's own model is the user's choice. Every worker that writes (spec, test, code, integration) runs `standard`. Every session that only reads or runs and reports (reading documents and transcripts, searching, the verify session) runs `light`. A role's `tier` in `agents` can change this, with the user's OK.
@@ -55,5 +55,5 @@ If the agent has no entry for that tier, launch it without `--model` (it uses it
 - **Orchestrators must run an agent that loads this skill.** Which agents do, and what is verified for each, is in `references/agent-support.md`. If the config or the user asks for another agent for a sub, warn the user and ask before launching.
 - **Worker sessions can run any agent.** Not every agent loads the same instruction file. The task specification always names the project's rule files the worker must read.
 - **Different agents for the test and code sessions** make the blind tests more independent, because the two readings of the documentation do not share the same model's biases. Suggest it to the user, but do not impose it.
-- Record the agent, tier, model and effort of each session in `state/sessions.md`, and its opening and closing in `reports/sessions-log.md`, which keeps where its transcript is (`references/reports.md`). Using an agent or a model that is not in the config is a decision: ask the user and record it.
+- Record the agent, tier, model and effort of each session in `state/sessions.md`, and its opening and closing in `reports/sessions-log.md`, which keeps where its transcript is (`references/reports.md`). Using an agent or a model that is not in the config is a decision: ask the user and record it. The one exception is the automatic retry of `launch.sh` with the agent's default model after an unknown-model rejection; the user still fixes the tier afterwards.
 
