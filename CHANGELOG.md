@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Changed
+- `references/super-bot.md`, `communication.md`: a super bot may start an orchestrated task in its own chat (`--to "bot:<name>" --chat new --type handoff`), when to and when not to, and the items rule (`--item <n>`). A single bot with modes was considered and left for after the alpha. Two points to verify live are marked there.
+- `references/super-bot.md`, `orca-commands.md`: Orca's own features for the super bot: `orca automations watch-pr` instead of polling a pull request, and `orca bot connectors` (super bot only). Rule 9 and `SOUL.md` now say the standing permission for `orca bot new-chat` is the owner asking.
+- `templates/super-bot-SOUL.md`: two lines pointing to per-task chats, `watch-pr` and the connectors.
 - `scripts/tokens.sh` counts each call once: one per `requestId` (else `message.id`) with the last line winning, across all the files of a label. It skips `toolUseResult` lines and files older than the window. The folder name encoding turns every byte that is not a letter or a digit into `-`. The workspace counts itself and `<workspace>-subs-*` only, never a sibling such as `<workspace>-old`; an `--also` folder counts itself and every folder under it. Earlier counts and budget figures were 1.5 to 3 times too high (live check: 25.7M before, 13.8M after, same window).
 - One `PreToolUse` hook, `scripts/guard.sh [<workspace>]`, replaces `guard-cd.sh` and `guard-records.sh` in every template. The two old names stay as wrappers for installed settings; `codex-hook.sh guard` has `guard-cd` and `guard-records` as aliases. A call with no trigger word in `tool_input` exits 0 without a subprocess.
 - The super bot's `SessionStart` hook runs `reload.sh --summary`: the focus, Health, the usage limit and a `Full memory:` line. Orchestrator folders keep the full reload. Fingerprints are lower-cased and need at least 12 hex characters, else the file is "changed (bad hash)".
