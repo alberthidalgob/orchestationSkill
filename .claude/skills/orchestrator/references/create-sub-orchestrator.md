@@ -49,7 +49,7 @@ Only the super-orchestrator does this.
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
    - The agent and its tier (`standard`; `strong` only for one step: design, a hard plan, or the analysis of a failure) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
    - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.
-6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`.
+6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`. Tell it also the routing rule: before it asks or reports it checks its focus (unknown or stale counts as out of focus), and out of focus it puts the question or the full report in the pile and ends the turn with an `ask` or one `worker_done` with the pile ID, never by staying idle (`pile.md`, "Closing a turn: worker_done or ask").
 
 After the skeleton is created, the folder belongs to the sub. The super no longer edits it.
 

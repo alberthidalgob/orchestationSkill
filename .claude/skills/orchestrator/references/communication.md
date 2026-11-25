@@ -31,6 +31,7 @@ The one statement of how the super writes to a sub. Other files point here.
   - `interrupt: yes`: the sub answers directly through Orca, and the super handles the answer when it arrives. Use it for information needed now.
   - `interrupt: no` (the default out of focus): the sub answers with `pile.sh add "{folder}" "{task ID}" answer - Q-NNN`, and the answer waits in the pile (`pile.md`).
   - A question to the focus project always gets its answer directly.
+  - A sub out of focus never ends a turn without a `worker_done` or an `ask`: the rule is in `pile.md`, "Closing a turn: worker_done or ask".
   - The first line of the body says it: `[{task ID}] Q-NNN · interrupt: yes|no · {question}`.
 - **Completeness rule:** what goes down is complete, as in "Going down: complete" above. A question carries every fact the sub needs to answer it without asking back.
 
