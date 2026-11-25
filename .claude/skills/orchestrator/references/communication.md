@@ -26,7 +26,7 @@ The one statement of how the super writes to a sub. Other files point here.
   ```
 
   Use `--body-file`, never a long inline `--body` (`references/orca-commands.md`).
-- **Addressing:** by `orca_session_id:{id}`, taken from the sub's session record in `state/sessions.md`. Never by bot name plus `--chat`: that reached an old run instead of the session.
+- **Addressing:** by `orca_session_id:{id}`, taken from the sub's session record in `state/sessions.md`. Never by bot name plus `--chat`: that reached an old run instead of the session. (A super bot's own task chats are another case: below, "A super bot's own task chats".)
 - **Interrupt flag.** A question to a sub out of focus says whether its answer interrupts the super:
   - `interrupt: yes`: the sub answers directly through Orca, and the super handles the answer when it arrives. Use it for information needed now.
   - `interrupt: no` (the default out of focus): the sub answers with `pile.sh add "{folder}" "{task ID}" answer - Q-NNN`, and the answer waits in the pile (`pile.md`).
@@ -98,3 +98,13 @@ After that, the next routine report goes back to compact.
 | verify | status; `totals: N pass, N fail`; each failure as `requirement · scenario · test path:line · error line` |
 | integration | status; branch and commit; conflicts as `path`; `totals` of the test run |
 | review | status; `totals: N blocker, N major, N minor`; the path of its review file; never a fix applied |
+
+## A super bot's own task chats
+
+For a long orchestrated task (`super-bot.md`, "One chat per orchestrated task"), a super bot starts a chat on itself, never on a sub:
+
+```sh
+orca orchestration send --to "bot:<its name>" --chat new --type handoff --subject "<task ID>: <title>" --body-file "<spec>"
+```
+
+The chat is titled from the subject. `orca bot chats` gives each chat's id, the only thing `--chat <id>` takes. Mail about one of the bot's items: `--to "bot:<its name>" --item <n>`. The chat you send from is refused.

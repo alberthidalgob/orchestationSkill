@@ -25,6 +25,21 @@ Checked (Orca 1.4.266, Claude Code 2.1.328) with a bot set up as below: the relo
 9. **Its context.** A chat cannot run `/clear` or `/compact` on itself (no terminal to send it to). At a task boundary, or past `limits.context.reset`, it writes everything down, runs `record.sh flush` and commits, and runs `orca bot new-chat` to start a fresh Home Chat; the hook reloads its memory there. Orca's bot rules allow `new-chat` only when the owner asks, so the setup writes the user's standing permission for it into `SOUL.md` (`templates/super-bot-SOUL.md`). To verify: that a bot can start its own new chat this way, and what happens to the turn that runs it.
 10. **A usage-limit wake.** The resume automation posts `Continue where you left off. Usage-limit queue due: run bash "<skill>/scripts/resume.sh" "<workspace>" --run <provider>.` in the bot's chat (`--once --by`). If the chat started after the wake was queued, its reload summary already shows it under "Usage limit"; otherwise run `bash <skill folder>/scripts/reload.sh <workspace>` first. Then run what that section says: `bash <skill folder>/scripts/resume.sh <workspace> --run <provider>` for a due queue, which also runs each task's `continuation.sh wake`; read its summary line (`run: N done, N kept, N dead, N reconcile`) and any `attention: <file>` it prints (`context.md`, "Resuming on its own"). Tested by fixture only (`tests/quota-continuation.sh`); to verify: that the bot's chat runs it as written.
 
+## One chat per orchestrated task
+
+A super bot may give an orchestrated task its own chat, so the user can follow a long task apart from the Home Chat, which stays for the user.
+
+The command, with its flags, is in `communication.md`, "A super bot's own task chats". It starts a new chat on the bot, titled from the subject; the Home Chat stays for the user.
+
+`orca bot chats` lists the bot's chats; the id in its first column is the only thing the chat flag takes. The chat you send from is refused and nothing is sent.
+
+- **Use it** for a long task the user wants followed on its own. **Do not** for a short question: the Home Chat is enough.
+- Mail about one of the bot's items goes to the chat that owns it (`--item <n>`, in `communication.md`).
+- This is for the bot's own chats. A sub is still addressed by session ID (`communication.md`).
+- A single bot with modes (one chat per mode, in `SOUL.md`) was considered and left for after the alpha; the alpha keeps the dedicated bot `super-orchestrator`.
+
+To verify (not tested live): that the reload hook runs at the start of such a chat, and that the lock and `state/focus.md` stay consistent when two chats of the same bot act. Until then, the task's chat reads `state/focus.md` before acting and leaves the lock to whichever chat holds it.
+
 ## Turn policy for a routine wake
 
 Orca wakes the bot when any worker reports, asks or stops, even while the owner is talking with it about something else. `SOUL.md` points here. Before each such turn:
