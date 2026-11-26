@@ -108,7 +108,7 @@ At the start of each change, always recompute them with `sha256sum < file` (neve
 
 **Automatically, in Claude Code.** Each orchestrator folder's `.claude/settings.json` (from `templates/claude-settings.json`) has a `SessionStart` hook that runs `scripts/reload.sh` at startup, on resume, on clear and **after every compaction**. The script prints into the session's context, with a size limit per file:
 
-- **Both:** who you are (level, name, folder), `.orchestrator.json`, `state/lock.md`, the focus (super: `state/focus.md`; sub: `pile.sh focus`), `state/tasks.md`, `state/sessions.md`, the titles of `state/issues.md` and `state/notes.md`, `memory/lessons.md`, and a **Health** section.
+- **Both:** who you are (level, name, folder), `.orchestrator.json`, `state/lock.md`, the focus (super: `state/focus.md`; sub: `pile.sh focus`), `state/tasks.md`, `state/sessions.md`, the titles of `state/issues.md` and `state/notes.md`, the last 30 lines of `memory/lessons.md` (with a pointer to the rest), and a **Health** section. Of `.orchestrator.json` it prints the level, the name and only the keys that differ from the defaults; the header lists the sections printed.
 - **Super:** also the pile's counts (`pile.sh count`) and `memory/contracts.md`.
 - **Sub:** also `state/branches.md`, `CONTEXT.md`, and which files of `PROJECT-MAP.md` changed since the map was built (it recomputes the fingerprints): reread only those.
 - **Sub, also:** a short routing rule after the focus (out of focus, a question or report goes to the pile, then one `worker_done` or, for an independent sub, the same content as mail to the super; `roles/sub.md`). It is printed in the summary too.

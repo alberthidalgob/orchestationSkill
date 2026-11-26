@@ -1,6 +1,7 @@
 {
   "level": "super",
   "name": "super-orchestrator",
+  "short_path": true,
   "language": {
     "conversation": "<language to talk to the user, e.g. es>",
     "files": "en"
