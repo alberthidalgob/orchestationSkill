@@ -44,8 +44,21 @@ printf '%s\n' '- Setup: since 2026-11-25 12:00' > "$ws/state/focus.md"
 expect "$ws/subs/sub a" 'setup'
 expect "$ws/subs/sub b" 'setup'
 
+# A file not in the format: "unparsed", so the super sees its file is wrong.
 printf '%s\n' 'nothing parseable' > "$ws/state/focus.md"
+expect "$ws/subs/sub a" 'unparsed'
+printf '%s\n' '# Focus' 'Task 2026-11-25-login, projects A' > "$ws/state/focus.md"
+expect "$ws/subs/sub a" 'unparsed'
+printf '%s\n' '- Task: 2026-11-25-login · since 2026-11-25 10:00' > "$ws/state/focus.md"
+expect "$ws/subs/sub a" 'unparsed'
+# No focus line, only other bullets (open questions): out of focus, not unparsed.
+printf '%s\n' '# Focus' '- Open: Q-001 to sub-b, deadline' > "$ws/state/focus.md"
 expect "$ws/subs/sub a" 'out of focus'
+# Hand-written with another case: keys, task ID and project names match in any case.
+printf '%s\n' '- task: 2026-11-25-Login · Projects: a, b · since 2026-11-25 10:00' > "$ws/state/focus.md"
+expect "$ws/subs/sub a" 'in focus: 2026-11-25-Login'
+printf '%s\n' '- PROJECT: b' > "$ws/state/focus.md"
+expect "$ws/subs/sub b" 'in focus: b (no task)'
 
 rm "$ws/state/focus.md"
 expect "$ws/subs/sub a" 'out of focus'
@@ -53,6 +66,49 @@ expect "$scratch/no such folder" 'out of focus'
 mkdir -p "$scratch/lonely"
 printf '%s\n' '{"level":"sub","name":"lonely","projects":[{"name":"A","path":"/x"}]}' > "$scratch/lonely/.orchestrator.json"
 expect "$scratch/lonely" 'out of focus'
+
+# set-focus writes the one format focus reads; other lines of the file stay.
+set_focus() { bash "$scripts/pile.sh" set-focus "$ws" "$@" > /dev/null || fail "set-focus $* failed"; }
+printf '%s\n' '# Focus' '- Task: old · projects: A' '- Out of focus (pile): sub-b' '- Open: Q-001' > "$ws/state/focus.md"
+set_focus task 2026-11-26-pay A B
+grep -c '^- Task: 2026-11-26-pay · projects: A, B · since [0-9-]* [0-9:]*$' "$ws/state/focus.md" | grep -qx 1 ||
+  fail "set-focus task wrote: $(cat "$ws/state/focus.md")"
+grep -q '^- Task: old' "$ws/state/focus.md" && fail "set-focus kept the old focus line"
+grep -qx -- '- Open: Q-001' "$ws/state/focus.md" && grep -qx -- '- Out of focus (pile): sub-b' "$ws/state/focus.md" ||
+  fail "set-focus lost the other lines"
+expect "$ws/subs/sub a" 'in focus: 2026-11-26-pay'
+expect "$ws/subs/sub b" 'in focus: 2026-11-26-pay'
+set_focus task 2026-11-26-ui a
+expect "$ws/subs/sub a" 'in focus: 2026-11-26-ui'
+expect "$ws/subs/sub b" 'out of focus'
+set_focus project B
+grep -q '^- Project: B · since ' "$ws/state/focus.md" || fail "set-focus project"
+expect "$ws/subs/sub b" 'in focus: B (no task)'
+expect "$ws/subs/sub a" 'out of focus'
+set_focus setup
+grep -q '^- Setup: since ' "$ws/state/focus.md" || fail "set-focus setup"
+expect "$ws/subs/sub a" 'setup'
+printf -- '- Open question: Q-001 (interrupt: no)\n' >> "$ws/state/focus.md"
+set_focus clear
+grep -qi '^- \(task\|project\|setup\)' "$ws/state/focus.md" && fail "set-focus clear left a focus line"
+grep -q '^- Open question: Q-001' "$ws/state/focus.md" || fail "set-focus clear dropped an open question"
+expect "$ws/subs/sub a" 'out of focus'
+rm -f "$ws/state/focus.md"
+set_focus clear
+[ ! -e "$ws/state/focus.md" ] || fail "set-focus clear on no file created one"
+set_focus project A
+[ "$(grep -c . "$ws/state/focus.md")" -eq 2 ] || fail "set-focus on no file: $(cat "$ws/state/focus.md")"
+expect "$ws/subs/sub a" 'in focus: A (no task)'
+ls "$ws/state" | grep -q '^\.focus' && fail "set-focus left a temporary file"
+for bad in "task" "task id" "task 'a b' A" "task x A,B" "project" "project A B" "setup x" "nope"; do
+  eval "set -- $bad"
+  if bash "$scripts/pile.sh" set-focus "$ws" "$@" 2>/dev/null; then fail "set-focus accepted: $bad"; fi
+done
+if bash "$scripts/pile.sh" set-focus "$ws/subs/sub a" setup 2>/dev/null; then fail "set-focus accepted a sub folder"; fi
+# root: the nearest orchestrator folder, from the folder or a subfolder.
+mkdir -p "$ws/subs/sub a/state/deep"
+[ "$(bash "$scripts/pile.sh" root "$ws/subs/sub a/state/deep")" = "$(cd "$ws/subs/sub a" && pwd -P)" ] || fail "root from a subfolder"
+if bash "$scripts/pile.sh" root "$scratch" 2>/dev/null; then fail "root found a folder above the scratch"; fi
 
 # reload.sh for a sub prints the super's focus, not its own copy, and still the out-of-focus rule.
 printf '%s\n' '- Task: 2026-11-25-login · projects: A · since 2026-11-25 10:00' > "$ws/state/focus.md"

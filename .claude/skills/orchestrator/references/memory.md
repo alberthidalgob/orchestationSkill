@@ -48,6 +48,7 @@ A fact moves from `INFERRED` or `AMBIGUOUS` to `EXTRACTED` only when a source co
 ```
 
 - One row per interface between two projects. Name projects, never sub handles.
+- A sub that keeps its own copy of the contracts it touches adds a `Paths` column (repo-relative paths or globs, in backticks), or lists them as bullets under `## Contract paths` in its `memory.md`: `review.sh short-path` refuses the short path for a diff on those paths (`sdd-cycle.md`, "Short path").
 - Update it at the moment the contract is agreed or changed, together with its decision entry. It is updated in place; the history stays in `decisions.md`.
 - **Who is affected:** before a contract change goes to the user, find every row with that interface or that provider. Each consumer's sub must be consulted first. Include that list in what you take to the user.
 - **Revisions:** every change to a contract raises its revision (`r1`, `r2`...). Task specifications cite the contract with its revision (`C-001 r2`), so a sub always knows which version it is working to.
@@ -108,7 +109,7 @@ At the start of each change, always recompute them with `sha256sum < file` (neve
 
 **Automatically, in Claude Code.** Each orchestrator folder's `.claude/settings.json` (from `templates/claude-settings.json`) has a `SessionStart` hook that runs `scripts/reload.sh` at startup, on resume, on clear and **after every compaction**. The script prints into the session's context, with a size limit per file:
 
-- **Both:** who you are (level, name, folder), `.orchestrator.json`, `state/lock.md`, the focus (super: `state/focus.md`; sub: `pile.sh focus`), `state/tasks.md`, `state/sessions.md`, the titles of `state/issues.md` and `state/notes.md`, `memory/lessons.md`, and a **Health** section.
+- **Both:** who you are (level, name, folder), `.orchestrator.json`, `state/lock.md`, the focus (super: `state/focus.md`; sub: `pile.sh focus`), `state/tasks.md`, `state/sessions.md`, the titles of `state/issues.md` and `state/notes.md`, the last 30 lines of `memory/lessons.md` (with a pointer to the rest), and a **Health** section. Of `.orchestrator.json` it prints the level, the name and only the keys that differ from the defaults; the header lists the sections printed.
 - **Super:** also the pile's counts (`pile.sh count`) and `memory/contracts.md`.
 - **Sub:** also `state/branches.md`, `CONTEXT.md`, and which files of `PROJECT-MAP.md` changed since the map was built (it recomputes the fingerprints): reread only those.
 - **Sub, also:** a short routing rule after the focus (out of focus, a question or report goes to the pile, then one `worker_done` or, for an independent sub, the same content as mail to the super; `roles/sub.md`). It is printed in the summary too.
@@ -125,10 +126,10 @@ It prints the content, not an instruction to read it: a model treats hook output
 
 Health is informative. Act on it before anything else only for records that were never flushed (queued records not written, uncommitted changes in the folder). Missing signals you write at the next checkpoint, and stale lessons you rebuild at the task close.
 
-**By hand,** when there is no reload block in your context (an agent without the hook, or the hook failed), or when you notice you lost context: run `bash <skill folder>/scripts/reload.sh <your folder>` and read its output (with the folder as argument it never waits for stdin), or read these files yourself:
+**By hand,** when there is no reload block in your context (an agent without the hook, or the hook failed), or when you notice you lost context: run `bash "<skill folder>/scripts/reload.sh" "<your folder>"` and read its output (with the folder as argument it never waits for stdin), or read these files yourself:
 
 - **Super:** `state/lock.md` (first: `SKILL.md`), `state/focus.md`, the pile's counts (`scripts/pile.sh count`), `state/tasks.md`, `state/sessions.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`, `memory/contracts.md`.
-- **Sub:** `state/lock.md`, `pile.sh focus <your folder>` (the super's `state/focus.md`), `CONTEXT.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
+- **Sub:** `state/lock.md`, `pile.sh focus "<your folder>"` (the super's `state/focus.md`), `CONTEXT.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
 
 The reload does not include the project's rule files: the sub reads them itself at session start (`project-onboarding.md`).
 

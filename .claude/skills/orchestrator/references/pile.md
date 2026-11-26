@@ -21,30 +21,41 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
 
 - The **focus** is the task the user and the super are working on now, identified by its task ID. There is at most one. A task can involve several projects: each of them is in focus for that task.
 - If the user is talking about a project before any task exists for it, the focus is that project, with no task.
-- **Setup:** while the user and the super work on the workspace itself (configuration, new projects or subs, the skill's feedback), the focus is `setup`: no sub is in focus, and every sub uses the pile. `state/focus.md` says `- Setup: since <time>`. It starts when the user starts configuring or asks for it, and ends when the user goes back to a task; then offer to take the pile.
-- The focus is set when the user starts talking about a task or a project, or picks an item of the pile.
+- **Setup:** while the user and the super work on the workspace itself (configuration, new projects or subs, the skill's feedback), the focus is `setup`: no sub is in focus, and every sub uses the pile. Set it with `pile.sh set-focus "<workspace>" setup`. It starts when the user starts configuring or asks for it, and ends when the user goes back to a task; then offer to take the pile.
+- The focus is set (`pile.sh set-focus`, below) when the user starts talking about a task or a project, or picks an item of the pile, and cleared (`set-focus ... clear`) when it ends with nothing next.
 - It is stored in `state/focus.md`, so it survives a restart or a compaction: the task ID and its projects (or the project), and since when. Read it at session start.
-- **The subs read it; the super does not mail them.** A focus change sends no message. Before it asks or reports, a sub runs `bash <skill folder>/scripts/pile.sh focus <its folder>`, which reads the super's `state/focus.md` and prints `in focus: <task ID>`, `out of focus` or `setup`; the sub's reload shows the same result at session start. A sub keeps no `state/focus.md` of its own. The super still mails a sub that must act now: a question marked `interrupt: yes` (below, "The super asks the subs at any time").
+- **Set it only with `pile.sh set-focus`,** never by hand: the script writes the focus in `state/focus.md` in the one format that `pile.sh focus` and the status line read.
+
+  ```bash
+  bash "<skill folder>/scripts/pile.sh" set-focus "<workspace>" task "<task ID>" "<project>" ["<project>"...]
+  bash "<skill folder>/scripts/pile.sh" set-focus "<workspace>" project "<project>"
+  bash "<skill folder>/scripts/pile.sh" set-focus "<workspace>" setup
+  bash "<skill folder>/scripts/pile.sh" set-focus "<workspace>" clear
+  ```
+
+  `task` puts a task and its projects in focus, `project` a project with no task yet, `setup` the workspace itself, and `clear` leaves no focus. Project names compare case-insensitively, in `set-focus` and in `focus`. The open questions to the subs (below, "The super asks the subs at any time") are listed in the same file, under the focus. The script writes one line, `- Task: <task ID> · projects: <a>, <b> · since YYYY-MM-DD HH:MM`, `- Project: <name> · since ...` or `- Setup: since ...`, in place of the old focus line; `clear` removes only that line and keeps the open questions. `pile.sh root "<folder>"` prints the nearest orchestrator folder at or above a folder.
+- **The subs read it; the super does not mail them.** A focus change sends no message. Before it asks or reports, a sub runs `bash "<skill folder>/scripts/pile.sh" focus "<its folder>"`, which reads the super's `state/focus.md` and prints `in focus: <task ID>`, `in focus: <project> (no task)`, `out of focus`, `setup`, or `unparsed` when it cannot read the file (a focus written by hand, or a format it does not know: tell the super); the sub's reload shows the same result at session start. A sub keeps no `state/focus.md` of its own. The super still mails a sub that must act now: a question marked `interrupt: yes` (below, "The super asks the subs at any time").
 
 ## The pile
 
 The pile is the open items of every sub, kept in files. Each sub appends to its own **outbox**, `<sub folder>/reports/outbox.md`, so each orchestrator keeps writing only in its own folder. The super closes an item by writing it in its own `reports/pile-log.md`. Both files are append-only; nothing is edited or deleted.
 
-`scripts/pile.sh` does all of it, with only bash, grep, sed and awk. It lives in the skill's folder, not in the workspace or the sub: run it as `bash <skill folder>/scripts/pile.sh` (for Claude Code, usually `~/.claude/skills/orchestrator/scripts/pile.sh`), and write that full path in every specification:
+`scripts/pile.sh` does all of it, with only bash, grep, sed and awk. It lives in the skill's folder, not in the workspace or the sub: run it as `bash "<skill folder>/scripts/pile.sh"` (for Claude Code, usually `~/.claude/skills/orchestrator/scripts/pile.sh`), and write that full path in every specification:
 
 | Who | Command | What it does |
 |-----|---------|--------------|
-| sub | `pile.sh add <sub folder> <task ID> <type> <flag> [Q-NNN]`, with the message on stdin | Appends an item to its outbox and prints its ID (`P-<sub>-NNN`) |
-| sub | `pile.sh focus <sub folder>` | Reads the super's `state/focus.md` and prints `in focus: <task ID>`, `in focus: <project> (no task)`, `out of focus` or `setup` for this sub |
-| super | `pile.sh list <workspace>` | Open items of every sub, in the order to take them |
-| super | `pile.sh show <workspace> <item ID>` | One item with its whole message |
-| super | `pile.sh count <workspace>` | Open items per type, for the status line |
-| super | `pile.sh close <workspace> "<outcome>" <item ID>...` | Closes items: one line each in `reports/pile-log.md` |
+| sub | `pile.sh add "<sub folder>" "<task ID>" "<type>" "<flag>" [Q-NNN]`, with the message on stdin | Appends an item to its outbox and prints its ID (`P-<sub>-NNN`) |
+| sub | `pile.sh focus "<sub folder>"` | Reads the super's `state/focus.md` and prints `in focus: <task ID>`, `in focus: <project> (no task)`, `out of focus`, `setup` or `unparsed` for this sub |
+| super | `pile.sh set-focus "<workspace>" task "<task ID>" "<project>"...` \| `project "<project>"` \| `setup` \| `clear` | Writes the focus in `state/focus.md`, the only way to change it (above, "Focus") |
+| super | `pile.sh list "<workspace>"` | Open items of every sub, in the order to take them |
+| super | `pile.sh show "<workspace>" "<item ID>"` | One item with its whole message |
+| super | `pile.sh count "<workspace>"` | Open items per type, for the status line |
+| super | `pile.sh close "<workspace>" "<outcome>" "<item ID>"...` | Closes items: one line each in `reports/pile-log.md` |
 
 An item in the outbox:
 
 ```markdown
-### P-deims4r-014 · 2026-11-20 10:32 · 2026-11-20-rate-cache · question · waiting
+### P-alpha-014 · 2026-11-20 10:32 · 2026-11-20-alpha-cache · question · waiting
 <the sub's message, as it wrote it>
 ```
 
@@ -64,11 +75,11 @@ The message follows `communication.md`: reports compact with the status first; q
 
 ## Closing a turn: worker_done or ask
 
-Orca wakes the super each time any sub ends a turn. A sub out of focus that only "stays idle" also raises "stopped without reporting". So a sub never ends a turn quietly. Before it asks or reports, it runs `pile.sh focus <its folder>`. Anything but `in focus: <task ID>`, an error included, counts as out of focus. An independent sub has no Dispatch, so Orca raises no "stopped without reporting" for it and sends no `worker_done` into the super's Run: it closes the same way by mailing the super a `worker_done`-shaped report (outcome, pile ID, three sentences) or its question (`communication.md`, "Messages to subs"), and it still never ends a turn quietly.
+Orca wakes the super each time any sub ends a turn. A sub out of focus that only "stays idle" also raises "stopped without reporting". So a sub never ends a turn quietly. Before it asks or reports, it runs `pile.sh focus "<its folder>"`. Anything but `in focus: <task ID>` (or `in focus: <project> (no task)`), an error or `unparsed` included, counts as out of focus. An independent sub has no Dispatch, so Orca raises no "stopped without reporting" for it and sends no `worker_done` into the super's Run: it closes the same way by mailing the super a `worker_done`-shaped report (outcome, pile ID, three sentences) or its question (`communication.md`, "Messages to subs"), and it still never ends a turn quietly.
 
-- **In focus:** ask with `orca orchestration ask`, or report as `communication.md` says.
-- **Out of focus, with a question:** `pile.sh add <your folder> <task ID> question waiting`, then `ask` or wait, as this file says.
-- **Out of focus, done:** add the full report to the pile first (`pile.sh add <your folder> <task ID> report -`). Then send exactly one `worker_done` (an independent sub: the same content as mail to the super) with the outcome, the pile ID and three short sentences. For example: "Task completed. Report queued as P-project-001. No user decision is pending."
+- **In focus:** ask with `orchestration ask` through `orca.sh` (an independent sub mails instead), or report as `communication.md` says.
+- **Out of focus, with a question:** `pile.sh add "<your folder>" "<task ID>" question waiting`, then `ask` or wait, as this file says.
+- **Out of focus, done:** add the full report to the pile first (`pile.sh add "<your folder>" "<task ID>" report -`). Then send exactly one `worker_done` (an independent sub: the same content as mail to the super) with the outcome, the pile ID and three short sentences. For example: "Task completed. Report queued as P-project-001. No user decision is pending."
 - **The closing message is always required** (`worker_done`, or its mail form for an independent sub), even when the report itself stays in the pile.
 
 ## The order to take items
@@ -103,7 +114,7 @@ Only these wake the super with content:
 
 ## Status line
 
-**In Claude Code, the status line is not written in replies**, a Claude bot in Orca's chat included (Orca shows it as a box under the replies; `super-bot.md`, rule 8). `scripts/statusline.sh` draws it under the prompt, in color, from the orchestrator's files: Claude Code runs it (`statusLine` in `.claude/settings.json`, from `templates/claude-settings.json`), so it costs no tokens and is always current. Keep `state/focus.md` in its format (`- Task: <task ID> · projects: <a, b> · since ...` and `- Out of focus (pile): <subs> ...`), which the script reads:
+**In Claude Code, the status line is not written in replies**, a Claude bot in Orca's chat included (Orca shows it as a box under the replies; `super-bot.md`, rule 8). `scripts/statusline.sh` draws it under the prompt, in color, from the orchestrator's files: Claude Code runs it (`statusLine` in `.claude/settings.json`, from `templates/claude-settings.json`), so it costs no tokens and is always current. It reads the focus that `pile.sh set-focus` wrote in `state/focus.md`:
 
 ```
 super │ ● login-sso (A, B) │ pile: 1 answer · 2 questions (1 waiting) │ off: C, D │ ctx 84k

@@ -79,6 +79,49 @@ show() { # show <title> <file> [max lines]
   return 0
 }
 
+show_last() { # show_last <title> <file> <max>: the most recent lines, with a pointer to the older ones
+  local title=$1 file=$2 max=$3 n
+  section "$title ($file, last $max lines)"
+  if [ ! -f "$file" ]; then echo "(missing)"; return; fi
+  n=$(tr -d '\r' < "$file" | grep -c '' || true)
+  if [ "$n" -eq 0 ]; then echo "(empty)"; return; fi
+  [ "$n" -gt "$max" ] && echo "($((n - max)) older lines: $file)"
+  tr -d '\r' < "$file" | tail -n "$max"
+  return 0
+}
+
+# The configuration: only the keys whose value differs from the template the setup writes
+# (templates/orchestrator.example.json), plus level and name always. One line per key.
+show_config() {
+  local max=$1 defaults="$here/../templates/orchestrator.example.json" out n
+  section "Configuration (.orchestrator.json, level, name and the keys that differ from the defaults)"
+  if [ -f "$defaults" ] && out=$(set -o pipefail
+    awk -f "$here/json-fields.awk" .orchestrator.json 2>/dev/null | tr -d '\r' | awk -F '\t' '
+      NR == FNR { seen[$0] = 1; next }
+      function leaf(line, path, type, value) {
+        key = substr(path, 2); gsub("/", ".", key)
+        if (path != "/level" && path != "/name" && (line in seen)) return
+        if (type == "string") value = "\"" value "\""
+        print key " = " value
+      }
+      function flush() { if (pend != "") { leaf(pend "\tempty", pend, "", pendv) } pend = "" }
+      {
+        if (pend != "" && index($1, pend "/") != 1) flush()
+        else if (pend != "") pend = ""
+        if ($2 == "{" || $2 == "[") { if ($1 != "") { pend = $1; pendv = ($2 == "{" ? "{}" : "[]") }; next }
+        leaf($0, $1, $2, $3)
+      }
+      END { flush() }' <(awk -f "$here/json-fields.awk" "$defaults" 2>/dev/null | tr -d '\r') -); then
+    printf '%s\n' "$out" | head -n "$max"
+    n=$(printf '%s\n' "$out" | grep -c '')
+    [ "$n" -gt "$max" ] && echo "… ($((n - max)) more keys in .orchestrator.json)"
+  else
+    echo "(.orchestrator.json does not parse, or no template to compare: printed as is)"
+    tr -d '\r' < .orchestrator.json | head -n "$max"
+  fi
+  return 0
+}
+
 headers() { # only the ### entries of a file (issues, notes)
   local title=$1 file=$2 out
   section "$title ($file, titles only)"
@@ -111,9 +154,9 @@ show_routing_rule() {
 
 show_full_memory() {
   echo
-  echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. A copy of your own files, printed by a hook. The files are the source: write there, never only in the conversation. Your role's flow: \`roles/$level.md\` of the skill."
+  echo "You are the **$level** orchestrator \`$name\` in \`$(pwd -W 2>/dev/null || pwd)\`. Excerpts of your own files, printed by a hook (the header lists them). The files are the source: write there, never only in the conversation. Your role's flow: \`roles/$level.md\` of the skill."
 
-  show "Configuration" .orchestrator.json "$(cap 60 25)"
+  show_config "$(cap 60 25)"
   show "Session lock" state/lock.md 20
   show_focus
   show_routing_rule
@@ -128,7 +171,7 @@ show_full_memory() {
   [ "$level" = sub ] && show "Prime branches" state/branches.md 30
   headers "Known issues" state/issues.md
   headers "Notes" state/notes.md
-  show "Lessons" memory/lessons.md 120
+  show_last "Lessons" memory/lessons.md 30
   [ "$level" = super ] && show "Contracts map" memory/contracts.md 60
 
   if [ "$level" = sub ]; then
@@ -259,16 +302,25 @@ show_health() {
   [ "$warn" -eq 0 ] && echo "OK"
 }
 
-echo "# Orchestrator memory, reloaded ($source)"
+# The header names exactly the sections that follow, from their own titles (V3-07).
+full_command=$(printf 'bash "%s/reload.sh" "%s"' "$here" "$(pwd -W 2>/dev/null || pwd)")
 if [ "${#options[@]}" -gt 0 ]; then
-  show_focus
-  show_routing_rule
-  show_health
-  show_usage_limit
-  printf '\nFull memory: bash "%s/reload.sh" "%s"\n' "$here" "$(pwd -W 2>/dev/null || pwd)"
+  body=$(show_focus; show_routing_rule; show_health; show_usage_limit)
 else
-  show_full_memory
-  show_usage_limit
-  show_health
+  body=$(show_full_memory; show_usage_limit; show_health)
+fi
+printed=$(printf '%s\n' "$body" | awk -v sub_rule="$([ "$level" = sub ] && echo 1)" '
+  /^## / { t = substr($0, 4); sub(/ \(.*/, "", t); s = s (s ? ", " : "") t
+           if (t == "Focus" && sub_rule) s = s ", the out-of-focus rule" }
+  END { print s }')
+if [ "${#options[@]}" -gt 0 ]; then
+  echo "# Orchestrator memory, reloaded ($source): summary"
+  echo "Printed: $printed. Not printed: everything else (the configuration, the lock, the pile, the tasks, the sessions, the issues, the notes, the lessons, the contracts and the context); for it run the full memory: $full_command"
+  printf '%s\n' "$body"
+  printf '\nFull memory: %s\n' "$full_command"
+else
+  echo "# Orchestrator memory, reloaded ($source)"
+  echo "Printed: $printed. Long files are cut, and each cut names its file."
+  printf '%s\n' "$body"
 fi
 exit 0

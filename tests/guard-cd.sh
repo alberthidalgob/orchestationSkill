@@ -75,6 +75,21 @@ expect 2 'do cd /tmp'
 expect 2 'builtin cd /tmp'
 expect 2 'cd -- /tmp'
 expect 2 "Push-Location -Path \"$quoted_target\"" PowerShell
+expect 2 $'echo ok\ncd subs/a'
+expect 2 '{ cd subs/a; }'
+expect 2 'if cd subs/a; then :; fi'
+expect 2 'builtin cd subs/a'
+expect 2 'cd -- subs/a'
+expect 2 'Push-Location subs/a' PowerShell
+expect 2 'pushd subs/a' PowerShell
+expect 2 'Set-Location subs/a' PowerShell
+expect 2 'PuShD subs/a' PowerShell
+expect 2 '! cd subs/a'
+expect 2 'command -- cd subs/a'
+expect 0 'command -v cd subs/a'
+expect 0 'builtin cd -- own/nested'
+expect 0 'Push-Location own/nested' PowerShell
+expect 0 'Write-Output "Push-Location subs/a"' PowerShell
 windows_target=${quoted_target//\//\\}
 expect 2 "Set-Location \"$windows_target\"" PowerShell
 windows_workspace=$(cd "$workspace" && { pwd -W 2>/dev/null || pwd; })

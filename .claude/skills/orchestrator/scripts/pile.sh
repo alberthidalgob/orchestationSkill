@@ -15,7 +15,10 @@
 #   pile.sh show  <workspace> <item ID>         one item with its body
 #   pile.sh count <workspace>                   open items per type, for the status line
 #   pile.sh close <workspace> "<outcome>" <item ID>...
-#   pile.sh focus <sub folder>                  in focus: <task ID> | out of focus | setup (read-only)
+#   pile.sh focus <sub folder>                  in focus: <task ID> | out of focus | setup | unparsed (read-only)
+#   pile.sh set-focus <super folder> task <task ID> <project>... | project <project> | setup | clear
+#                                               writes state/focus.md, the one format focus reads
+#   pile.sh root  <folder>                      the nearest folder at or above it with a .orchestrator.json
 #
 # Only bash, grep, sed, awk, sort and date: no Python, no Node.
 
@@ -59,7 +62,64 @@ open_rows() {
   done | sort -t "$(printf '\t')" -k1,1n -k2,2
 }
 
-cmd=${1:-}; [ -n "$cmd" ] || die "no command (add, list, show, count, close, focus)"; shift
+
+root_of() { # root_of <path>: the nearest folder, at or above it, with a .orchestrator.json
+  local d=${1//$'\r'/} parent
+  d=${d//\\//}
+  d=$(CDPATH= cd -P -- "$d" 2>/dev/null && pwd) || return 1
+  while [ ! -f "$d/.orchestrator.json" ]; do
+    # ${d%/}: Git Bash reads "//.." as "//", so "/" + "/.." would never end the walk.
+    parent=$(CDPATH= cd -P -- "${d%/}/.." 2>/dev/null && pwd) || return 1
+    [ "$parent" != "$d" ] || return 1
+    d=$parent
+  done
+  printf '%s\n' "$d"
+}
+
+super_of() { # super_of <folder>: the nearest parent folder whose .orchestrator.json says "level": "super"
+  local d=$1 parent
+  while :; do
+    parent=$(CDPATH= cd -P -- "${d%/}/.." 2>/dev/null && pwd) || return 1
+    [ "$parent" != "$d" ] || return 1
+    d=$parent
+    if [ -f "$d/.orchestrator.json" ] &&
+      tr -d '\r\n' 2>/dev/null < "$d/.orchestrator.json" | grep -q '"level"[[:space:]]*:[[:space:]]*"super"'; then
+      printf '%s\n' "$d"; return 0
+    fi
+  done
+}
+
+# parse_focus < focus.md: the focus line, as tab-separated "task <ID> <projects>", "project <name>",
+# "setup", "none" (no focus line) or "unparsed". The format (set-focus writes it, keys in any case):
+#   - Task: <task ID> · projects: <a>, <b> · since <time>
+#   - Project: <name> · since <time>
+#   - Setup: since <time>
+# The first valid line wins. "unparsed": no valid line, and a line that tries to be one (it starts
+# with task, project or setup) or no "- " line at all.
+parse_focus() {
+  tr -d '\r' | awk '
+    function trim(s) { gsub(/`/, "", s); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+    { l = tolower($0) }
+    l ~ /^- task:/ {
+      n = split(substr($0, 8), p, / · /); id = trim(p[1]); list = ""
+      for (i = 2; i <= n; i++) { s = trim(p[i]); if (tolower(s) ~ /^projects:/) list = trim(substr(s, 10)) }
+      if (id != "" && id !~ /[[:space:]]/ && list != "") { printf "task\t%s\t%s\n", id, list; found = 1; exit }
+    }
+    l ~ /^- project:/ {
+      split(substr($0, 11), p, / · /); name = trim(p[1])
+      if (name != "" && name !~ /,/) { printf "project\t%s\n", name; found = 1; exit }
+    }
+    l ~ /^- setup:/ { print "setup"; found = 1; exit }
+    l ~ /^[-*#[:space:]]*(task|project|setup)/ { tried = 1 }
+    /^- / { bullets = 1 }
+    /[^[:space:]]/ && !/^#/ { text = 1 }
+    END {
+      if (found) exit
+      if (tried || (text && !bullets)) print "unparsed"; else print "none"
+    }'
+}
+
+cmd=${1:-}; [ -n "$cmd" ] || die "no command (add, list, show, count, close, focus, set-focus, root)"; shift
 
 case "$cmd" in
   add)
@@ -145,50 +205,90 @@ case "$cmd" in
 
   focus)
     # Read-only: whether this sub is in the super's focus, from the super's state/focus.md.
-    # Prints one of "in focus: <task ID>", "out of focus" or "setup". Unknown counts as out of focus.
+    # Prints "in focus: <task ID>", "in focus: <project> (no task)", "out of focus", "setup",
+    # or "unparsed" when the file has a focus line not in the format set-focus writes.
     [ $# -eq 1 ] || die "usage: focus <sub folder>"
-    sub=${1//$'\r'/}; sub=${sub//\\//}
     out_of_focus() { echo "out of focus"; exit 0; }
-    folder=$(CDPATH= cd -P -- "$sub" 2>/dev/null && pwd) || out_of_focus
+    folder=$(root_of "$1") || out_of_focus
     cfg=$(tr -d '\r\n' 2>/dev/null < "$folder/.orchestrator.json") || out_of_focus
     # The sub's projects: the names in "projects", and the sub's own name.
     projects=$(printf '%s' "$cfg" | sed -n 's/.*"projects"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' |
       grep -o '"name"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/' || true)
     own=$(printf '%s' "$cfg" | sed 's/"projects"[[:space:]]*:[[:space:]]*\[[^]]*\]//' |
       sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-    projects=$(printf '%s\n%s\n' "$projects" "$own" | sed '/^$/d')
+    projects=$(printf '%s\n%s\n' "$projects" "$own" | sed '/^$/d' | tr '[:upper:]' '[:lower:]')
     [ -n "$projects" ] || out_of_focus
-    # The super: the nearest parent folder whose .orchestrator.json says "level": "super".
-    super=""
-    while :; do
-      # ${folder%/}: Git Bash reads "//.." as "//", so "/" + "/.." would never end the walk.
-      parent=$(CDPATH= cd -P -- "${folder%/}/.." 2>/dev/null && pwd) || out_of_focus
-      [ "$parent" != "$folder" ] || out_of_focus
-      folder=$parent
-      if [ -f "$folder/.orchestrator.json" ] &&
-        tr -d '\r\n' 2>/dev/null < "$folder/.orchestrator.json" | grep -q '"level"[[:space:]]*:[[:space:]]*"super"'; then
-        super=$folder; break
-      fi
-    done
-    focus=$(tr -d '\r' 2>/dev/null < "$super/state/focus.md") || out_of_focus
-    if printf '%s\n' "$focus" | grep -q '^- Setup:'; then echo setup; exit 0; fi
-    in_list() { # in_list <comma-separated names>: one of them is a project of this sub
+    super=$(super_of "$folder") || out_of_focus
+    [ -f "$super/state/focus.md" ] || out_of_focus
+    parsed=$(parse_focus < "$super/state/focus.md") || out_of_focus
+    in_list() { # in_list <comma-separated names>: one of them is a project of this sub (any case)
       local name
       while IFS= read -r name; do
-        name=$(printf '%s' "$name" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/`//g')
+        name=$(printf '%s' "$name" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')
         [ -n "$name" ] && printf '%s\n' "$projects" | grep -qxF -- "$name" && return 0
       done < <(printf '%s\n' "$1" | tr ',' '\n')
       return 1
     }
-    task=$(printf '%s\n' "$focus" | sed -n 's/^- Task:[[:space:]]*`\{0,1\}\([^ ·`]*\).*/\1/p' | head -1)
-    list=$(printf '%s\n' "$focus" | sed -n 's/^- Task:.*projects:[[:space:]]*\([^·]*\).*/\1/p' | head -1)
-    if [ -n "$task" ] && in_list "$list"; then echo "in focus: $task"; exit 0; fi
-    # A project with no task yet (pile.md, "Focus").
-    project=$(printf '%s\n' "$focus" | sed -n 's/^- Project:[[:space:]]*\([^·]*\).*/\1/p' | head -1)
-    if [ -z "$task" ] && [ -n "$project" ] && in_list "$project"; then
-      echo "in focus: $(printf '%s' "$project" | sed 's/[[:space:]]*$//; s/`//g') (no task)"; exit 0
-    fi
-    out_of_focus
+    IFS=$'\t' read -r kind value list <<< "$parsed"
+    case "$kind" in
+      setup|unparsed) echo "$kind" ;;
+      task) if in_list "$list"; then echo "in focus: $value"; else out_of_focus; fi ;;
+      project) if in_list "$value"; then echo "in focus: $value (no task)"; else out_of_focus; fi ;;
+      *) out_of_focus ;;
+    esac
+    ;;
+
+  set-focus)
+    # Writes the super's state/focus.md focus line, the one format focus reads (references/pile.md).
+    [ $# -ge 2 ] || die "usage: set-focus <super folder> task <task ID> <project>... | project <project> | setup | clear"
+    super=$(root_of "$1") || die "no orchestrator folder at $1"
+    tr -d '\r\n' < "$super/.orchestrator.json" | grep -q '"level"[[:space:]]*:[[:space:]]*"super"' ||
+      die "not a super's folder: $super"
+    form=$2; shift 2
+    word_ok() { case "$1" in ''|*[[:space:]]*|*·*|*,*|*'`'*) return 1 ;; esac; }
+    since="since $(now)"
+    case "$form" in
+      task)
+        [ $# -ge 2 ] || die "usage: set-focus <super folder> task <task ID> <project>..."
+        word_ok "$1" || die "bad task ID: $1"
+        line="- Task: $1 · projects: "; shift
+        sep=""
+        for p in "$@"; do
+          case "$p" in ''|*·*|*,*|*'`'*) die "bad project name: $p" ;; esac
+          line="$line$sep$p"; sep=", "
+        done
+        line="$line · $since" ;;
+      project)
+        [ $# -eq 1 ] || die "usage: set-focus <super folder> project <project>"
+        case "$1" in ''|*·*|*,*|*'`'*) die "bad project name: $1" ;; esac
+        line="- Project: $1 · $since" ;;
+      setup) [ $# -eq 0 ] || die "usage: set-focus <super folder> setup"; line="- Setup: $since" ;;
+      clear) [ $# -eq 0 ] || die "usage: set-focus <super folder> clear"; line="" ;;
+      *) die "bad focus form: $form (task, project, setup or clear)" ;;
+    esac
+    file="$super/state/focus.md"
+    if [ -z "$line" ] && [ ! -f "$file" ]; then echo "focus: cleared"; exit 0; fi
+    mkdir -p "$super/state"
+    tmp=$(mktemp "$super/state/.focus.md.XXXXXX") || die "cannot write in $super/state"
+    # Keep the other lines (out-of-focus list, open questions); replace every focus line with the
+    # new one. clear drops the focus lines only, so open questions survive.
+    if [ -f "$file" ]; then
+      tr -d '\r' < "$file" | awk -v line="$line" '
+        { l = tolower($0) }
+        l ~ /^[-*[:space:]]*(task|project|setup)[[:space:]:]/ { if (!done && line != "") print line; done = 1; next }
+        { print }
+        END { if (!done && line != "") print line }' > "$tmp"
+    else
+      printf '# Focus\n\n%s\n' "$line" > "$tmp"
+    fi || { rm -f -- "$tmp"; die "cannot write $file"; }
+    mv -f -- "$tmp" "$file" || { rm -f -- "$tmp"; die "cannot write $file"; }
+    if [ -z "$line" ]; then echo "focus: cleared"; else printf 'focus: %s\n' "${line#- }"; fi
+    ;;
+
+  root)
+    # The orchestrator folder a path belongs to: the nearest one, upwards, with a .orchestrator.json.
+    [ $# -eq 1 ] || die "usage: root <folder>"
+    root_of "$1" || die "no .orchestrator.json at or above $1"
     ;;
 
   *) die "unknown command: $cmd" ;;

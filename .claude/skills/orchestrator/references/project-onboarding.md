@@ -17,8 +17,8 @@ Worker sessions do work inside the project, and their agent loads its own instru
 
 Before anything else, check whether someone is already working in the project:
 
-- other sessions in the project or its worktrees: `orca terminal list --json`,
-- worktrees you did not create: `orca worktree list --json`, `git -C <project> worktree list`,
+- other sessions in the project or its worktrees: `orca.sh "{your folder}" terminal list`,
+- worktrees you did not create: `orca.sh "{your folder}" worktree list`, `git -C "<project>" worktree list`,
 - folders of another orchestration or tool, and notes left by it.
 
 If you find any:

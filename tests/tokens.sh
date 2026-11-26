@@ -79,4 +79,10 @@ total=$(tokens --hours 5 --total)
 [ "$total" = 28000 ] || fail "expected 28000 input tokens after resume and fallback, got $total"
 total=$(tokens --hours 0 --total)
 [ "$total" = 64000 ] || fail "expected 64000 all-time input tokens, got $total"
+# CLAUDE_CONFIG_DIR moves Claude's folder: the transcripts are read there, not in ~/.claude (N-12).
+mv "$HOME/.claude" "$scratch/claude config"
+[ "$(tokens --hours 0 --total)" = 0 ] || fail "read ~/.claude transcripts that are gone"
+[ "$(CLAUDE_CONFIG_DIR="$scratch/claude config" tokens --hours 0 --total)" = 64000 ] ||
+  fail "CLAUDE_CONFIG_DIR transcripts were not read"
+mv "$scratch/claude config" "$HOME/.claude"
 echo 'Claude token accounting passed'

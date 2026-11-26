@@ -31,7 +31,7 @@ The sub-orchestrator does not edit the project. Worker sessions write, each one 
 
 - **Review session:** reads what another session wrote and reports findings; it never edits (below, "Review").
 
-Each session runs the agent of its role (`spec`, `test`, `code`, `review`), chosen with the rules in "Choosing the agent and the model" (`SKILL.md`). Different agents for the test and code sessions make the blind tests more independent.
+Each session runs the agent of its role (`spec`, `test`, `code`, `review`), chosen with the rules in `agents-and-tiers.md`. Different agents for the test and code sessions make the blind tests more independent.
 
 Before dispatching each phase, run `spec.sh` with the matching kind and fill only the marked task section (`task-spec.md`). Use `generic` for work outside the standard kinds and add sections as needed.
 
@@ -62,11 +62,21 @@ The full cycle runs 8 to 12 sessions of about 50k tokens each before any useful 
 - At most 5 files of code (tests are not counted).
 - No data migration.
 
-**The default when the criteria hold.** The super or the sub checks the criteria and names them in the task's decision; it needs no OK for each task. The user can turn the short path off for the workspace: the super records it as a decision in its `reports\decisions.md` and says so in each task it sends (a sub does not read the super's folder). The user can also ask for the full cycle for one task, recorded in that task's `decisions.md`.
+**The default when the criteria hold.** The super or the sub checks the criteria and names them in the task's decision; it needs no OK for each task. The user can turn the short path off for the workspace with `"short_path": false` in the super's `.orchestrator.json` (default `true`; a new sub copies it into its own file at creation, `create-sub-orchestrator.md`): the super records it as a decision in its `reports\decisions.md` and says so in each task it sends (a sub does not read the super's folder); an existing sub then sets the key in its own file. The user can also ask for the full cycle for one task, recorded in that task's `decisions.md`.
+
+**The sub verifies a small diff itself, by default.** This is the main cost lever: no review worker for a small change. When the worker reports, the sub runs:
+
+```bash
+bash "<skill folder>/scripts/review.sh" short-path "<your folder>" ["<base>"]
+```
+
+It reads `git diff --stat "<base>"...HEAD`, and the folder's `short_path` key.
+- `short path: ok`: at most 5 changed code files (tests are not counted) and none of them on a path of the sub's contracts: repo-relative paths or globs in a `Paths` column of the contracts table in its `memory.md` (or `memory/contracts.md`), or bullets under a `## Contract paths` heading there. The sub reads the diff and the test run itself, checks them against the task's acceptance criteria and `code-rules.md`, and records the verify, with the command's line, in the task's `decisions.md`.
+- `short path: no (<reason>)`: the normal review (below, "Review"), and the reason goes in the task's `decisions.md`. A diff that grew past a criterion also switches the task to the full cycle (below).
 
 **What runs:**
 - One worker writes the code and the tests, and runs the tests.
-- One light verify session (or the sub itself) reviews the diff.
+- The sub itself verifies the diff when `review.sh short-path` prints `short path: ok`; a light verify session only when it prints `no`.
 
 **What is skipped:**
 - The separate spec session.
@@ -88,7 +98,7 @@ A review session reads the output of a phase and reports what is wrong or missin
 - **When:** after the phases the project's `review` setting lists (`.orchestrator.json`, `"review": { "phases": ["spec", "design", "plan", "tests", "code"] }`; default: `spec` and `code`). The sub reviews the result itself before it asks for a review; the review comes before the phase's approval.
 - **Off switch:** `review.sh` before each phase, and how to turn reviews on or off: `review-switch.md`.
 - **Who:** the `review` role of the `agents` block. By default **a provider other than the writer's** (Claude writes, Gemini or Codex reviews): the same model tends to miss the same things. Tier `standard`; `strong` for the spec and the design, where a mistake costs the most.
-- **Read-only:** a worktree from the branch it reviews. Its specification forbids editing, committing and pushing; the sub checks with `git -C <worktree> status` that it left nothing.
+- **Read-only:** a worktree from the branch it reviews. Its specification forbids editing, committing and pushing; the sub checks with `git -C "<worktree>" status` that it left nothing.
 - **Blind limits:** a reviewer takes the side of what it reviews. Reviewing tests, it gets what the test session got and never the code; reviewing code, what the code session got and never the tests or the test documents. The audit of blind sessions applies to it too.
 - **Its report:** `reports/tasks/<id>/review-<phase>-<round>.md` in the sub's folder (`-1`, `-2`...). Each finding: severity (`blocker`, `major`, `minor`), `path:line` or the requirement, what is wrong, why (the rule or the scenario it breaks), and a proposed fix. Findings are listed most severe first; a code review checks against `code-rules.md`. No finding without evidence; a claim of absence is checked once by the sub (`communication.md`).
 - **What the sub does with it:** it decides on every finding (accept, reject with its reason) and writes the decisions under the findings. Accepted findings go to a writing worker with the review file in its specification ("Fix rounds", below).
@@ -103,6 +113,6 @@ A review session reads the output of a phase and reports what is wrong or missin
   ```
   bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the worker's term_…}"
   ```
-  For a worker that is not Claude, add `--provider <its agent>` before `--spec-file`, or the usage check reads the wrong limit. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the worker's first start receipt. The start gets a new dispatch: record it in `state/sessions.md`.
+  For a worker that is not Claude, add `--provider "<its agent>"` before `--spec-file`, or the usage check reads the wrong limit. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the worker's first start receipt. The start gets a new dispatch: record it in `state/sessions.md`.
 - **Never `orchestration send --to dispatch:<id>` for this:** Orca answers `delivery: follow_up` and starts a new session with no context (`communication.md`, Messages to subs; `context.md`, "Giving a sub its next task").
 - A worker that got more than a few small fixes is past the point of reuse: start a new one.
