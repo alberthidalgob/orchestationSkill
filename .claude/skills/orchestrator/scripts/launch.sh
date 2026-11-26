@@ -46,14 +46,17 @@
 # started. The saved argv uses absolute spec and worktree paths and reflects any default-model
 # retry. An independent start has no dispatch record. A write failure leaves the start's exit
 # code alone.
-# Exit 3 = refused by the check; otherwise orca's code.
+# Exit 3 = refused by the check; 2 = a usage error or a folder that does not exist; otherwise
+# orca's code.
 # The lock records its owner and is reclaimed when its owner dies.
 
 here=$(cd "$(dirname "$0")" && pwd)
 usage() { echo "usage: launch.sh <your folder> [--independent] [--essential] [--no-resume] [--provider P] <start arguments...> (see the header)" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 dir=${1//$'\r'/}; dir=${dir//\\//}; shift
-dir=$(CDPATH= cd -P -- "$dir" && pwd) || exit 1
+# "." or a relative folder resolves against the current directory.
+resolved=$(CDPATH= cd -P -- "$dir" 2>/dev/null && pwd) || { echo "launch.sh: no such folder: $dir" >&2; exit 2; }
+dir=$resolved
 essential=0; noresume=0; independent=0; prov=""
 while :; do
   case "$1" in
@@ -222,11 +225,15 @@ verdict() { # verdict <what> <percent> <kind>: 0 go, 3 refused
   return 0
 }
 
+# absolute_path <path> <cwd>: <path> made absolute in C:/... form (the same as continuation.sh's).
 absolute_path() {
   local path=${1//$'\r'/}
   path=${path//\\//}
   case "$path" in
-    /*|[a-zA-Z]:/*) printf '%s\n' "$path" ;;
+    /*)
+      if command -v cygpath >/dev/null 2>&1; then cygpath -am -- "$path"
+      else printf '%s\n' "$path"; fi ;;
+    [a-zA-Z]:/*) printf '%s\n' "$path" ;;
     *) printf '%s/%s\n' "${2%/}" "$path" ;;
   esac
 }
@@ -403,17 +410,6 @@ rm -f "$backoff_file"
 # Record every start (continuation.sh scan finds a worker stopped on a usage limit by it):
 # state/launches/<dispatch>.argv, "key TAB value" per line, written atomically. A failed write
 # is reported and never changes the exit code or triggers a retry.
-absolute_path() {
-  local path=${1//$'\r'/}
-  path=${path//\\//}
-  case "$path" in
-    /*)
-      if command -v cygpath >/dev/null 2>&1; then cygpath -am -- "$path"
-      else printf '%s\n' "$path"; fi ;;
-    [a-zA-Z]:/*) printf '%s\n' "$path" ;;
-    *) printf '%s/%s\n' "${2%/}" "$path" ;;
-  esac
-}
 
 # Same logic as save_argv in continuation.sh (copied, not sourced).
 save_argv() {
@@ -614,6 +610,8 @@ if [ "$independent" = 0 ]; then
   record_launch "$out" "$@"
   if [ "$rc" = 0 ]; then drop_queued_start "$@"; fi
 elif [ "$rc" = 0 ]; then
+  # The start is done: other launches need not wait for the session id lookup.
+  bash "$here/lock.sh" drop "$lock" --pid $$
   report_independent "$receipt" "$operation" || rc=$?
 elif [ -n "$operation" ]; then
   printf 'operationId: %s\nRetry from the same directory and host: MSYS_NO_PATHCONV=1' "$operation"
