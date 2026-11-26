@@ -5,7 +5,7 @@
 #     [--icon <png path> | --no-icon] [--no-register]
 #
 # Re-runnable: it writes only what is missing, never overwrites a file, and says what it did.
-# Writes in <workspace>/subs/<sub name>/: .orchestrator.json (language, debug, limits, tiers, agents and review
+# Writes in <workspace>/subs/<sub name>/: .orchestrator.json (language, debug, limits, tiers, agents, review and short_path
 # copied from the workspace's), CONTEXT.md, AGENTS.md, CLAUDE.md, .claude/settings.json,
 # .agents/hooks.json, .codex/hooks.json, .codex/config.toml, state/ reports/ memory/,
 # .gitignore, .gitattributes and the chosen icon.png; then git init and a commit of the skeleton, and registers the
@@ -74,6 +74,7 @@ config_blocks() {
           sub(/^[ \t\n]+/, "", member)
           sub(/[ \t\n]+$/, "", member)
           if (member ~ /^"review"[ \t\n]*:/) review = member
+          else if (member ~ /^"short_path"[ \t\n]*:/) short_path = member
           else if (member ~ /^"(language|debug|limits|tiers|agents)"[ \t\n]*:/) {
             inherited = inherited ",\n  " member
           }
@@ -86,8 +87,9 @@ config_blocks() {
         } else if (c == "}" || c == "]") depth--
       }
       if (!review) review = "\"review\": { \"phases\": [\"spec\", \"code\"] }"
+      if (!short_path) short_path = "\"short_path\": true"
       # review.sh reads the first review object, which must precede agents.review.
-      printf ",\n  %s%s", review, inherited
+      printf ",\n  %s,\n  %s%s", review, short_path, inherited
     }' "$ws/.orchestrator.json"
 }
 json_fields() { awk -f "$here/json-fields.awk"; }

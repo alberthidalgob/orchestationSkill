@@ -10,7 +10,7 @@ ws="$scratch/super with spaces"
 project="$scratch/project with spaces"
 sub="$ws/subs/demo"
 mkdir -p "$TMPDIR" "$scratch/bin" "$ws" "$project"
-printf '%s\r\n' '{"level":"super","language":{"conversation":"Spanish, } \"quoted\""},"limits":{"parallel_workers":2},"tiers":{"codex":[1,2]},"agents":{"review":{"agent":"codex"}},"review":{"enabled":false,"phases":["test"]},"debug":true}' > "$ws/.orchestrator.json"
+printf '%s\r\n' '{"level":"super","language":{"conversation":"Spanish, } \"quoted\""},"limits":{"parallel_workers":2},"tiers":{"codex":[1,2]},"agents":{"review":{"agent":"codex"}},"review":{"enabled":false,"phases":["test"]},"debug":true,"short_path":false}' > "$ws/.orchestrator.json"
 git -C "$ws" init -q
 git -C "$ws" add .orchestrator.json
 git -C "$ws" commit -qm initial
@@ -68,7 +68,8 @@ done
 config=$(awk -f "$scripts/json-fields.awk" "$sub/.orchestrator.json")
 [ "$(field /language/conversation)" = 'Spanish, } \"quoted\"' ] || fail "quoted delimiters changed the copied value"
 [ "$(field /limits/parallel_workers)" = 2 ] && [ "$(field /tiers/codex/1)" = 2 ] || fail "limits or tiers were lost"
-[ "$(field /debug)" = true ] || fail "final minified scalar was lost or malformed"
+[ "$(field /debug)" = true ] || fail "debug setting was not inherited"
+[ "$(field /short_path)" = false ] || fail "final minified short_path was not inherited"
 [ "$(field /agents/review/agent)" = codex ] || fail "agents block was not inherited"
 [ "$(field /review/enabled)" = false ] && [ "$(field /review/phases/0)" = test ] &&
   [ -z "$(field /review/phases/1)" ] || fail "inherited review was not kept instead of the default"
