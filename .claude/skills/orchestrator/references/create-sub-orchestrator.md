@@ -72,6 +72,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
   ],
   "language": { "conversation": "<copied from the super>", "files": "<copied from the super>" },
   "debug": "<copied from the super>",
+  "short_path": "<copied from the super: true | false, default true>",
   "limits": { "parallel_workers": "<copied from the super, or set for this project>" },
   "tiers": "<copied from the super: one block per agent>",
   "agents": {
@@ -112,7 +113,7 @@ The `agents` block is optional. It sets the agents of this project's worker sess
 
 `blind` is `instructed` by default (`blind-tests.md`, "Blind mode"); the user can set it to `off` for this project. The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 
-The super copies `language`, `debug`, `limits`, `tiers`, `agents` and `review` from its own file when it creates the skeleton (without a `review` block the sub gets the default phases `spec` and `code`), because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
+The super copies `language`, `debug`, `short_path`, `limits`, `tiers`, `agents` and `review` from its own file when it creates the skeleton (`create-sub.sh` copies `short_path`; without it the sub takes the default `true`, the short path of `sdd-cycle.md`) (without a `review` block the sub gets the default phases `spec` and `code`), because the sub never reads the super's folder (critical rule 5). If the user changes them later, the super sends the new values to each sub, which updates its own file.
 
 The project's worktrees are created and kept by Orca, so the file holds no worktree path.
 

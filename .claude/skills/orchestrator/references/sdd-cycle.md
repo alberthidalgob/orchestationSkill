@@ -62,11 +62,21 @@ The full cycle runs 8 to 12 sessions of about 50k tokens each before any useful 
 - At most 5 files of code (tests are not counted).
 - No data migration.
 
-**The default when the criteria hold.** The super or the sub checks the criteria and names them in the task's decision; it needs no OK for each task. The user can turn the short path off for the workspace: the super records it as a decision in its `reports\decisions.md` and says so in each task it sends (a sub does not read the super's folder). The user can also ask for the full cycle for one task, recorded in that task's `decisions.md`.
+**The default when the criteria hold.** The super or the sub checks the criteria and names them in the task's decision; it needs no OK for each task. The user can turn the short path off for the workspace with `"short_path": false` in the super's `.orchestrator.json` (default `true`; a new sub copies it into its own file at creation, `create-sub-orchestrator.md`): the super records it as a decision in its `reports\decisions.md` and says so in each task it sends (a sub does not read the super's folder); an existing sub then sets the key in its own file. The user can also ask for the full cycle for one task, recorded in that task's `decisions.md`.
+
+**The sub verifies a small diff itself, by default.** This is the main cost lever: no review worker for a small change. When the worker reports, the sub runs:
+
+```bash
+bash "<skill folder>/scripts/review.sh" short-path "<your folder>" ["<base>"]
+```
+
+It reads `git diff --stat "<base>"...HEAD`, and the folder's `short_path` key.
+- `short path: ok`: at most 5 changed code files (tests are not counted) and none of them on a path of the sub's contracts (the contracts map, `memory.md`). The sub reads the diff and the test run itself, checks them against the task's acceptance criteria and `code-rules.md`, and records the verify, with the command's line, in the task's `decisions.md`.
+- `short path: no (<reason>)`: the normal review (below, "Review"), and the reason goes in the task's `decisions.md`. A diff that grew past a criterion also switches the task to the full cycle (below).
 
 **What runs:**
 - One worker writes the code and the tests, and runs the tests.
-- One light verify session (or the sub itself) reviews the diff.
+- The sub itself verifies the diff when `review.sh short-path` prints `short path: ok`; a light verify session only when it prints `no`.
 
 **What is skipped:**
 - The separate spec session.
