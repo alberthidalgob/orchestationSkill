@@ -7,7 +7,7 @@
 # of references/usage-limits.md compares it with limits.usage.budget, a Claude budget: Codex rows
 # are left out, Codex has its own quota). --oldest prints the UTC time of the oldest Claude
 # call in the window, from which launch.sh works out when the window turns.
-# Reads Claude Code's transcripts (~/.claude/projects/<encoded folder>/) for
+# Reads Claude Code's transcripts (${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<encoded folder>/) for
 # the workspace, its subs (<ws>-subs-*), and each --also folder and the folders under it, including their subagents.
 # An unrelated sibling (such as <ws>-old) does not count unless passed with --also.
 # The last line for each requestId (or message.id) within a label supplies usage.
@@ -42,7 +42,8 @@ done
 case "$hours" in ''|*[!0-9]*) usage ;; esac
 [ -f "$ws/.orchestrator.json" ] || { echo "tokens.sh: no .orchestrator.json in $ws" >&2; exit 1; }
 
-projects="$HOME/.claude/projects"
+claude_dir=$(printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" | tr -d '\r' | tr '\\' '/')   # N-12
+projects="$claude_dir/projects"
 
 encode() { # C:/Git/x-y -> C--Git-x-y, as Claude Code names its project folders
   local p; p=$( (cd "$1" 2>/dev/null && (pwd -W 2>/dev/null || pwd)) || printf '%s' "$1")

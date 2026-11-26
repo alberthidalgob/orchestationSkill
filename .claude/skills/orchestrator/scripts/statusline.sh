@@ -54,7 +54,7 @@ cache_key() {
   local keyed
   keyed=$(printf '%s' "$flat_input" | sed -e 's/"cwd"[[:space:]]*:[[:space:]]*"[^"]*"/"cwd":""/g' \
     -e 's/"current_dir"[[:space:]]*:[[:space:]]*"[^"]*"/"current_dir":""/g')
-  printf '%s\0' "$keyed" "$PWD" "$stamps" "${ORCA_PANE_KEY:-}" "$forward" "$HOME" | cksum
+  printf '%s\0' "$keyed" "$PWD" "$stamps" "${ORCA_PANE_KEY:-}" "$forward" "$HOME" "${CLAUDE_CONFIG_DIR:-}" | cksum
 }
 
 read_cache() {
@@ -89,7 +89,7 @@ if [ "$forward" = 1 ]; then
 fi
 
 # Claude's real usage limits, account-wide, for launch.sh: one line per window,
-# "<window> <used %> <resets_at>", in ~/.claude/orchestrator-claude-limits.
+# "<window> <used %> <resets_at>", in ${CLAUDE_CONFIG_DIR:-~/.claude}/orchestrator-claude-limits.
 if [[ "$flat_input" == *'"rate_limits"'* ]]; then
   flatin=${flat_input// /}
   rl=""
@@ -100,7 +100,7 @@ if [[ "$flat_input" == *'"rate_limits"'* ]]; then
     [ -n "$p" ] && rl="$rl$w $p ${r:--}"$'\n'
   done
   if [ -n "$rl" ]; then
-    { printf '%s' "$rl" > "$HOME/.claude/orchestrator-claude-limits"; } 2>/dev/null || key=""
+    { printf '%s' "$rl" > "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/orchestrator-claude-limits"; } 2>/dev/null || key=""
   fi
 fi
 

@@ -141,3 +141,9 @@ printf '%s\n' 'garbled focus' > "$ws/state/focus.md"
 out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$sub")
 [[ "$out" == *'focus.md unparsed'* ]] || fail "sub did not show an unparsed focus: $out"
 echo "status line subfolder and unparsed ok"
+# CLAUDE_CONFIG_DIR moves Claude's folder: the limits are written there (N-12).
+mkdir -p "$scratch/claude config"
+printf '%s\n' '{"rate_limits":{"seven_day":{"used_percentage":55,"resets_at":2000}}}' |
+  CLAUDE_CONFIG_DIR="$scratch/claude config" bash "$script" "$ws" > /dev/null
+grep -qx 'seven_day 55 2000' "$scratch/claude config/orchestrator-claude-limits" || fail "limits ignored CLAUDE_CONFIG_DIR"
+echo "status line CLAUDE_CONFIG_DIR ok"
