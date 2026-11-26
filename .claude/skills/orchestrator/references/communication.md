@@ -102,7 +102,7 @@ After that, the next routine report goes back to compact.
 
 ## A super bot's own task chats
 
-For a long orchestrated task (`super-bot.md`, "One chat per orchestrated task"), a super bot starts a chat on itself, never on a sub:
+For a long orchestrated task (`super-bot-setup.md`, "One chat per orchestrated task"), a super bot starts a chat on itself, never on a sub:
 
 ```sh
 bash "<skill folder>/scripts/orca.sh" "<your folder>" orchestration send --to "bot:<its name>" --chat new --type handoff --subject "<task ID>: <title>" --body-file "<spec>"

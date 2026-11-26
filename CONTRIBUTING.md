@@ -94,12 +94,12 @@ Orchestrators never change the skill while they run: they write feedback. Change
 | Scope | Area |
 |---|---|
 | `skill` | `SKILL.md`: roles, critical rules, tiers |
-| `setup` | Workspace setup, adding projects (`workspace-setup.md`) |
+| `setup` | Workspace setup, adding projects, the super bot (`workspace-setup.md`, `super-bot.md`, `super-bot-setup.md`) |
 | `sub` | Creating and running subs (`create-sub-orchestrator.md`, `project-onboarding.md`) |
 | `pile` | Focus and pile (`pile.md`, `scripts/pile.sh`) |
 | `memory` | Memory, reload and health (`memory.md`, `scripts/reload.sh`) |
 | `reports` | Records: tasks, decisions, issues, notes, sessions (`reports.md`) |
-| `cycle` | The SDD cycle and blind mode (`sdd-cycle.md`, `task-spec.md`) |
+| `cycle` | The SDD cycle and blind mode (`sdd-cycle.md`, `task-spec.md`, `change-folder.md`, `verification.md`, `review-switch.md`, `blind-tests.md`, `code-rules.md`, `contracts-and-parallelism.md`) |
 | `comms` | Messages between sessions (`communication.md`) |
 | `auto` | Autonomous mode (`autonomous-mode.md`) |
 | `agents` | Agent support: Claude Code, Antigravity, Codex (`agent-support.md`) |

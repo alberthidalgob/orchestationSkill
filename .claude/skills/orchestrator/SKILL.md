@@ -52,6 +52,6 @@ Read your role file now, before acting, and only that one:
 | The usage limit, checkpoints, automatic resume | `references/usage-limits.md` |
 | The session lock | `references/session-lock.md` |
 | Onboarding a project | `references/project-onboarding.md` |
-| Setting up a workspace, creating a sub, a super bot | `references/workspace-setup.md`, `references/create-sub-orchestrator.md`, `references/super-bot.md` |
+| Setting up a workspace, creating a sub, a super bot | `references/workspace-setup.md`, `references/create-sub-orchestrator.md`, `references/super-bot.md`, `references/super-bot-setup.md` |
 | Autonomous mode | `references/autonomous-mode.md` |
 | Incident history and measured facts | `CHANGELOG.md` of the repository ("Background") |
