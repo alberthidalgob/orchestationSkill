@@ -7,7 +7,7 @@
 # Prints one line per running window: <used %> TAB <reset epoch or -> TAB <kind> TAB <what>.
 # Usage is an integer percent used. The kind is short or long. Passed resets and stale
 # windows are skipped. Exit 1 with the reason on stderr if quota is unreadable, 2 on bad usage.
-# claude       ~/.claude/orchestrator-claude-limits, "<window> <used %> <resets_at>" per line,
+# claude       ${CLAUDE_CONFIG_DIR:-~/.claude}/orchestrator-claude-limits, "<window> <used %> <resets_at>" per line,
 #              written by statusline.sh. five_hour is short; all other windows are long.
 #              The five-hour reading expires after 5 hours; long readings expire after 7 days.
 # codex        rate_limits.primary (short) and secondary (long) of the newest rollout in the
@@ -37,7 +37,7 @@ epoch_of() {
 }
 
 claude_limits() {
-  local file="$HOME/.claude/orchestrator-claude-limits" mtime age line window used reset kind
+  local file="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/orchestrator-claude-limits" mtime age line window used reset kind
   local read_window=0 printed=0
   [ -f "$file" ] || { echo "quota.sh: no $file (the status line has not seen Claude's rate_limits)" >&2; return 1; }
   mtime=$(mtime_of "$file") && [ -r "$file" ] || { echo "quota.sh: cannot read $file" >&2; return 1; }

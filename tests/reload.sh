@@ -35,6 +35,30 @@ full=$(bash "$scripts/reload.sh" "$ws")
 grep -q 'A lesson for the whole workspace' <<< "$full" || fail "full reload omitted lessons"
 grep -q 'A note for later' <<< "$full" || fail "full reload omitted note titles"
 
+# V3-07: the header names exactly the printed sections; a bot's summary gives the full-memory command.
+titles() { grep '^## ' | sed 's/^## //; s/ (.*//' | paste -sd, - | sed 's/,/, /g'; }
+[ "$(sed -n 2p <<< "$full")" = "Printed: $(titles <<< "$full"). Long files are cut, and each cut names its file." ] ||
+  fail "full header does not match the sections: $(sed -n 2p <<< "$full")"
+summary_header=$(sed -n 2p <<< "$summary")
+[[ "$summary_header" == "Printed: $(titles <<< "$summary"). Not printed: "*"Full memory"* ||
+   "$summary_header" == "Printed: $(titles <<< "$summary"). Not printed: "*"run the full memory: bash \"$scripts/reload.sh\" \"$workspace\"" ]] ||
+  fail "summary header does not match: $summary_header"
+# Lessons: the last 30 lines and a pointer to the older ones.
+seq 1 100 | sed 's/^/- lesson /' > "$ws/memory/lessons.md"
+full=$(bash "$scripts/reload.sh" "$ws")
+lessons=$(awk '/^## Lessons/ { on = 1; next } /^## / { on = 0 } on && NF' <<< "$full")
+[ "$(grep -c '^- lesson' <<< "$lessons")" -eq 30 ] || fail "lessons not cut to 30 lines"
+grep -qx -- '- lesson 100' <<< "$lessons" && ! grep -qx -- '- lesson 70' <<< "$lessons" || fail "lessons did not keep the most recent"
+grep -qx '(70 older lines: memory/lessons.md)' <<< "$lessons" || fail "lessons cut without a pointer"
+# Configuration: a config equal to the defaults prints only level and name.
+cp "$scripts/../templates/orchestrator.example.json" "$ws/.orchestrator.json"
+config=$(bash "$scripts/reload.sh" "$ws" | awk '/^## Configuration/ { on = 1; next } /^## / { on = 0 } on && NF')
+[ "$config" = $'level = "super"\nname = "super-orchestrator"' ] || fail "default config printed more than level and name: $config"
+printf '%s\n' '{"level":"super","name":"test","debug":true}' > "$ws/.orchestrator.json"
+bash "$scripts/reload.sh" "$ws" | grep -qx 'debug = true' || fail "a key off the defaults was not printed"
+printf '%s\n' '{"level":"super","name":"test"}' > "$ws/.orchestrator.json"
+printf '%s\n' 'A lesson for the whole workspace.' > "$ws/memory/lessons.md"
+
 sub="$scratch/sub"
 project="$scratch/demo project"
 mkdir -p "$sub" "$project"

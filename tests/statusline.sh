@@ -61,6 +61,21 @@ printf '%s\n' '{"message":{"usage":{"input_tokens":20000}}}' >> "$ws/state/sessi
 out=$(render "$changed_input")
 [[ "$out" == *'ctx 20k'* ]] || fail "transcript change did not invalidate the cache"
 
+# From a subfolder the line, and the cache file, are the super's (pile.sh root), never a second key.
+mkdir -p "$ws/state/deep dir"
+root_out=$(printf '%s\n' "{\"cwd\":\"$ws\"}" | env -u ORCA_PANE_KEY bash "$script")
+cache_before=$(cat "$cache")
+sub_out=$(printf '%s\n' "{\"cwd\":\"$ws/state/deep dir\"}" | env -u ORCA_PANE_KEY bash "$script")
+[ "$sub_out" = "$root_out" ] || fail "subfolder line differs: '$sub_out' vs '$root_out'"
+[ "$(cat "$cache")" = "$cache_before" ] || fail "subfolder used another cache key"
+[ -z "$(find "$ws/state/deep dir" -name '.statusline.cache*')" ] || fail "subfolder wrote its own cache"
+printf '%s\r\n' '- Task: 2026-11-25-moved · projects: demo' > "$ws/state/focus.md"
+sub_out=$(printf '%s\n' "{\"cwd\":\"$ws/state/deep dir\"}" | env -u ORCA_PANE_KEY bash "$script")
+[[ "$sub_out" == *'● moved'* ]] || fail "subfolder line stale: $sub_out"
+root_out=$(printf '%s\n' "{\"cwd\":\"$ws\"}" | env -u ORCA_PANE_KEY bash "$script")
+[ "$root_out" = "$sub_out" ] || fail "root line stale after a subfolder run: $root_out"
+printf '%s\r\n' '- Task: 2026-11-25-second · projects: demo' > "$ws/state/focus.md"
+
 rm -f "$cache"
 mkdir "$cache"
 fallback=$(render "$changed_input")
@@ -122,3 +137,13 @@ printf '%s\r\n' '- Task: 2026-11-25-fourth · projects: other' > "$ws/state/focu
 out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$sub")
 [[ "$out" == *'out of focus'* ]] || fail "super's focus change did not reach the sub: $out"
 echo "status line cache and forward timeout ok"
+printf '%s\n' 'garbled focus' > "$ws/state/focus.md"
+out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$sub")
+[[ "$out" == *'focus.md unparsed'* ]] || fail "sub did not show an unparsed focus: $out"
+echo "status line subfolder and unparsed ok"
+# CLAUDE_CONFIG_DIR moves Claude's folder: the limits are written there (N-12).
+mkdir -p "$scratch/claude config"
+printf '%s\n' '{"rate_limits":{"seven_day":{"used_percentage":55,"resets_at":2000}}}' |
+  CLAUDE_CONFIG_DIR="$scratch/claude config" bash "$script" "$ws" > /dev/null
+grep -qx 'seven_day 55 2000' "$scratch/claude config/orchestrator-claude-limits" || fail "limits ignored CLAUDE_CONFIG_DIR"
+echo "status line CLAUDE_CONFIG_DIR ok"
