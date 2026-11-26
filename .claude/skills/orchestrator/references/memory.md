@@ -8,10 +8,12 @@ Each orchestrator keeps its memory in the `memory\` folder of its own folder. It
 <super folder>\memory\
 ├── contracts.md     how the projects connect (super only)
 ├── signals.md       append-only log of what worked, what failed, what the user corrected
+├── tools.md         maintenance tools the user approved: path, how to run, the user's rules
 └── lessons.md       what the orchestrator has learned, rebuilt from signals.md
 
 <sub folder>\memory\
 ├── signals.md
+├── tools.md         maintenance tools the user approved: path, how to run, the user's rules
 └── lessons.md
 ```
 
@@ -66,6 +68,10 @@ Signal types:
 - `corrected`: the user corrected you (an interpretation, a decision, a format, a preference). The most important type. When the correction is a decision, cite it (`D-008`): the reload checks that every decision marked as a correction has its signal (`reports.md`, "Corrections").
 - `dead_end`: an approach, source or command that did not work. Say why, so it is not tried again.
 - `useful`: a source or approach that answered a question well.
+
+**`tools.md`**
+
+One entry per tool the user approved for this orchestration: its name, where it is, the command to run it, and the user's rules for it (what it may and may not be used for). Write it when the user approves the tool. Never write a key, token or password in it: say where the tool keeps its own credentials. A tool listed here is a convenience for the orchestrator; it is not part of the skill, and a worker uses it only if its specification says so.
 
 Before you write one (ideas from task-observer):
 - **Is it already there?** Search `signals.md` for the same rule (`grep -i <key word> memory/signals.md`). If it is, write the new signal with `same as S-007` in it, so the lesson gets one more citation instead of a second wording.
@@ -135,6 +141,8 @@ The reload does not include the project's rule files: the sub reads them itself 
 
 Read only what you need beyond that: the open tasks, and then only the task in focus. Do not read every past task. Go to `reports/index.md` or a past task's folder only when a lesson or the user points to it.
 ## When to write
+
+If `memory/` is missing, create it (`mkdir -p memory`) before the first write.
 
 - A signal: at the moment of the correction, the failure or the useful finding. `lessons.md` is rebuilt at the task close, not now.
 - A contract row: at the moment the contract is agreed or changed, with its decision.
