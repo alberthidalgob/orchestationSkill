@@ -47,10 +47,13 @@
 # routing command rows to the owner in each row or falling back to the super. An interrupted
 # legacy batch migrates to P.queue.running and blocks replay until reconciled.
 # --drop removes a queued command that is not in flight (continuation.sh done, or a wake run by
-# hand), and the automation with it when the queue is left empty.
+# hand), and the automation with it when the queue is left empty. Without --provider, --drop
+# cleans every provider's queue (claude, codex and antigravity).
 # --drop --task <id> | --task-title <title> removes every queued start of that task (launch.sh
 # calls it after Orca accepts a start launched by hand). The replay also skips and drops a queued
-# start whose task already has a dispatch in state/launches/ that Orca reports live.
+# start whose task already has a dispatch in state/launches/, started in the same --terminal or
+# --worktree, that Orca reports live and active; if that dispatch is live but its task completed
+# or its state is not active, the line goes to P.reconcile instead.
 # Prints "resume-at: <ISO time>" and "resume-automation: <id>" on success.
 # When scheduling fails, it prints "reset-at: <ISO time> (not queued)" and exits 1.
 
@@ -58,14 +61,36 @@ here=$(cd "$(dirname "$0")" && pwd)
 usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> [--provider P] --drop <command>... | resume.sh <workspace> [--provider P] --drop --task <id> | --task-title <title> | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 absolute_folder() { CDPATH= cd -P -- "$1" && (pwd -W 2>/dev/null || pwd); }
+# norm_path <path>: <path> with "/" for "\", in C:/... form (cygpath -m when present), and its
+# folder resolved through symlinks (cd -P); unchanged when its folder does not exist.
+norm_path() {
+  local path=${1//\\//} folder
+  if command -v cygpath > /dev/null 2>&1; then path=$(cygpath -m -- "$path" 2>/dev/null) || path=${1//\\//}; fi
+  case "$path" in */*) folder=${path%/*} ;; *) folder=. ;; esac
+  if folder=$(absolute_folder "${folder:-/}" 2>/dev/null); then
+    printf '%s/%s\n' "${folder%/}" "${path##*/}"
+  else
+    printf '%s\n' "$path"
+  fi
+}
 ws=${1//$'\r'/}; ws=${ws//\\//}; shift
 [ -f "$ws/.orchestrator.json" ] || { echo "resume.sh: no .orchestrator.json in $ws" >&2; exit 1; }
 ws=$(absolute_folder "$ws") || exit 1
-prov=claude; run=0; drop=0
+prov=claude; run=0; drop=0; provider_given=0
 if [ "$1" = "--run" ]; then run=1; prov=${2:-claude}
-elif [ "$1" = "--provider" ]; then [ $# -ge 3 ] || usage; prov=$2; shift 2; fi
+elif [ "$1" = "--provider" ]; then [ $# -ge 3 ] || usage; prov=$2; provider_given=1; shift 2; fi
 if [ "$run" = 0 ] && [ "${1:-}" = "--drop" ]; then drop=1; shift; fi
 case "$prov" in claude|codex|antigravity) ;; *) usage ;; esac
+if [ "$drop" = 1 ] && [ "$provider_given" = 0 ]; then
+  # --drop without --provider: the claude queue (the default, which also migrates legacy
+  # state) and every other provider's queue that has lines, each under its own call and lock.
+  drop_rc=0
+  for p in claude codex antigravity; do
+    [ "$p" = claude ] || [ -s "$ws/state/resume/$p.queue" ] || continue
+    bash "$here/resume.sh" "$ws" --provider "$p" --drop "$@" || drop_rc=$?
+  done
+  exit "$drop_rc"
+fi
 state="$ws/state/resume"
 queue="$state/$prov.queue"
 idf="$state/$prov.automation"
@@ -79,7 +104,17 @@ orca_() { bash "$here/orca.sh" "$ws" "$@"; }
 
 locked=0
 migration_lock=
-take_lock() { bash "$here/lock.sh" take "$1" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid "$$"; }
+lock_timed_out=0
+take_lock() {
+  bash "$here/lock.sh" take "$1" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid "$$" && return 0
+  lock_timed_out=1
+  return 1
+}
+# lock_timeout_exit <what>: a --run that cannot take a lock says so and changes nothing more.
+lock_timeout_exit() {
+  echo "resume: lock timeout on $queue, $1" >&2
+  exit 1
+}
 drop_lock() { bash "$here/lock.sh" drop "$1" --pid "$$"; }
 unlock() {
   if [ "$locked" = 1 ]; then drop_lock "$lock" || return 1; locked=0; fi
@@ -241,7 +276,11 @@ prepare_queue() {
   fi
 }
 
-prepare_queue || { echo "resume.sh: could not prepare the queue in $state" >&2; exit 1; }
+if ! prepare_queue; then
+  if [ "$run" = 1 ] && [ "$lock_timed_out" = 1 ]; then lock_timeout_exit 'nothing replayed'; fi
+  echo "resume.sh: could not prepare the queue in $state" >&2
+  exit 1
+fi
 cfg=$(awk -f "$here/json-fields.awk" "$ws/.orchestrator.json") || exit 1
 
 # Replace or remove one exact entry with the queue lock held. The file can shift while
@@ -461,20 +500,29 @@ decode_words() {
 read_replay_command() {
   decode_words "$1" || return 1
   [ "${#replay_args[@]}" -ge 3 ] && [ "${replay_args[0]}" = bash ] || return 1
-  case "${replay_args[1]}" in
+  # Only this skill's own scripts, compared exactly after normalising both sides: either slash
+  # style, a C:/ or /c/ form, or a symlinked skill folder name the same file.
+  local script=${replay_args[1]}
+  case "$script" in
+    "$skill/scripts/launch.sh"|"$skill/scripts/continuation.sh") ;;
+    *) script=$(norm_path "$script") ;;
+  esac
+  case "$script" in
     "$skill/scripts/launch.sh"|"$native_skill/scripts/launch.sh") replay_kind=launch ;;
     "$skill/scripts/continuation.sh"|"$native_skill/scripts/continuation.sh")
       [ "${#replay_args[@]}" -ge 4 ] && [ "${replay_args[2]}" = wake ] || return 1
       replay_kind=wake ;;
     *) return 1 ;;
   esac
+  replay_args[1]=$script # the replay runs the script by its normalised path
 }
 
 # start_task <first index>: the --task-title and --task of the start words in replay_args from
-# that index (launch.sh's own flags allowed first), in task_title and task_id.
+# that index (launch.sh's own flags allowed first), in task_title and task_id, and where it
+# starts: its --terminal and --worktree values in task_terminal and task_worktree.
 start_task() {
   local i=$1 arg
-  task_title= task_id=
+  task_title= task_id= task_terminal= task_worktree=
   while [ "$i" -lt "${#replay_args[@]}" ]; do
     arg=${replay_args[i]}
     case "$arg" in
@@ -483,7 +531,11 @@ start_task() {
       --task-title=*) task_title=${arg#*=} ;;
       --task) task_id=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
       --task=*) task_id=${arg#*=} ;;
-      --provider|--spec-file|--spec|--prompt|--on|--worktree|--agent|--terminal|--deps|--parent|\
+      --terminal) task_terminal=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
+      --terminal=*) task_terminal=${arg#*=} ;;
+      --worktree) task_worktree=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
+      --worktree=*) task_worktree=${arg#*=} ;;
+      --provider|--spec-file|--spec|--prompt|--on|--agent|--deps|--parent|\
       --name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
       --from|--retry-request|--item|--for|--environment|--pairing-code|--model|--effort)
         i=$((i + 2)); continue ;;
@@ -498,14 +550,25 @@ same_task() {
   { [ -n "$1" ] && [ "$task_title" = "$1" ]; } || { [ -n "$2" ] && [ "$task_id" = "$2" ]; }
 }
 
-# live_dispatch: the queued start in replay_args already has a dispatch recorded by launch.sh in
-# its owner's state/launches/ that Orca reports live (its id in live_id). replay_args is kept.
+# live_dispatch: does the queued start in replay_args already run? It looks for a dispatch that
+# launch.sh recorded in the owner's state/launches/ for the same task (title or ID) in the same
+# place: the same --terminal and --worktree values as the queued argv, when the queued argv has
+# them (a start of the same title elsewhere is another start and never counts).
+#   0  live: the line can be dropped (its id in live_id)
+#   1  none: replay the line
+#   2  doubtful: the same start is live in Orca but its task is not active (move to .reconcile,
+#      the reason in live_why)
+# Orca's concise `worker-show --json` (checked on a real answer) gives result.liveness (live,
+# exited, unverifiable), result.state (starting, ready, start_unknown, succeeded, failed,
+# stopped) and result.stage (input_accepted, ..., settled once the task completed). Active means
+# liveness live, state starting or ready, and a stage other than settled. A live dispatch whose
+# task completed (settled, succeeded) or whose start is unknown is doubtful, never live.
 live_dispatch() {
   local -a queued=("${replay_args[@]}")
-  local title id rec saved fields found=1
+  local title id terminal worktree rec saved fields state stage found=1
   start_task 3
-  title=$task_title id=$task_id
-  live_id=
+  title=$task_title id=$task_id terminal=$task_terminal worktree=${task_worktree//\//}
+  live_id= live_why=
   if [ -n "$title$id" ]; then
     for rec in "${queued[2]}/state/launches"/*.argv; do
       [ -f "$rec" ] || continue
@@ -513,19 +576,28 @@ live_dispatch() {
       decode_words "$saved" || continue
       start_task 0
       { [ -n "$title" ] && [ "$task_title" = "$title" ]; } || { [ -n "$id" ] && [ "$task_id" = "$id" ]; } || continue
+      [ -z "$terminal" ] || [ "$task_terminal" = "$terminal" ] || continue
+      [ -z "$worktree" ] || [ "${task_worktree//\//}" = "$worktree" ] || continue
       live_id=$(awk -F '\t' '$1 == "dispatch" { sub(/\r$/, "", $2); print $2; exit }' "$rec")
       [ -n "$live_id" ] || live_id=$(basename "$rec" .argv)
       if fields=$(orca_ --whole orchestration worker-show --dispatch "$live_id" --json 2>/dev/null |
         awk -f "$here/json-fields.awk") &&
         grep -qxF $'/ok\tliteral\ttrue' <<< "$fields" &&
         grep -qxF $'/result/liveness\tstring\tlive' <<< "$fields"; then
-        found=0
+        state=$(awk -F '\t' '$1 == "/result/state" && $2 == "string" { print $3; exit }' <<< "$fields")
+        stage=$(awk -F '\t' '$1 == "/result/stage" && $2 == "string" { print $3; exit }' <<< "$fields")
+        case "$state" in
+          starting|ready) [ "$stage" = settled ] || { found=0; break; } ;;
+        esac
+        live_why="dispatch $live_id of the same task is live but not active (state ${state:-none}, stage ${stage:-none})"
+        found=2
         break
       fi
       live_id=
     done
   fi
   replay_args=("${queued[@]}")
+  start_task 3
   return "$found"
 }
 
@@ -614,7 +686,7 @@ if [ "$run" = 1 ]; then
     unlock || exit 1
     bash "$here/resume.sh" "$ws" --provider "$prov" "$(near_retry)" > /dev/null ||
       echo "resume.sh: could not arm the near retry; a cut run waits for the next manual --run" >&2
-    acquire || exit 1
+    acquire || lock_timeout_exit 'nothing replayed'
     read_head || exit 1
   fi
   quota_at=
@@ -622,9 +694,14 @@ if [ "$run" = 1 ]; then
     command=${line#"$inflight"}
     if ! read_replay_command "$command"; then
       move_to_dead 'not allowed' || exit 1
-    elif [ "$replay_kind" = launch ] && live_dispatch; then
-      echo "skipped: ${task_title:-$task_id} has a live dispatch $live_id"
-      remove_replayed_line || exit 1
+    elif [ "$replay_kind" = launch ] && { live_rc=0; live_dispatch || live_rc=$?; [ "$live_rc" != 1 ]; }; then
+      if [ "$live_rc" = 0 ]; then
+        echo "skipped: ${task_title:-$task_id} has a live dispatch $live_id"
+        remove_replayed_line || exit 1
+      else
+        echo "reconcile: ${task_title:-$task_id}: $live_why"
+        move_to_reconcile "$live_why" - || exit 1
+      fi
     elif [ "$command" != "$line" ] && [ "$replay_kind" = launch ]; then
       move_to_reconcile 'interrupted run' - || exit 1
     else
@@ -640,7 +717,7 @@ if [ "$run" = 1 ]; then
       replay_status=("${PIPESTATUS[@]}")
       rc=${replay_status[0]}
       echo "exit: $rc"
-      acquire || exit 1
+      acquire || lock_timeout_exit 'the replayed line stays in flight for the next run'
       next=
       if [ "$rc" = 3 ] && [ -s "$quota" ]; then
         IFS= read -r next < "$quota"
@@ -805,8 +882,8 @@ while IFS=$'\t' read -r id listed_name listed_prompt; do
 done <<< "$automations"
 
 if [ -z "$kept" ]; then
-  skill=$(cd "$here/.." && pwd) || schedule_failed
-  prompt="This session only runs: bash \"$skill/scripts/resume.sh\" \"$ws\" --run $prov. It does not take the folder's session lock, does no other work, and ends its turn after the command."
+  skill=$(absolute_folder "$here/..") || schedule_failed
+  prompt="This session only runs: bash \"$skill/scripts/resume.sh\" \"$ws\" --run $prov. A replay can take several minutes: run the command in the background or with a 10-minute timeout, and wait for it to finish before ending the turn. It does not take the folder's session lock, does no other work, and ends its turn after the command."
   bot=$(field /bot)
   if [ -n "$bot" ]; then
     destination=(--bot "$bot" --runs-in chat --once --by "$iso")
