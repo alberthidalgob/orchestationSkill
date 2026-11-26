@@ -125,10 +125,10 @@ It prints the content, not an instruction to read it: a model treats hook output
 
 Health is informative. Act on it before anything else only for records that were never flushed (queued records not written, uncommitted changes in the folder). Missing signals you write at the next checkpoint, and stale lessons you rebuild at the task close.
 
-**By hand,** when there is no reload block in your context (an agent without the hook, or the hook failed), or when you notice you lost context: run `bash <skill folder>/scripts/reload.sh <your folder>` and read its output (with the folder as argument it never waits for stdin), or read these files yourself:
+**By hand,** when there is no reload block in your context (an agent without the hook, or the hook failed), or when you notice you lost context: run `bash "<skill folder>/scripts/reload.sh" "<your folder>"` and read its output (with the folder as argument it never waits for stdin), or read these files yourself:
 
 - **Super:** `state/lock.md` (first: `SKILL.md`), `state/focus.md`, the pile's counts (`scripts/pile.sh count`), `state/tasks.md`, `state/sessions.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`, `memory/contracts.md`.
-- **Sub:** `state/lock.md`, `pile.sh focus <your folder>` (the super's `state/focus.md`), `CONTEXT.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
+- **Sub:** `state/lock.md`, `pile.sh focus "<your folder>"` (the super's `state/focus.md`), `CONTEXT.md`, the project's rule files (`project-onboarding.md`), `PROJECT-MAP.md`, `state/tasks.md`, `state/sessions.md`, `state/branches.md`, `state/issues.md`, `state/notes.md`, `memory/lessons.md`.
 
 The reload does not include the project's rule files: the sub reads them itself at session start (`project-onboarding.md`).
 

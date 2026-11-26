@@ -40,7 +40,7 @@ The wake is delivered to the live terminal with `orchestration send --to <termin
 | Agent | Reset source | Where the woken session finds the wake | Limit message `scan` looks for | Implemented | Tested by fixture | Verified live |
 |---|---|---|---|---|---|---|
 | Claude (terminal) | status-line `rate_limits`, `~/.claude/orchestrator-claude-limits` | SessionStart hook, `reload.sh`, "Usage limit" | `usage limit reached`, `N-hour limit reached`, `weekly limit reached`, `you've hit your limit`, `limit reached … resets` (**not verified live**) | yes | yes | no |
-| Claude bot | the same file, written by the bot's status line | the bot's chat: its reload summary at chat start, or `reload.sh <workspace>` run when the prompt arrives (`super-bot.md`, step 10) | as Claude | yes | yes (the reload and the wake; not the chat) | no |
+| Claude bot | the same file, written by the bot's status line | the bot's chat: its reload summary at chat start, or `reload.sh "<workspace>"` run when the prompt arrives (`super-bot.md`, step 10) | as Claude | yes | yes (the reload and the wake; not the chat) | no |
 | Codex | `rate_limits.primary` and `secondary` (`resets_at`), newest rollout of the last 5 hours | `codex-hook.sh reload` at session start (hooks unchanged: no new trust) | `you've hit your usage limit`, `usage limit has been reached` (**not verified live**) | yes | yes (the source; not the hook) | no |
 | Antigravity | none: its quota is not readable without a model turn, so the reset is recorded unknown | PreInvocation hook, compact reload at each user turn | `resource_exhausted`, `quota exceeded` (**not verified live**) | yes | yes (no reset) | no |
 | Any other agent | none | — | none: not scanned by text | the reset is always recorded unknown: woken by the next start or the user | yes (`quota.sh`) | no |
@@ -56,7 +56,7 @@ The strings in the table are the `limit_patterns` of `continuation.sh`: they are
 
 ### Known about Codex (codex 0.171, 2026-11-22)
 
-- Installed with npm (`npm i -g @openai/codex`); Orca needs `codex` on the PATH. Before choosing it, check that `codex` is in `orca agent installed`.
+- Installed with npm (`npm i -g @openai/codex`); Orca needs `codex` on the PATH. Before choosing it, check that `codex` is in `orca.sh "{your folder}" agent installed`.
 - **As a worker (verified):** `launch.sh ... --agent codex` started it through Orca with no one at its terminal; it read its specification and reported `worker_done` with `outcome: succeeded`. Its shell is PowerShell on Windows (`exec` tool calls).
 - **Skills:** it reads `~/.agents/skills/` (where Orca installs its own skills) and `.agents/skills/`. The orchestrator skill is linked there as a junction, like the link for Claude Code.
 - **Hooks:** `.codex/hooks.json` with `SessionStart` (`startup|resume|clear|compact`) and `PreToolUse`; the hook gets `tool_name`, `tool_input` and `cwd` on stdin, and exit 2 with the reason on stderr blocks the tool, as in Claude Code. `SessionStart` returns its context as `hookSpecificOutput.additionalContext` (what `codex-hook.sh reload` prints). `PreToolUse` runs `codex-hook.sh guard`, one hook for the directory and record checks (`guard-cd` and `guard-records` stay as aliases).
@@ -69,7 +69,7 @@ The strings in the table are the `limit_patterns` of `continuation.sh`: they are
 
 - Orca needs its CLI, `agy`, on the PATH. The desktop app alone is not enough: with only the app installed, Orca's launch fails with "agy is not recognized" (verified).
 - **Installing `agy`**: on Windows, in PowerShell (not in Git Bash, and not through an agent's `!` prefix, which runs bash): `irm https://antigravity.google/cli/install.ps1 | iex`. It installs to `%LOCALAPPDATA%\agy\bin` and adds it to the user's PATH. Then run `agy` once to log in, and restart Orca so it sees the new PATH. Installing it is the user's action.
-- **Before choosing Antigravity for any session,** check that `antigravity` is in `orca agent installed` (the id `--agent` takes). A launch without it leaves a worktree with no agent, which the sub has to remove.
+- **Before choosing Antigravity for any session,** check that `antigravity` is in `orca.sh "{your folder}" agent installed` (the id `--agent` takes). A launch without it leaves a worktree with no agent, which the sub has to remove.
 - **First interactive run:** `agy` opens a setup wizard (theme and options) the first time it starts interactively. Launched by Orca, it waits there and the start fails with `agent_readiness: timeout`. The user runs `agy` once in a terminal and finishes the wizard; print mode (`agy -p`) does not show it, so a probe in print mode does not prove an Orca launch will work.
 - **Verified (agy 1.5.9, 2026-11-19), in a workspace with a sub that is its own git repository:**
   - Started in the sub's folder, it loads the sub's `AGENTS.md` and not the workspace's, as its documentation says.

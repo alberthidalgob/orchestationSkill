@@ -25,20 +25,20 @@ A usage limit can stop every session of the agent at once. Claude Code prints "l
 
    For an independent sub, replace `--dispatch` and `--terminal` with `--session "{orca_session_id}"` and pass the original independent launch arguments after `--`, omitting `--independent`. You may add its `--terminal` and `--pane`: a wake that misses the session ID in the list mails that terminal while it is live, and launches anew only after a confirmed exit or two complete inventories without it. Record the checkpoint and wake in `reports/sessions-log.md`, commit, and tell the user when it resumes and whether another agent can take the work meanwhile. See `agent-support.md`.
 
-   Read `checkpoint:`, `resets-at:` and `wake:`. The script uses the provider's reported reset or handles the missing reset itself. If `wake:` reports `unknown` or `failed`, use the manual wake below. A second hit of the same dispatch reuses its checkpoint, even under another task name; older duplicates are marked superseded and their wakes dropped. A start that never reached Orca leaves the checkpoint paused with its wake. An unknown reset can still have a scheduled wake, so check the `wake:` line. When the task finishes, run `continuation.sh done <owner folder> <task>` to clear its checkpoint and pending wake.
+   Read `checkpoint:`, `resets-at:` and `wake:`. The script uses the provider's reported reset or handles the missing reset itself. If `wake:` reports `unknown` or `failed`, use the manual wake below. A second hit of the same dispatch reuses its checkpoint, even under another task name; older duplicates are marked superseded and their wakes dropped. A start that never reached Orca leaves the checkpoint paused with its wake. An unknown reset can still have a scheduled wake, so check the `wake:` line. When the task finishes, run `continuation.sh done "<owner folder>" "<task>"` to clear its checkpoint and pending wake.
 
 3. **After a crash or restart, resume:**
    - The super takes over its lock if its conversation came back in a new terminal and the old terminal is no longer listed.
    - For a task with a checkpoint, use its wake below.
    - For a sub with another open task, read its lock, `state/tasks.md` and resume notes. Verify its session is gone as described in `session-lock.md`, then relaunch it on the open task (`create-sub-orchestrator.md`, step 5) with a specification that says "resume task <id> from your files".
-   - A sub does the same for its workers. Keep a lost worker's worktree if its branch has work and start a new worker to continue it. Otherwise remove it with `orca worktree rm --force --delete-branch`.
+   - A sub does the same for its workers. Keep a lost worker's worktree if its branch has work and start a new worker to continue it. Otherwise remove it with `orca.sh "{your folder}" worktree rm --worktree "<selector>" --force --delete-branch`.
    - Record what was lost and relaunched as a decision.
 
 ### Resuming on its own
 
 **A refused start.** Exit 3 and `resume-at: <ISO time, UTC>` mean the start is queued. Record the `resume-automation: <id>` in `state/sessions.md` when printed. The time is based on the refusing windows, with backoff if an exhausted window gives no reset. If you see `reset-at: <ISO time> (not queued)`, scheduling failed or you used `--no-resume`. Start again after that time. A scheduling failure from `resume.sh` or `continuation.sh hit` exits 1.
 
-**A start launched by hand.** `resume.sh <owner folder> [--provider P] --drop --task <id> | --task-title <title>` drops every queued start of that task. `launch.sh` calls it after Orca accepts a start, and the replay skips a queued start whose task already has a live dispatch.
+**A start launched by hand.** `resume.sh "<owner folder>" [--provider P] --drop --task "<id>" | --task-title "<title>"` drops every queued start of that task. `launch.sh` calls it after Orca accepts a start, and the replay skips a queued start whose task already has a live dispatch.
 
 **A queued resume.** The automation prompt tells the session to run only this command and end its turn. An automation session skips the folder's session lock, including when it names a live owner. `--run` moves the automation to a near retry 5 minutes on and removes it only once the queue is empty. With more than one command queued, run it in the background. A second run that finds one in progress prints `resume: a run is in progress` and exits 0.
 
@@ -46,12 +46,12 @@ A usage limit can stop every session of the agent at once. Claude Code prints "l
 bash "{skill folder}/scripts/resume.sh" "{owner folder}" --run "{provider}"
 ```
 
-The memory reload's "Usage limit" section shows the command, the automation time and any open checkpoints. If the section is stale or missing when a bot receives the prompt, run `reload.sh <owner folder>` first. See `super-bot.md`. A live session may continue when its window turns. Use its checkpoint wake if one exists.
+The memory reload's "Usage limit" section shows the command, the automation time and any open checkpoints. If the section is stale or missing when a bot receives the prompt, run `reload.sh "<owner folder>"` first. See `super-bot.md`. A live session may continue when its window turns. Use its checkpoint wake if one exists.
 
 **Read the run result.** It prints `run: N done, N kept, N dead, N reconcile` when replay reaches its summary. Exit 0 means the queue was processed. Exit 3 means quota still refused a command and another run was scheduled. Exit 1 means work remains or the run failed. Read any error and each `attention: <file>` line.
 
 - A `.dead` file lists commands that will not run again. Read why, fix the cause and queue the command by hand if still needed.
-- A `.reconcile` file lists starts that may have happened. Check Orca (`worker-list`, `terminal list`) and the worktree. To recover an independent launch receipt, run the supplied retry command from its original directory and host. Start by hand only after confirming the original start did not happen. Delete the line once resolved, then run `resume.sh <owner folder> --run <provider>` again.
+- A `.reconcile` file lists starts that may have happened. Check Orca (`worker-list`, `terminal list`) and the worktree. To recover an independent launch receipt, run the supplied retry command from its original directory and host. Start by hand only after confirming the original start did not happen. Delete the line once resolved, then run `resume.sh "<owner folder>" --run "<provider>"` again.
 - If replay asks you to reconcile an interrupted legacy batch, check the reported file the same way before replay. Remove a leftover lock directory only after confirming its owner and command have stopped.
 - On `queue empty:`, follow "After a crash or restart, resume" above. Tell the user what relaunched, what was refused again and what needs attention.
 
@@ -63,8 +63,8 @@ bash "{skill folder}/scripts/continuation.sh" wake "{owner folder}" "{task}"
 
 The wake uses the existing session when it can verify it is still present and can launch one replacement when Orca confirms it is gone. If the wake asks for reconciliation, check Orca and the worktree before retrying. If another wake holds the task lock, let it finish. A still-exhausted limit can schedule another wake.
 
-If you receive `Continue where you left off. Next: <next>.`, do that step. If you receive "Resume task <id> from your files and the checkpoint", read the checkpoint (`state/continuation/<task>.tsv`), your notes and the branch, then continue from `next`. Use `continuation.sh show <owner folder>` to list open checkpoints.
+If you receive `Continue where you left off. Next: <next>.`, do that step. If you receive "Resume task <id> from your files and the checkpoint", read the checkpoint (`state/continuation/<task>.tsv`), your notes and the branch, then continue from `next`. Use `continuation.sh show "<owner folder>"` to list open checkpoints.
 
-**A worker stopped without a checkpoint.** Run `continuation.sh scan <owner folder>`: reload prints the scan command when a launch record exists, and reload makes no Orca call. The scan covers dispatched Claude, Codex and Antigravity workers. It names the task from the launch record's `--task` or `--task-title`, then the worker name. For an independent sub use `hit --session`. A `scan: <dispatch> ended without a checkpoint` line means you should check the worker and worktree before deciding how to recover it. A scan exit 1 means a checkpoint could not be saved or scheduled. Check its output.
+**A worker stopped without a checkpoint.** Run `continuation.sh scan "<owner folder>"`: reload prints the scan command when a launch record exists, and reload makes no Orca call. The scan covers dispatched Claude, Codex and Antigravity workers. It names the task from the launch record's `--task` or `--task-title`, then the worker name. For an independent sub use `hit --session`. A `scan: <dispatch> ended without a checkpoint` line means you should check the worker and worktree before deciding how to recover it. A scan exit 1 means a checkpoint could not be saved or scheduled. Check its output.
 
 **Verification.** Orca 1.4.266 was used to create, keep, replace and remove a bot resume automation and replay its queue. Separate providers and mid-task continuation are tested by fixture (`tests/quota-continuation.sh`). The automation firing into the bot's chat and an Orca wake into a live session stopped on its limit remain unverified live.

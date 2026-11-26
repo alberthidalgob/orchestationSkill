@@ -88,7 +88,7 @@ A review session reads the output of a phase and reports what is wrong or missin
 - **When:** after the phases the project's `review` setting lists (`.orchestrator.json`, `"review": { "phases": ["spec", "design", "plan", "tests", "code"] }`; default: `spec` and `code`). The sub reviews the result itself before it asks for a review; the review comes before the phase's approval.
 - **Off switch:** `review.sh` before each phase, and how to turn reviews on or off: `review-switch.md`.
 - **Who:** the `review` role of the `agents` block. By default **a provider other than the writer's** (Claude writes, Gemini or Codex reviews): the same model tends to miss the same things. Tier `standard`; `strong` for the spec and the design, where a mistake costs the most.
-- **Read-only:** a worktree from the branch it reviews. Its specification forbids editing, committing and pushing; the sub checks with `git -C <worktree> status` that it left nothing.
+- **Read-only:** a worktree from the branch it reviews. Its specification forbids editing, committing and pushing; the sub checks with `git -C "<worktree>" status` that it left nothing.
 - **Blind limits:** a reviewer takes the side of what it reviews. Reviewing tests, it gets what the test session got and never the code; reviewing code, what the code session got and never the tests or the test documents. The audit of blind sessions applies to it too.
 - **Its report:** `reports/tasks/<id>/review-<phase>-<round>.md` in the sub's folder (`-1`, `-2`...). Each finding: severity (`blocker`, `major`, `minor`), `path:line` or the requirement, what is wrong, why (the rule or the scenario it breaks), and a proposed fix. Findings are listed most severe first; a code review checks against `code-rules.md`. No finding without evidence; a claim of absence is checked once by the sub (`communication.md`).
 - **What the sub does with it:** it decides on every finding (accept, reject with its reason) and writes the decisions under the findings. Accepted findings go to a writing worker with the review file in its specification ("Fix rounds", below).
@@ -103,6 +103,6 @@ A review session reads the output of a phase and reports what is wrong or missin
   ```
   bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the worker's term_…}"
   ```
-  For a worker that is not Claude, add `--provider <its agent>` before `--spec-file`, or the usage check reads the wrong limit. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the worker's first start receipt. The start gets a new dispatch: record it in `state/sessions.md`.
+  For a worker that is not Claude, add `--provider "<its agent>"` before `--spec-file`, or the usage check reads the wrong limit. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the worker's first start receipt. The start gets a new dispatch: record it in `state/sessions.md`.
 - **Never `orchestration send --to dispatch:<id>` for this:** Orca answers `delivery: follow_up` and starts a new session with no context (`communication.md`, Messages to subs; `context.md`, "Giving a sub its next task").
 - A worker that got more than a few small fixes is past the point of reuse: start a new one.

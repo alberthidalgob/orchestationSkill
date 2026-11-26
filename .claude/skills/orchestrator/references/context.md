@@ -27,7 +27,7 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
    - Never read bulk yourself (pages, logs, transcripts, long Orca answers): a `light` reader does, and gives back extracts (`references/agents-and-tiers.md`, "Read cheap, understand strong").
    - Run Orca through `scripts/orca.sh`: a successful action gives back one line of key fields instead of the whole JSON (a failed one prints the whole answer), and its debug line is written in the same call.
    - Load `SKILL.md` and only the reference the current step needs; the reload block already gives your state.
-   - **Bookkeeping in one call.** During a task, queue records with `record.sh --queue` (task, session, decision, debug). A queued decision prints its D-NNN immediately. At the task's end, run `record.sh flush <folder>` to commit them together. Use `record.sh <command>` directly when someone needs the record now. See `reports.md`, "Records".
+   - **Bookkeeping in one call.** During a task, queue records with `record.sh --queue` (task, session, decision, debug). A queued decision prints its D-NNN immediately. At the task's end, run `record.sh flush "<folder>"` to commit them together. Use `record.sh "<command>"` directly when someone needs the record now. See `reports.md`, "Records".
    - **Read in one call.** When a step needs several files, read them all in one call (`cat a b c`, or one `sed -n` per file in one command), not one call each.
    - **Long output** (idea from Headroom). Pipe new build, test or diff output through `scripts/squeeze.sh` (`<command> 2>&1 | bash "<skill folder>/scripts/squeeze.sh" [--diff]; echo "exit: ${PIPESTATUS[0]}"`). Read the full output from the printed path if you need more. Never squeeze search output or change output already in the context. A specification gives paths and excerpts.
 4. **Measure.** `scripts/tokens.sh <workspace> [--hours N] [--also <worktrees folder>]` reports calls, context size, tokens read, cache share and output per session for the last N hours (default 5). Pass the workers' worktree root with `--also`. The super runs it at each task's end and on request and adds the snapshot and what drove the cost to `reports/token-usage.md`. A low cache share can mean the start of the context keeps changing.
@@ -37,8 +37,8 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
 **Automatic, in Claude Code.** The skill's settings (`templates/claude-settings.json`, `templates/bot-claude-settings.json`) set `"autoCompactWindow": 160000` for terminals and bot chats. Memory reloads after each automatic compact. The setting has a minimum of 100000 and can lower larger windows. Automatic compaction was verified on Claude Code 2.1.330.
 
 **At each task's end: flush, then compact.** This is the rule, not an option. Measured: two subs ran at 80–126k for a whole working day, about 110 calls each, because nobody compacted between tasks; every call re-reads the whole context, so the bill is calls × context. A fresh session costs ~50k to reload, so the user chose `/compact` at each task's end over a reset by size.
-1. Close the task: report it, then `record.sh flush <folder>` (one call, one commit; it names any record it could not write).
-2. If you are a sub, run `cleanup.sh <folder>` and then `cleanup.sh <folder> --apply` for the safe list. Show the user the approval list (`roles/sub.md`, step 5).
+1. Close the task: report it, then `record.sh flush "<folder>"` (one call, one commit; it names any record it could not write).
+2. If you are a sub, run `cleanup.sh "<folder>"` and then `cleanup.sh "<folder>" --apply` for the safe list. Show the user the approval list (`roles/sub.md`, step 5).
 3. `/compact`, scheduled as in "How to type it" below. Claude Code also flushes queued records before auto-compaction.
 4. After the compact, the reload block gives your state. Read everything the next step needs in **one** call, not file by file.
 
@@ -53,8 +53,8 @@ Memory is in files, so a reset loses nothing that was written down. In Claude Co
 
 **How to type it.** Only the session itself can type into its own pane, and only while it is idle (Orca: "never type into another agent's input"). So the session schedules the command and ends its turn:
 
-1. Write everything down: state, the task's next step, open questions. `record.sh flush <folder>`, then commit anything else.
-2. Find your terminal: `orca terminal show --json` (`term_…`).
+1. Write everything down: state, the task's next step, open questions. `record.sh flush "<folder>"`, then commit anything else.
+2. Find your terminal: `orca.sh "{your folder}" terminal show` (`term_…`).
 3. Start in the background, then end your turn at once with one line ("Resetting my context: everything is in my files."):
 
    ```bash
@@ -67,19 +67,19 @@ Memory is in files, so a reset loses nothing that was written down. In Claude Co
 
 Other agents:
 - Codex's `PreCompact` hook is still unverified in a session. Flush by hand before `/compact`.
-- For Antigravity, run `record.sh flush <folder>` before `/compact`. After automatic compaction, the reload block's Health names any queued records. For a fresh context, end the session and start a new one in the same folder (`create-sub-orchestrator.md`, step 5).
+- For Antigravity, run `record.sh flush "<folder>"` before `/compact`. After automatic compaction, the reload block's Health names any queued records. For a fresh context, end the session and start a new one in the same folder (`create-sub-orchestrator.md`, step 5).
 
 ## Giving a sub its next task
 
 Facts about Orca:
-- **An independent sub (no Dispatch) gets its next task by mail to its session:** `orca orchestration send --to "orca_session_id:{id}" --type dispatch --subject "[{task ID}] {title}" --body-file "{spec file}"`, once it has reported the previous one (`communication.md`, "Messages to subs"). It keeps its conversation. If Orca returns `session_caller_terminal_agent`, send to the same pane's terminal handle. Check whether it is still listed with `session.sh alive <id>`. A listed session in state `done` is idle.
+- **An independent sub (no Dispatch) gets its next task by mail to its session:** `bash "{skill folder}/scripts/orca.sh" "{your folder}" orchestration send --to "orca_session_id:{id}" --type dispatch --subject "[{task ID}] {title}" --body-file "{spec file}"`, once it has reported the previous one (`communication.md`, "Messages to subs"). It keeps its conversation. If Orca returns `session_caller_terminal_agent`, send to the same pane's terminal handle. Check whether it is still listed with `session.sh alive "<id>"`. A listed session in state `done` is idle.
 - **The next task goes to the same terminal**, once the sub has reported `worker_done` for the previous one:
 
   ```
   bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the sub's term_…}"
   ```
 
-  Run it through `launch.sh` (step 1 of ["When the usage limit stops everything"](usage-limits.md#when-the-usage-limit-stops-everything)), with `--provider <the sub's agent>` when it is not Claude: with no `--agent`, that is how the start is checked against the right limit.
+  Run it through `launch.sh` (step 1 of ["When the usage limit stops everything"](usage-limits.md#when-the-usage-limit-stops-everything)), with `--provider "<the sub's agent>"` when it is not Claude: with no `--agent`, that is how the start is checked against the right limit.
 
   The sub keeps its conversation (the probe recalled a word from the task before), its terminal stays retained, and the start gets a **new dispatch and Orca task ID**: record them in `state/sessions.md`. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the sub's first start receipt. Before `autoReleaseAt` this also cancels an automatic release; a sub started with `--keep-open` has none.
 - See communication.md, Messages to subs.
