@@ -3,7 +3,7 @@
 # "When the usage limit stops everything" and "Resuming on its own").
 #
 #   continuation.sh hit  <folder> --task T --dispatch D --terminal H --agent A [--model M]
-#                        [--worktree W] --step S --done X --next N -- <worker-start arguments...>
+#                        [--worktree W] --step S --done X --next N [-- <worker-start arguments...>]
 #   continuation.sh hit  <folder> --task T --session ID --agent A [--model M]
 #                        [--terminal H] [--pane P]
 #                        [--worktree W] --step S --done X --next N -- <independent launch arguments...>
@@ -18,7 +18,8 @@
 # value become spaces. Writes hold the per-task lock. The argv field stores the original
 # arguments with absolute spec and worktree paths for a replacement.
 #
-# hit   saves the session, checkpoint and original worker-start arguments, reads the provider's
+# hit   saves the session, checkpoint and original worker-start arguments (from the launch record
+#       if a dispatch is given without argv), reads the provider's
 #       limit with quota.sh and schedules one wake at the latest reset of the limits at 95 % or
 #       more, plus 5 minutes, or with backoff when an exhausted limit gives no reset. The wake is
 #       `continuation.sh wake <folder> <task>` in the owner's resume queue for that provider
@@ -313,7 +314,7 @@ save_argv() {
 
 hit() {
   local task="" dispatch="" session="" terminal="" agent="" model="" worktree="" step="" done_="" next="" pane=""
-  local -a identity=()
+  local -a identity=() start=()
   local from_scan=0
   if [ "${1:-}" = --scan ]; then from_scan=1; shift; fi
   while [ $# -ge 2 ]; do
@@ -326,7 +327,8 @@ hit() {
     esac
     shift 2
   done
-  [ $# -ge 2 ] && [ "$1" = -- ] && [ -n "$task" ] && [ -n "$agent" ] && [ -n "$next" ] || usage
+  [ -n "$task" ] && [ -n "$agent" ] && [ -n "$next" ] || usage
+  if [ $# -gt 0 ]; then [ "$1" = -- ] || usage; shift; fi
   if [ -n "$session" ]; then
     [ -z "$dispatch" ] && valid_session_id "$session" || usage
     identity=(session "$session")
@@ -337,10 +339,21 @@ hit() {
     [ -n "$dispatch" ] && [ -z "$pane" ] || usage
     identity=(dispatch "$dispatch")
   fi
-  shift
   valid_task "$task"
-  local file argv hits=1 reading resets wake rc=0 epoch status current_dispatch previous_dispatch
+  local file argv record hits=1 reading resets wake rc=0 epoch status current_dispatch previous_dispatch
   local current_session previous_session selected_checkpoint stamp previous_agent
+  if [ $# -gt 0 ]; then
+    argv=$(save_argv "$@") || exit 1
+  else
+    [[ "$dispatch" =~ ^[A-Za-z0-9_.-]+$ ]] || usage
+    record="$folder/state/launches/$dispatch.argv"
+    [ -r "$record" ] || usage
+    argv=$(value "$record" argv)
+    if ! read_argv "$argv"; then
+      echo "hit: the recorded argv of $dispatch is invalid" >&2
+      exit 1
+    fi
+  fi
   if [ -n "$dispatch" ]; then
     take_dispatch_lock && select_checkpoint "$dispatch" || exit 1
     if [ -n "$selected_checkpoint" ]; then
@@ -400,7 +413,6 @@ hit() {
     hits=$(( $(value "$file" hits) + 1 ))
     previous_agent=$(value "$file" agent)
   fi
-  argv=$(save_argv "$@") || exit 1
   reading=$(wake_time "$agent" "$model") || exit 1
   [ -z "$pane" ] || identity+=(session_pane "$pane")
   if [ -n "$dispatch" ] && [ -n "$previous_agent" ] && [ "$previous_agent" != "$agent" ]; then

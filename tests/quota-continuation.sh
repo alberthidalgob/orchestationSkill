@@ -206,6 +206,14 @@ bash "$scripts/continuation.sh" hit "$ws" --task another-name --dispatch ctx_a -
   --next 'real checkpoint' -- --agent claude --spec x
 [ ! -e "$ws/state/continuation/another-name.tsv" ] && [ "$(field "$cp_file" next)" = 'real checkpoint' ] || fail "hit did not reuse the scanned checkpoint"
 
+workspace hit-launch-record
+mkdir -p "$ws/state/launches"
+printf -v recorded '%q ' --agent claude --spec-file "$ws/file with spaces.md" --task-title 'Review the task'
+recorded=${recorded% }
+printf 'dispatch\tctx_a\r\nargv\t%s\r\n' "$recorded" > "$ws/state/launches/ctx_a.argv"
+bash "$scripts/continuation.sh" hit "$ws" --task T-1 --dispatch ctx_a --terminal term_a --agent claude --next 'resume the work'
+[ "$(field "$cp_file" argv)" = "$recorded" ] || fail "hit without argv lost the recorded launch arguments"
+
 workspace expired-terminal
 claude_at 99 "$(date -d '+2 hours' +%s)"; hit; claude_ready
 launch_record="$ws/state/launches/ctx_a.argv"
