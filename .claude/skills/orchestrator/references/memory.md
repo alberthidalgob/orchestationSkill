@@ -48,6 +48,7 @@ A fact moves from `INFERRED` or `AMBIGUOUS` to `EXTRACTED` only when a source co
 ```
 
 - One row per interface between two projects. Name projects, never sub handles.
+- A sub that keeps its own copy of the contracts it touches adds a `Paths` column (repo-relative paths or globs, in backticks), or lists them as bullets under `## Contract paths` in its `memory.md`: `review.sh short-path` refuses the short path for a diff on those paths (`sdd-cycle.md`, "Short path").
 - Update it at the moment the contract is agreed or changed, together with its decision entry. It is updated in place; the history stays in `decisions.md`.
 - **Who is affected:** before a contract change goes to the user, find every row with that interface or that provider. Each consumer's sub must be consulted first. Include that list in what you take to the user.
 - **Revisions:** every change to a contract raises its revision (`r1`, `r2`...). Task specifications cite the contract with its revision (`C-001 r2`), so a sub always knows which version it is working to.

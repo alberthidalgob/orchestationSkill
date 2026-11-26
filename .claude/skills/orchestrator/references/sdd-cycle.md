@@ -71,7 +71,7 @@ bash "<skill folder>/scripts/review.sh" short-path "<your folder>" ["<base>"]
 ```
 
 It reads `git diff --stat "<base>"...HEAD`, and the folder's `short_path` key.
-- `short path: ok`: at most 5 changed code files (tests are not counted) and none of them on a path of the sub's contracts (the contracts map, `memory.md`). The sub reads the diff and the test run itself, checks them against the task's acceptance criteria and `code-rules.md`, and records the verify, with the command's line, in the task's `decisions.md`.
+- `short path: ok`: at most 5 changed code files (tests are not counted) and none of them on a path of the sub's contracts: repo-relative paths or globs in a `Paths` column of the contracts table in its `memory.md` (or `memory/contracts.md`), or bullets under a `## Contract paths` heading there. The sub reads the diff and the test run itself, checks them against the task's acceptance criteria and `code-rules.md`, and records the verify, with the command's line, in the task's `decisions.md`.
 - `short path: no (<reason>)`: the normal review (below, "Review"), and the reason goes in the task's `decisions.md`. A diff that grew past a criterion also switches the task to the full cycle (below).
 
 **What runs:**
