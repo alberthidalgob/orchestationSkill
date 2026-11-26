@@ -17,8 +17,8 @@
 # A read is known by its command words (the arguments before the first flag), never by a flag's
 # value: "send --type status" is an action. Orca's stderr is kept apart from the answer, and is
 # shown only when the command failed.
-# In debug mode ("debug": true in the folder's .orchestrator.json) it appends the command and the
-# key fields to reports/debug.log with the clock's time, and commits it, as record.sh debug does.
+# In debug mode ("debug": true in the folder's .orchestrator.json) it queues the command and the
+# key fields for record.sh flush to write to reports/debug.log.
 # The exit code is orca's. Never put a secret in a command: it would be logged.
 # Only bash, awk, grep, tr, cut, tail, mktemp, find, and cygpath on Windows.
 
@@ -69,7 +69,7 @@ if [ "$debug" = 1 ] || { [ "$whole" = 0 ] && [ "$rc" = 0 ]; }; then
   [ -n "$fields" ] || fields="exit=$rc $( { cat "$last"; printf ' %s' "$errs"; } | tr '\r\n' '  ' | cut -c1-200)"
 fi
 if [ "$debug" = 1 ]; then
-  bash "$here/record.sh" debug "$d" "orca ${args[*]}" "$fields" || true
+  bash "$here/record.sh" --queue debug "$d" "orca ${args[*]}" "$fields" >/dev/null 2>&1 || true
 fi
 
 [ "$rc" != 0 ] && [ -n "$errs" ] && printf '%s\n' "$errs" >&2

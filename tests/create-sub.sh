@@ -81,6 +81,7 @@ out=$(create_sub --icon "$png")
 [ "$(git -C "$sub" diff --cached --name-only)" = staged.txt ] || fail "rerun altered unrelated staged changes"
 [ "$(git -C "$sub" diff --name-only)" = CONTEXT.md ] || fail "rerun staged an unrelated tracked edit"
 [ "$(git -C "$sub" ls-files --others --exclude-standard)" = draft.txt ] || fail "rerun staged an unrelated untracked file"
+bash "$scripts/record.sh" flush "$ws" > /dev/null
 for command in 'repo add' 'project setup-update' 'repo show'; do
   grep -Fq "orca $command" "$ws/reports/debug.log" || fail "$command bypassed orca.sh"
 done
