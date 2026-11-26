@@ -25,6 +25,7 @@ dir=${1:-$(field current_dir | unescape)}
 [ -n "$dir" ] || dir=$(field cwd | unescape)
 [ -n "$dir" ] || dir=$(pwd)
 original_dir=$PWD
+here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 
 # This statusLine replaces Orca's own (claude-statusline.cmd in the user's settings), which
 # forwards the rate limits to Orca and prints nothing. Pass it the same input, so both work.
@@ -49,7 +50,11 @@ cache_key() {
   stamps=$(stat -L -c '%y %s %n' -- "${present[@]}" 2>/dev/null ||
     stat -L -f '%m %z %N' -- "${present[@]}" 2>/dev/null) || return 1
   # The input contains rate_limits. Scope forwarding to the pane and local limits to HOME.
-  printf '%s\0' "$input" "$stamps" "${ORCA_PANE_KEY:-}" "$forward" "$HOME" | cksum
+  # The working directory is not part of the key: the line depends only on the resolved folder.
+  local keyed
+  keyed=$(printf '%s' "$flat_input" | sed -e 's/"cwd"[[:space:]]*:[[:space:]]*"[^"]*"/"cwd":""/g' \
+    -e 's/"current_dir"[[:space:]]*:[[:space:]]*"[^"]*"/"current_dir":""/g')
+  printf '%s\0' "$keyed" "$PWD" "$stamps" "${ORCA_PANE_KEY:-}" "$forward" "$HOME" | cksum
 }
 
 read_cache() {
@@ -62,7 +67,10 @@ read_cache() {
 workspace=0
 cache=state/.statusline.cache
 key=""
-if CDPATH= cd -- "$dir" 2>/dev/null && [ -f .orchestrator.json ]; then
+# The cache and the files belong to the orchestrator folder pile.sh resolves (the nearest
+# .orchestrator.json at or above the directory), so a subfolder shares its folder's cache.
+root=$(bash "$here/pile.sh" root "$dir" 2>/dev/null) || root=""
+if [ -n "$root" ] && CDPATH= cd -- "$root" 2>/dev/null; then
   workspace=1
   transcript=$(field transcript_path | unescape)
   key=$(cache_key) || key=""
@@ -97,7 +105,6 @@ if [[ "$flat_input" == *'"rate_limits"'* ]]; then
 fi
 
 [ "$workspace" = 1 ] || exit 0
-here=$(cd "$original_dir" && CDPATH= cd -- "$(dirname "$0")" && pwd)
 
 cfg=$(tr -d '\r' < .orchestrator.json)
 jget() { printf '%s' "$cfg" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1; }
@@ -158,7 +165,8 @@ if [ "$level" = super ]; then
 
   line="${RED}${B}super${R}${SEP}${f}${SEP}${p}${off}${ctx}"
 else
-  if printf '%s\n' "$focus" | grep -qi 'out of focus'; then f="${MAGENTA}○ out of focus · pile${R}"
+  if [ "$focus" = unparsed ]; then f="${YELLOW}? focus.md unparsed · pile${R}"   # the super's file is not in its format
+  elif printf '%s\n' "$focus" | grep -qi 'out of focus'; then f="${MAGENTA}○ out of focus · pile${R}"
   elif printf '%s\n' "$focus" | grep -qi 'in focus'; then f="${GREEN}● in focus${R}"
   elif [ "$focus" = setup ]; then f="${MAGENTA}⚙ setup · pile${R}"
   else f="${GREEN}○ no focus set${R}"; fi
