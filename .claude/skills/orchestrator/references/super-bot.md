@@ -50,7 +50,7 @@ To verify (not tested live): that the reload hook runs at the start of such a ch
 
 Orca wakes the bot when any worker reports, asks or stops, even while the owner is talking with it about something else. `SOUL.md` points here. Before each such turn:
 
-1. **Read `state/focus.md`**, not your memory of it. Anything the owner is discussing that is not a task or a project (the skill itself, the workspace, a question) is `setup`: no sub is in focus (`pile.md`, "Focus"). A wake never changes the focus.
+1. **Read `state/focus.md`**, not your memory of it. Anything the owner is discussing that is not a task or a project (the skill itself, the workspace, a question) is `setup` (`pile.sh set-focus "<workspace>" setup`): no sub is in focus (`pile.md`, "Focus"). A wake never changes the focus.
 2. **Settle first, always.** Record what the mail settles (`worker_done`, a failure, a started session) with `record.sh --queue`, as the cycle says. That costs no chat message.
 3. **Route by the table.**
 
