@@ -182,7 +182,7 @@ hit live orca_session_id:id_sub --spec-file "$spec" >/dev/null
 reset_limits
 out=$(replay)
 grep -Fq 'resumed by mail' <<< "$out" && [ ! -s "$queue" ] || fail 'existing session checkpoint remained queued'
-grep -Fq 'orchestration send --to orca_session_id:id_sub --type dispatch --subject [live] continue --body-file' "$STUB/calls" || fail 'checkpoint was not mailed by session ID'
+grep -Fq 'orchestration send --to orca_session_id:id_sub --type status --subject [live] continue --body-file' "$STUB/calls" || fail 'checkpoint was not mailed by session ID'
 grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'mail did not include the continuation spec'
 [ "$(calls 'agent launch')" = 0 ] && [ "$(calls 'worker-show')" = 0 ] || fail 'live session followed the wrong path'
 
@@ -190,8 +190,8 @@ grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'mail did not inc
 hit terminal-only id_sub --spec-file "$spec" >/dev/null
 out=$(SEND_MODE=terminal-only wake terminal-only)
 grep -Fq 'resumed by mail' <<< "$out" || fail 'terminal-only Orca did not resume the existing pane'
-grep -Fq 'orchestration send --to orca_session_id:id_sub --type dispatch' "$STUB/calls" || fail 'terminal fallback skipped ID delivery'
-grep -Fq 'orchestration send --to term_sub --type dispatch' "$STUB/calls" || fail 'terminal fallback did not select the matching pane'
+grep -Fq 'orchestration send --to orca_session_id:id_sub --type status' "$STUB/calls" || fail 'terminal fallback skipped ID delivery'
+grep -Fq 'orchestration send --to term_sub --type status' "$STUB/calls" || fail 'terminal fallback did not select the matching pane'
 [ "$(calls 'agent launch')" = 0 ] && [ "$(calls 'orchestration send')" = 2 ] || fail 'terminal fallback launched or sent extra mail'
 grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'terminal fallback lost the checkpoint'
 
@@ -199,13 +199,13 @@ grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'terminal fallbac
 TERMINAL=term_sub hit unlisted-terminal id_sub --spec-file "$spec" >/dev/null
 out=$(LIST_MODE=empty wake unlisted-terminal)
 grep -Fq 'resumed by mail' <<< "$out" || fail 'unlisted session with a live terminal did not resume'
-[ "$(calls 'orchestration send --to term_sub --type dispatch')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'an unlisted live terminal caused a replacement'
+[ "$(calls 'orchestration send --to term_sub --type status')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'an unlisted live terminal caused a replacement'
 grep -Fq -- '- next: mail the checkpoint' "$STUB/mail" || fail 'unlisted terminal did not get the checkpoint'
 
 : > "$STUB/calls"
 TERMINAL=term_sub PANE=tab:leaf hit reopened id_sub --spec-file "$spec" >/dev/null
 LIST_MODE=empty TERMINALS_MODE=new-handle wake reopened >/dev/null
-[ "$(calls 'orchestration send --to term_reopened --type dispatch')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'recorded pane did not locate its reopened terminal'
+[ "$(calls 'orchestration send --to term_reopened --type status')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'recorded pane did not locate its reopened terminal'
 
 : > "$STUB/calls"
 TERMINAL=term_gone hit terminal-gone id_gone --spec-file "$spec" >/dev/null
