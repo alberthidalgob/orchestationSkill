@@ -50,7 +50,9 @@
 # hand), and the automation with it when the queue is left empty.
 # --drop --task <id> | --task-title <title> removes every queued start of that task (launch.sh
 # calls it after Orca accepts a start launched by hand). The replay also skips and drops a queued
-# start whose task already has a dispatch in state/launches/ that Orca reports live.
+# start whose task already has a dispatch in state/launches/, started in the same --terminal or
+# --worktree, that Orca reports live and active; if that dispatch is live but its task completed
+# or its state is not active, the line goes to P.reconcile instead.
 # Prints "resume-at: <ISO time>" and "resume-automation: <id>" on success.
 # When scheduling fails, it prints "reset-at: <ISO time> (not queued)" and exits 1.
 
@@ -471,10 +473,11 @@ read_replay_command() {
 }
 
 # start_task <first index>: the --task-title and --task of the start words in replay_args from
-# that index (launch.sh's own flags allowed first), in task_title and task_id.
+# that index (launch.sh's own flags allowed first), in task_title and task_id, and where it
+# starts: its --terminal and --worktree values in task_terminal and task_worktree.
 start_task() {
   local i=$1 arg
-  task_title= task_id=
+  task_title= task_id= task_terminal= task_worktree=
   while [ "$i" -lt "${#replay_args[@]}" ]; do
     arg=${replay_args[i]}
     case "$arg" in
@@ -483,7 +486,11 @@ start_task() {
       --task-title=*) task_title=${arg#*=} ;;
       --task) task_id=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
       --task=*) task_id=${arg#*=} ;;
-      --provider|--spec-file|--spec|--prompt|--on|--worktree|--agent|--terminal|--deps|--parent|\
+      --terminal) task_terminal=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
+      --terminal=*) task_terminal=${arg#*=} ;;
+      --worktree) task_worktree=${replay_args[i+1]:-}; i=$((i + 2)); continue ;;
+      --worktree=*) task_worktree=${arg#*=} ;;
+      --provider|--spec-file|--spec|--prompt|--on|--agent|--deps|--parent|\
       --name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
       --from|--retry-request|--item|--for|--environment|--pairing-code|--model|--effort)
         i=$((i + 2)); continue ;;
@@ -498,14 +505,25 @@ same_task() {
   { [ -n "$1" ] && [ "$task_title" = "$1" ]; } || { [ -n "$2" ] && [ "$task_id" = "$2" ]; }
 }
 
-# live_dispatch: the queued start in replay_args already has a dispatch recorded by launch.sh in
-# its owner's state/launches/ that Orca reports live (its id in live_id). replay_args is kept.
+# live_dispatch: does the queued start in replay_args already run? It looks for a dispatch that
+# launch.sh recorded in the owner's state/launches/ for the same task (title or ID) in the same
+# place: the same --terminal and --worktree values as the queued argv, when the queued argv has
+# them (a start of the same title elsewhere is another start and never counts).
+#   0  live: the line can be dropped (its id in live_id)
+#   1  none: replay the line
+#   2  doubtful: the same start is live in Orca but its task is not active (move to .reconcile,
+#      the reason in live_why)
+# Orca's concise `worker-show --json` (checked on a real answer) gives result.liveness (live,
+# exited, unverifiable), result.state (starting, ready, start_unknown, succeeded, failed,
+# stopped) and result.stage (input_accepted, ..., settled once the task completed). Active means
+# liveness live, state starting or ready, and a stage other than settled. A live dispatch whose
+# task completed (settled, succeeded) or whose start is unknown is doubtful, never live.
 live_dispatch() {
   local -a queued=("${replay_args[@]}")
-  local title id rec saved fields found=1
+  local title id terminal worktree rec saved fields state stage found=1
   start_task 3
-  title=$task_title id=$task_id
-  live_id=
+  title=$task_title id=$task_id terminal=$task_terminal worktree=${task_worktree//\//}
+  live_id= live_why=
   if [ -n "$title$id" ]; then
     for rec in "${queued[2]}/state/launches"/*.argv; do
       [ -f "$rec" ] || continue
@@ -513,19 +531,28 @@ live_dispatch() {
       decode_words "$saved" || continue
       start_task 0
       { [ -n "$title" ] && [ "$task_title" = "$title" ]; } || { [ -n "$id" ] && [ "$task_id" = "$id" ]; } || continue
+      [ -z "$terminal" ] || [ "$task_terminal" = "$terminal" ] || continue
+      [ -z "$worktree" ] || [ "${task_worktree//\//}" = "$worktree" ] || continue
       live_id=$(awk -F '\t' '$1 == "dispatch" { sub(/\r$/, "", $2); print $2; exit }' "$rec")
       [ -n "$live_id" ] || live_id=$(basename "$rec" .argv)
       if fields=$(orca_ --whole orchestration worker-show --dispatch "$live_id" --json 2>/dev/null |
         awk -f "$here/json-fields.awk") &&
         grep -qxF $'/ok\tliteral\ttrue' <<< "$fields" &&
         grep -qxF $'/result/liveness\tstring\tlive' <<< "$fields"; then
-        found=0
+        state=$(awk -F '\t' '$1 == "/result/state" && $2 == "string" { print $3; exit }' <<< "$fields")
+        stage=$(awk -F '\t' '$1 == "/result/stage" && $2 == "string" { print $3; exit }' <<< "$fields")
+        case "$state" in
+          starting|ready) [ "$stage" = settled ] || { found=0; break; } ;;
+        esac
+        live_why="dispatch $live_id of the same task is live but not active (state ${state:-none}, stage ${stage:-none})"
+        found=2
         break
       fi
       live_id=
     done
   fi
   replay_args=("${queued[@]}")
+  start_task 3
   return "$found"
 }
 
@@ -622,9 +649,14 @@ if [ "$run" = 1 ]; then
     command=${line#"$inflight"}
     if ! read_replay_command "$command"; then
       move_to_dead 'not allowed' || exit 1
-    elif [ "$replay_kind" = launch ] && live_dispatch; then
-      echo "skipped: ${task_title:-$task_id} has a live dispatch $live_id"
-      remove_replayed_line || exit 1
+    elif [ "$replay_kind" = launch ] && { live_rc=0; live_dispatch || live_rc=$?; [ "$live_rc" != 1 ]; }; then
+      if [ "$live_rc" = 0 ]; then
+        echo "skipped: ${task_title:-$task_id} has a live dispatch $live_id"
+        remove_replayed_line || exit 1
+      else
+        echo "reconcile: ${task_title:-$task_id}: $live_why"
+        move_to_reconcile "$live_why" - || exit 1
+      fi
     elif [ "$command" != "$line" ] && [ "$replay_kind" = launch ]; then
       move_to_reconcile 'interrupted run' - || exit 1
     else

@@ -20,7 +20,8 @@ printf '%s\n' "$*" >> "$ORCA_LOG"
 case "$1 $2" in
   'orchestration worker-start') echo '{"ok":true,"result":{"dispatchId":"ctx_t1"}}' ;;
   'orchestration worker-show')
-    printf '{"ok":true,"result":{"dispatchId":"%s","liveness":"%s"}}\n' "$4" "$LIVENESS" ;;
+    printf '{"ok":true,"result":{"dispatchId":"%s","state":"%s","stage":"%s","liveness":"%s"}}\n' \
+      "$4" "${STATE:-ready}" "${STAGE:-input_accepted}" "$LIVENESS" ;;
   'automations list') echo '{"ok":true,"result":{"automations":[]}}' ;;
   'automations create')
     echo '{"ok":true,"result":{"automation":{"id":"cccccccc-cccc-cccc-cccc-cccccccccccc"}}}' ;;
@@ -67,5 +68,37 @@ printf '%s\n' "$t1_line" > "$queue"
 : > "$ORCA_LOG"
 LIVENESS=unverifiable out=$(bash "$scripts/resume.sh" "$ws" --run claude 2>&1) || fail "replay failed: $out"
 [ "$(starts)" = 1 ] || fail "an ended dispatch blocked the replay: $out"
+
+# A queued start is live only for the same task in the same place (V3-02).
+LIVENESS=live
+reconcile="$ws/state/resume/claude.reconcile"
+rm -f "$ws/state/launches/"*.argv "$reconcile"
+record() { # record <dispatch> <worktree>: a launch.sh record of T-3 started in that worktree
+  local saved
+  printf -v saved '%q ' --agent claude --task-title T-3 --worktree "path:$2" --spec x
+  printf 'argv\t%s\ndispatch\t%s\n' "${saved% }" "$1" > "$ws/state/launches/$1.argv"
+}
+queue_t3() {
+  : > "$queue"
+  bash "$scripts/resume.sh" "$ws" '2099-01-01T00:00:00Z' bash "$scripts/launch.sh" "$ws" \
+    --agent claude --task-title T-3 --worktree path:C:/w/a --spec x > /dev/null
+  : > "$ORCA_LOG"
+}
+record ctx_other C:/w/b
+queue_t3
+out=$(bash "$scripts/resume.sh" "$ws" --run claude 2>&1) || fail "replay failed: $out"
+[ "$(starts)" = 1 ] || fail "a live start in another worktree blocked the replay: $out"
+rm -f "$ws/state/launches/"*.argv
+record ctx_same C:/w/a
+queue_t3
+out=$(bash "$scripts/resume.sh" "$ws" --run claude 2>&1) || fail "replay failed: $out"
+[ "$(starts)" = 0 ] && [ ! -s "$queue" ] || fail "a live start in the same worktree was not dropped: $out"
+grep -Fxq 'skipped: T-3 has a live dispatch ctx_same' <<< "$out" || fail "missing skip notice: $out"
+queue_t3
+out=$(STATE=succeeded STAGE=settled bash "$scripts/resume.sh" "$ws" --run claude 2>&1) ||
+  fail "replay failed: $out"
+[ "$(starts)" = 0 ] && [ ! -s "$queue" ] || fail "a completed live dispatch was replayed or kept: $out"
+grep -q 'T-3' "$reconcile" && grep -q 'not active (state succeeded, stage settled)' "$reconcile" ||
+  fail "the completed start did not go to reconcile: $(cat "$reconcile" 2>&1)"
 
 echo 'Launch drop queue tests passed'
