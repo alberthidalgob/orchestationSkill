@@ -3,7 +3,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "\"C:\\Program Files\\Git\\usr\\bin\\bash.exe\" \"<skill folder>/scripts/reload.sh\"",
+        "command": "\"<bash>\" \"<skill folder>/scripts/reload.sh\"",
         "timeout": 20
       }
     ]

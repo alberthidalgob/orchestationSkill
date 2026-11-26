@@ -59,6 +59,12 @@ expect_failure() {
 }
 
 create_sub --no-icon --no-register
+for hook in .claude/settings.json .agents/hooks.json .codex/hooks.json; do
+  [ -s "$sub/$hook" ] || fail "missing rendered hook $hook"
+  if grep -Eq '<(skill folder|bash|windows bash|workspace[^>]*)>' "$sub/$hook"; then
+    fail "placeholder left in $hook"
+  fi
+done
 config=$(awk -f "$scripts/json-fields.awk" "$sub/.orchestrator.json")
 [ "$(field /language/conversation)" = 'Spanish, } \"quoted\"' ] || fail "quoted delimiters changed the copied value"
 [ "$(field /limits/parallel_workers)" = 2 ] && [ "$(field /tiers/codex/1)" = 2 ] || fail "limits or tiers were lost"

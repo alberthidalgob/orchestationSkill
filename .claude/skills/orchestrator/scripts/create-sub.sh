@@ -34,7 +34,7 @@ done
 [ ${#args[@]} -ge 3 ] && [ ${#args[@]} -le 4 ] || die "usage: create-sub.sh <workspace> <sub name> <project path> [<project name>] [--icon <png path> | --no-icon] [--no-register]"
 [ -z "$icon" ] || [ "$no_icon" = 0 ] || die "choose either --icon or --no-icon"
 ws=${args[0]}; name=${args[1]}; proj=$(printf '%s' "${args[2]}" | tr '\\' '/'); pname=${args[3]:-$(basename "$proj")}
-here=$(cd "$(dirname "$0")" && pwd); skill=$(cd "$here/.." && (pwd -W 2>/dev/null || pwd)); t="$here/../templates"
+here=$(cd "$(dirname "$0")" && pwd); t="$here/../templates"
 [ -f "$ws/.orchestrator.json" ] || die "no .orchestrator.json in $ws"
 printf '%s' "$name" | grep -q -E '^[a-z0-9]+(-[a-z0-9]+)*$' || die "the sub's name must be kebab-case: $name"
 [ -d "$proj" ] || die "project path not found: $proj"
@@ -124,14 +124,20 @@ Reference to the specification sent by the super.
 EOF
 put AGENTS.md < "$t/AGENTS.md"
 put CLAUDE.md < "$t/CLAUDE.md"
-rs=$(mktemp); bash "$here/render.sh" "$t/claude-settings.json" "$rs" || { rm -f "$rs"; die "cannot render claude-settings.json"; }
-put .claude/settings.json < "$rs"; rm -f "$rs"
-fs=$(printf '%s' "$skill" | tr '\\' '/')
-case "$(uname -s)" in
-  MINGW*|MSYS*|CYGWIN*) put .agents/hooks.json < <(sed "s#<skill folder>#$fs#g" "$t/agy-hooks.json") ;;
-  *) put .agents/hooks.json < <(sed "s#<skill folder>#$fs#g; s#\\\\\"C:[^\"]*bash.exe\\\\\"#bash#" "$t/agy-hooks.json") ;;
-esac
-put .codex/hooks.json < <(sed "s#<skill folder>#$fs#g; s# <workspace, only for a super bot>##g" "$t/codex-hooks.json")
+put_hook() {
+  local template=$1 target=$2 rendered
+  if [ -e "$d/$target" ] || [ -L "$d/$target" ]; then
+    put "$target" < /dev/null
+    return
+  fi
+  rendered=$(mktemp) || die "cannot prepare $target"
+  bash "$here/render.sh" "$t/$template" "$rendered" || { rm -f "$rendered"; die "cannot render $template"; }
+  put "$target" < "$rendered"
+  rm -f "$rendered"
+}
+put_hook claude-settings.json .claude/settings.json
+put_hook agy-hooks.json .agents/hooks.json
+put_hook codex-hooks.json .codex/hooks.json
 put .codex/config.toml < "$t/codex-config.toml"
 for k in state reports memory; do [ -d "$d/$k" ] || put "$k/.keep" < /dev/null; done
 put .gitignore < <(printf '%s\n' views/ state/resume/ state/.launch.lock/ state/launches/ state/continuation/ 'state/.statusline.cache*')
