@@ -49,6 +49,7 @@ A known issue is a problem found that is not fixed now: a bug in a project, a do
 `state/issues.md` has two sections:
 - **Open:** found and still to be resolved.
 - **Accepted:** known problems the user decided not to fix, each with its reason and the decision that accepted it. Accepting an issue is the user's decision. An accepted issue is not reported again as new, and verification does not count it as a failure of the change being made.
+No other section. A resolved or discarded issue leaves `issues.md` at once and goes to `reports/issues-log.md` (below); never mark it "Resolved" inside Open, and never add a Resolved section. An issue moves from Open to Accepted only with the user's decision.
 
 ```markdown
 ## Open
