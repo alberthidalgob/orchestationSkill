@@ -81,6 +81,7 @@ workspace() {
   echo "--- $1"
 }
 claude_at() { printf 'five_hour 20 %s\nseven_day %s %s\n' "$(date -d '+1 hour' +%s)" "$1" "$2" > "$HOME/.claude/orchestrator-claude-limits"; }
+claude_ready() { claude_at 20 "$(date -d '+2 hours' +%s)"; }
 dispatch() { # dispatch <id> <liveness> <terminal> [<run>]
   printf '{"ok":true,"result":{"dispatchId":"%s","taskId":"task_%s","runId":"%s","state":"ready","liveness":"%s","terminal":"%s"}}\n' \
     "$1" "$1" "${4:-run_1}" "$2" "$3" > "$STUB/dispatch-$1.json"
@@ -109,7 +110,7 @@ grep -q "^scheduled $(date -u -d "@$want" +%Y-%m-%dT%H:%M:%SZ)" <<< "$(field "$c
 grep -Fq -- "--prompt This session only runs: bash \"$scripts/resume.sh\" \"$(cd "$ws" && (pwd -W 2>/dev/null || pwd))\" --run claude. It does not take the folder's session lock, does no other work, and ends its turn after the command. --json" "$ORCA_LOG" || fail "the wake prompt did not name the owner's queue"
 [ "$(live_automations)" = 1 ] || fail "not one automation"
 ls "$ws/state/continuation/"*.tsv.* >/dev/null 2>&1 && fail "a temporary checkpoint was left"
-rm "$HOME/.claude/orchestrator-claude-limits"        # the window turned
+claude_ready                                         # the window turned
 dispatch ctx_a live term_a; terminals term_a
 replay
 [ "$(calls 'orchestration send --to term_a --type status --subject \[T-1\] continue --body-file')" = 1 ] || fail "continuation not sent to the live terminal"
@@ -142,8 +143,20 @@ expect_exit 3 replay codex
   [ "$(wc -l < "$ws/state/resume/codex.queue")" = 1 ] || fail "unknown reset did not schedule a new wake"
 grep -q '^unknown: .*gives no reset time' <<< "$(field "$cp_file" resets_at)" || fail "rearm lost the unknown reset reason"
 
+workspace unreadable-quota-at-wake
+hit
+dispatch ctx_a exited term_a
+started=$(date +%s)
+wake > "$scratch/unknown-wake"
+grep -Fq 'rearmed: quota is unreadable' "$scratch/unknown-wake" || fail "unreadable quota gave no wake reason"
+[ "$(field "$cp_file" status)" = paused ] && [ "$(live_automations)" = 1 ] && [ "$(wc -l < "$queue")" = 1 ] || fail "unreadable quota did not keep one wake queued"
+scheduled=$(field "$cp_file" wake); scheduled=${scheduled#scheduled }; scheduled=${scheduled%% *}
+epoch=$(date -d "$scheduled" +%s)
+[ "$epoch" -ge "$(( started + 3600 ))" ] && [ "$epoch" -le "$(( $(date +%s) + 3660 ))" ] || fail "unknown wake is not about an hour away"
+[ "$(calls 'worker-show')" = 0 ] && [ "$(calls 'worker-start')" = 0 ] && [ "$(calls 'orchestration send')" = 0 ] || fail "unreadable quota resumed the task"
+
 workspace overlapping-wakes
-claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
+claude_at 99 "$(date -d '+2 hours' +%s)"; hit; claude_ready
 dispatch ctx_a live term_a; terminals term_a
 bash "$scripts/lock.sh" take "$ws/state/continuation/T-1.lock" 0 --pid "$$"
 wake | grep -q 'another wake holds' || fail "the held lock was not respected"
@@ -174,7 +187,7 @@ bash "$scripts/resume.sh" "$ws" --provider claude "$(date -u -d '+3 hours' +%Y-%
 bash "$scripts/continuation.sh" scan "$ws"
 [ "$(field "$alias_file" status)" = superseded ] && [ "$(wc -l < "$queue")" = 1 ] || fail "scan did not retire the older duplicate"
 [ "$(field "$cp_file" status)" = paused ] && grep -q ' T-1$' "$queue" || fail "scan dropped the newer checkpoint's wake"
-rm "$HOME/.claude/orchestrator-claude-limits"
+claude_ready
 dispatch ctx_a exited term_a
 bash "$scripts/continuation.sh" wake "$ws" .worker-alt
 replay
@@ -194,7 +207,7 @@ bash "$scripts/continuation.sh" hit "$ws" --task another-name --dispatch ctx_a -
 [ ! -e "$ws/state/continuation/another-name.tsv" ] && [ "$(field "$cp_file" next)" = 'real checkpoint' ] || fail "hit did not reuse the scanned checkpoint"
 
 workspace expired-terminal
-claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
+claude_at 99 "$(date -d '+2 hours' +%s)"; hit; claude_ready
 launch_record="$ws/state/launches/ctx_a.argv"
 mkdir -p "$(dirname "$launch_record")"
 printf 'dispatch\tctx_a\nterminal\tterm_a\nagent\tclaude\nname\tT-1\nargv\t--agent claude --spec x\n' > "$scratch/old-launch"
@@ -223,7 +236,7 @@ wake
 
 # a live dispatch whose terminal is gone is not guessed at
 workspace live-without-terminal
-claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
+claude_at 99 "$(date -d '+2 hours' +%s)"; hit; claude_ready
 dispatch ctx_a live term_a; terminals term_other
 expect_exit 1 wake
 [ "$(calls 'orchestration send')" = 0 ] && [ "$(calls 'worker-start')" = 0 ] && [ "$(field "$cp_file" status)" = paused ] || fail "acted on an ambiguous session"
@@ -238,12 +251,12 @@ expect_exit 3 replay
 grep -q "^scheduled $(date -u -d "@$(( $(awk '$1 == "seven_day" { print $3 }' "$HOME/.claude/orchestrator-claude-limits") + 300 ))" +%Y-%m-%dT%H:%M:%SZ)" <<< "$(field "$cp_file" wake)" || fail "rearm time: $(field "$cp_file" wake)"
 hit                                                  # the session reports the limit again
 [ "$(field "$cp_file" hits)" = 2 ] && [ "$(wc -l < "$queue")" = 1 ] && [ "$(live_automations)" = 1 ] || fail "a second hit made a second wake"
-rm "$HOME/.claude/orchestrator-claude-limits"
+claude_ready
 replay
 [ "$(calls 'orchestration worker-start')" = 1 ] && [ ! -s "$queue" ] && [ "$(live_automations)" = 0 ] || fail "rearmed wake did not resume once"
 
 workspace missing-original-spec
-claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits" "$ws/task.md"
+claude_at 99 "$(date -d '+2 hours' +%s)"; hit; claude_ready; rm "$ws/task.md"
 dispatch ctx_a exited term_a
 for attempt in 1 2 3; do
   expected=1; [ "$attempt" != 3 ] || expected=0  # Once dead, the replay has no work left.
@@ -256,7 +269,7 @@ grep -Fq 'failed 3 times, last exit 1' "$ws/state/resume/claude.dead" || fail "m
 [ ! -s "$queue" ] && [ "$(live_automations)" = 0 ] && [ "$(calls 'worker-start')" = 0 ] || fail "dead wake retained a queue entry or automation, or started a worker"
 
 workspace launch-lock-timeout
-claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
+claude_at 99 "$(date -d '+2 hours' +%s)"; hit; claude_ready
 dispatch ctx_a exited term_a
 bash "$scripts/lock.sh" take "$ws/state/.launch.lock" 0 --pid "$$"
 for attempt in 1 2 3; do
@@ -296,7 +309,7 @@ fi
 exit "$LAUNCH_EXIT"
 EOF
 workspace pre-orca-launch-failures
-claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
+claude_at 99 "$(date -d '+2 hours' +%s)"; hit; claude_ready
 dispatch ctx_a exited term_a
 reset=$(date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ)
 LAUNCH_EXIT=3 LAUNCH_RESET="$reset" expect_exit 3 replay > "$scratch/refusal"
@@ -328,7 +341,7 @@ case "$1" in
   *) exit 2 ;;
 esac
 EOF
-claude_at 20 "$(date -d '+2 hours' +%s)"; hit
+claude_ready; hit
 dispatch ctx_a exited term_a
 HOLD_LAUNCH=1 REAL_LAUNCH="$saved_scripts/launch.sh" wake > "$scratch/slow-wake" 2>&1 & waking=$!
 deadline=$(( SECONDS + 60 ))
@@ -346,7 +359,7 @@ wait "$waking" || fail "slow wake did not finish: $(cat "$scratch/slow-wake")"
 scripts=$saved_scripts
 
 workspace accepted-start-unknown
-hit
+claude_ready; hit
 dispatch ctx_a exited term_a
 START_UNKNOWN=1 expect_exit 1 wake
 [ "$(field "$cp_file" status)" = resuming ] && [ "$(field "$cp_file" dispatch)" = ctx_new ] &&
@@ -355,7 +368,7 @@ expect_exit 1 wake
 [ "$(calls 'worker-start')" = 1 ] || fail "an accepted dispatch was immediately retried"
 
 workspace partial-completion
-claude_at 99 "$(date -d '+2 hours' +%s)"; hit; rm "$HOME/.claude/orchestrator-claude-limits"
+claude_at 99 "$(date -d '+2 hours' +%s)"; hit; claude_ready
 dispatch ctx_a exited term_a run_9
 echo '{"ok":true,"result":{"runId":"run_9","tasks":[{"id":"task_ctx_a","status":"completed"}]}}' > "$STUB/tasks-run_9.json"
 replay

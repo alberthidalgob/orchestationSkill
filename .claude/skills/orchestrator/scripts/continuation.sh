@@ -43,7 +43,7 @@
 #       The replacement uses <task>.resume-spec.md in the checkpoint folder. Legacy checkpoints
 #       without argv and unconfirmed launches require reconciliation.
 #       A wake that finds the limit still at 95 % or more rearms at the reset or with backoff
-#       if there is no reset time. Under resume.sh --run it
+#       if there is no reset time. An unreadable quota defers the wake by an hour. Under resume.sh --run it
 #       hands the new time back (exit 3), otherwise it queues it.
 #       For an independent sub, send the checkpoint to its listed session ID. If the ID is absent,
 #       check its recorded terminal or pane and send there if it is still live. A confirmed exit
@@ -175,7 +175,7 @@ limit_patterns() {
   esac
 }
 
-# wake_time <provider> <model>: the wake epoch, or "backoff/unknown<TAB><why>"
+# wake_time <provider> <model>: the wake epoch, or "ready/backoff/unknown<TAB><why>"
 wake_time() {
   local limits error latest=0 missing_reset=0 used reset kind what
   local -a args=("$1"); [ -n "$2" ] && args+=(--model "$2")
@@ -191,7 +191,7 @@ wake_time() {
   done <<< "${limits//$'\r'/}"
   if [ "$latest" -gt 0 ]; then echo $(( latest + 300 ))
   elif [ "$missing_reset" = 1 ]; then printf 'backoff\tthe %s limit is exhausted but its source gives no reset time\n' "$1"
-  else printf 'unknown\tno %s limit at 95 %% or more in its source (the reading may be older than the stop)\n' "$1"; fi
+  else printf 'ready\tno %s limit at 95 %% or more in its source (the reading may be older than the stop)\n' "$1"; fi
 }
 
 # Share the provider's backoff counter and its lock with launch.sh.
@@ -411,7 +411,7 @@ hit() {
     agent "$agent" model "$model" folder "$folder" worktree "$worktree" argv "$argv" \
     step "$step" done "$done_" next "$next" hit_at "$stamp" status_at "$stamp" hits "$hits" || exit 1
   case "$reading" in
-    unknown$'\t'*)
+    ready$'\t'*|unknown$'\t'*)
       resets="unknown: ${reading#*$'\t'}"
       wake="unknown: no wake scheduled; woken by the next orchestrator start (reload.sh lists it) or by the user" ;;
     backoff$'\t'*)
@@ -783,7 +783,7 @@ session_terminal() {
 
 mail_checkpoint() {
   local task=$1 session=$2 selector=$3 body=$4 handle=${5:-} sent rc to
-  local -a mail=(--type dispatch --subject "[$task] continue" --body-file "$body")
+  local -a mail=(--type status --subject "[$task] continue" --body-file "$body")
   to=${handle:-orca_session_id:${session#orca_session_id:}}
   sent=$(orca_read --keep-error orchestration send --to "$to" "${mail[@]}")
   rc=$?
@@ -927,6 +927,9 @@ wake() {
     backoff$'\t'*)
       epoch=$(backoff_time "$agent") || exit 1
       rearm "$file" "$task" "$agent" "$epoch" "unknown: ${reading#*$'\t'}" ;;
+    unknown$'\t'*)
+      epoch=$(( $(date +%s) + 3600 ))
+      rearm "$file" "$task" "$agent" "$epoch" "unknown: ${reading#*$'\t'}" "quota is unreadable (${reading#*$'\t'})" ;;
   esac
   session=$(value "$file" session)
   if [ -n "$session" ]; then
