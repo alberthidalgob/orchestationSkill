@@ -44,7 +44,7 @@ The pile is the open items of every sub, kept in files. Each sub appends to its 
 An item in the outbox:
 
 ```markdown
-### P-deims4r-014 · 2026-11-20 10:32 · 2026-11-20-rate-cache · question · waiting
+### P-alpha-014 · 2026-11-20 10:32 · 2026-11-20-alpha-cache · question · waiting
 <the sub's message, as it wrote it>
 ```
 
