@@ -155,7 +155,7 @@ for arg in "orchestrator-resume x codex $(digest_of "$native_owner")" --provider
   argument "$arg"
 done
 if grep -Fxq -- --reuse-session "$CREATE_ARGS"; then fail "a modeled tier combined extra agent args with --reuse-session"; fi
-argument "This session only runs: bash \"$scripts/resume.sh\" \"$native_owner\" --run codex. A replay can take several minutes: run the command in the background or with a 10-minute timeout, and wait for it to finish before ending the turn. It does not take the folder's session lock, does no other work, and ends its turn after the command."
+argument "This session only runs: bash \"$(cd "$scripts" && (pwd -W 2>/dev/null || pwd))/resume.sh\" \"$native_owner\" --run codex. A replay can take several minutes: run the command in the background or with a 10-minute timeout, and wait for it to finish before ending the turn. It does not take the folder's session lock, does no other work, and ends its turn after the command."
 if grep -Exq -- '--bot|--precheck' "$CREATE_ARGS"; then fail "sub used a bot or a precheck"; fi
 
 # Model-free tiers use the agent's default. Orca's effort flag requires a model.

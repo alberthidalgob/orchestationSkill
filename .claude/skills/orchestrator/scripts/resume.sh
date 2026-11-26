@@ -61,6 +61,18 @@ here=$(cd "$(dirname "$0")" && pwd)
 usage() { echo "usage: resume.sh <workspace> [--provider claude|codex|antigravity] <ISO time> [<command>...] | resume.sh <workspace> [--provider P] --drop <command>... | resume.sh <workspace> [--provider P] --drop --task <id> | --task-title <title> | resume.sh <workspace> --run [<provider>]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 absolute_folder() { CDPATH= cd -P -- "$1" && (pwd -W 2>/dev/null || pwd); }
+# norm_path <path>: <path> with "/" for "\", in C:/... form (cygpath -m when present), and its
+# folder resolved through symlinks (cd -P); unchanged when its folder does not exist.
+norm_path() {
+  local path=${1//\\//} folder
+  if command -v cygpath > /dev/null 2>&1; then path=$(cygpath -m -- "$path" 2>/dev/null) || path=${1//\\//}; fi
+  case "$path" in */*) folder=${path%/*} ;; *) folder=. ;; esac
+  if folder=$(absolute_folder "${folder:-/}" 2>/dev/null); then
+    printf '%s/%s\n' "${folder%/}" "${path##*/}"
+  else
+    printf '%s\n' "$path"
+  fi
+}
 ws=${1//$'\r'/}; ws=${ws//\\//}; shift
 [ -f "$ws/.orchestrator.json" ] || { echo "resume.sh: no .orchestrator.json in $ws" >&2; exit 1; }
 ws=$(absolute_folder "$ws") || exit 1
@@ -92,7 +104,17 @@ orca_() { bash "$here/orca.sh" "$ws" "$@"; }
 
 locked=0
 migration_lock=
-take_lock() { bash "$here/lock.sh" take "$1" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid "$$"; }
+lock_timed_out=0
+take_lock() {
+  bash "$here/lock.sh" take "$1" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid "$$" && return 0
+  lock_timed_out=1
+  return 1
+}
+# lock_timeout_exit <what>: a --run that cannot take a lock says so and changes nothing more.
+lock_timeout_exit() {
+  echo "resume: lock timeout on $queue, $1" >&2
+  exit 1
+}
 drop_lock() { bash "$here/lock.sh" drop "$1" --pid "$$"; }
 unlock() {
   if [ "$locked" = 1 ]; then drop_lock "$lock" || return 1; locked=0; fi
@@ -254,7 +276,11 @@ prepare_queue() {
   fi
 }
 
-prepare_queue || { echo "resume.sh: could not prepare the queue in $state" >&2; exit 1; }
+if ! prepare_queue; then
+  if [ "$run" = 1 ] && [ "$lock_timed_out" = 1 ]; then lock_timeout_exit 'nothing replayed'; fi
+  echo "resume.sh: could not prepare the queue in $state" >&2
+  exit 1
+fi
 cfg=$(awk -f "$here/json-fields.awk" "$ws/.orchestrator.json") || exit 1
 
 # Replace or remove one exact entry with the queue lock held. The file can shift while
@@ -474,13 +500,21 @@ decode_words() {
 read_replay_command() {
   decode_words "$1" || return 1
   [ "${#replay_args[@]}" -ge 3 ] && [ "${replay_args[0]}" = bash ] || return 1
-  case "${replay_args[1]}" in
+  # Only this skill's own scripts, compared exactly after normalising both sides: either slash
+  # style, a C:/ or /c/ form, or a symlinked skill folder name the same file.
+  local script=${replay_args[1]}
+  case "$script" in
+    "$skill/scripts/launch.sh"|"$skill/scripts/continuation.sh") ;;
+    *) script=$(norm_path "$script") ;;
+  esac
+  case "$script" in
     "$skill/scripts/launch.sh"|"$native_skill/scripts/launch.sh") replay_kind=launch ;;
     "$skill/scripts/continuation.sh"|"$native_skill/scripts/continuation.sh")
       [ "${#replay_args[@]}" -ge 4 ] && [ "${replay_args[2]}" = wake ] || return 1
       replay_kind=wake ;;
     *) return 1 ;;
   esac
+  replay_args[1]=$script # the replay runs the script by its normalised path
 }
 
 # start_task <first index>: the --task-title and --task of the start words in replay_args from
@@ -652,7 +686,7 @@ if [ "$run" = 1 ]; then
     unlock || exit 1
     bash "$here/resume.sh" "$ws" --provider "$prov" "$(near_retry)" > /dev/null ||
       echo "resume.sh: could not arm the near retry; a cut run waits for the next manual --run" >&2
-    acquire || exit 1
+    acquire || lock_timeout_exit 'nothing replayed'
     read_head || exit 1
   fi
   quota_at=
@@ -683,7 +717,7 @@ if [ "$run" = 1 ]; then
       replay_status=("${PIPESTATUS[@]}")
       rc=${replay_status[0]}
       echo "exit: $rc"
-      acquire || exit 1
+      acquire || lock_timeout_exit 'the replayed line stays in flight for the next run'
       next=
       if [ "$rc" = 3 ] && [ -s "$quota" ]; then
         IFS= read -r next < "$quota"
@@ -848,7 +882,7 @@ while IFS=$'\t' read -r id listed_name listed_prompt; do
 done <<< "$automations"
 
 if [ -z "$kept" ]; then
-  skill=$(cd "$here/.." && pwd) || schedule_failed
+  skill=$(absolute_folder "$here/..") || schedule_failed
   prompt="This session only runs: bash \"$skill/scripts/resume.sh\" \"$ws\" --run $prov. A replay can take several minutes: run the command in the background or with a 10-minute timeout, and wait for it to finish before ending the turn. It does not take the folder's session lock, does no other work, and ends its turn after the command."
   bot=$(field /bot)
   if [ -n "$bot" ]; then
