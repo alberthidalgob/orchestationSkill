@@ -82,13 +82,17 @@ valid_task() { [[ "$1" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "continuation.sh: not a
 valid_session_id() { [[ "${1#orca_session_id:}" =~ ^[A-Za-z0-9_.-]+$ && "${1#orca_session_id:}" != pending ]]; }
 checkpoint_of() { printf '%s/%s.tsv' "$store" "$1"; }
 value() { awk -F '\t' -v key="$2" '$1 == key { sub(/\r$/, ""); print substr($0, length(key) + 2); exit }' "$1"; }
-one_line() { printf '%s' "$1" | tr '\t\r\n' '   '; }
+write_field() {
+  local text=${2//$'\t'/ }
+  text=${text//$'\r'/ }
+  printf '%s\t%s\n' "$1" "${text//$'\n'/ }"
+}
 
 # write_checkpoint <file> <key> <value> ...: the whole record, replaced in one rename
 write_checkpoint() {
   local file=$1 tmp; shift
   tmp=$(mktemp "$file.XXXXXX") || return 1
-  while [ $# -ge 2 ]; do printf '%s\t%s\n' "$1" "$(one_line "$2")"; shift 2; done > "$tmp" &&
+  while [ $# -ge 2 ]; do write_field "$1" "$2"; shift 2; done > "$tmp" &&
     mv -f "$tmp" "$file" || { rm -f "$tmp"; return 1; }
 }
 
@@ -108,7 +112,7 @@ set_fields() {
     awk -F '\t' -v keys="$(for ((i=0; i<${#pairs[@]}; i+=2)); do printf '%s\n' "${pairs[i]}"; done)" '
       BEGIN { n = split(keys, k, "\n"); for (i = 1; i <= n; i++) drop[k[i]] = 1 }
       !($1 in drop)' "$file" &&
-    for ((i=0; i<${#pairs[@]}; i+=2)); do printf '%s\t%s\n' "${pairs[i]}" "$(one_line "${pairs[i+1]}")"; done
+    for ((i=0; i<${#pairs[@]}; i+=2)); do write_field "${pairs[i]}" "${pairs[i+1]}"; done
   } > "$tmp" && mv -f "$tmp" "$file" || { rm -f "$tmp"; return 1; }
 }
 
@@ -887,9 +891,9 @@ wake() {
   dispatch=$(value "$file" dispatch)
   if [ -n "$dispatch" ]; then
     select_checkpoint "$dispatch" "$(value "$file" previous_dispatch)" || exit 1
-  else
-    release_dispatch_lock || exit 1
   fi
+  # The task lock protects status and launch_pending_at through the Orca calls.
+  release_dispatch_lock || exit 1
   agent=$(value "$file" agent)
   status=$(value "$file" status)
   case "$status" in

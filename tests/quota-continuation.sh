@@ -282,6 +282,11 @@ cp -R "$scripts" "$scratch/test-skill/scripts"
 scripts="$scratch/test-skill/scripts"
 cat > "$scripts/launch.sh" <<'EOF'
 #!/usr/bin/env bash
+if [ "${HOLD_LAUNCH:-0}" = 1 ]; then
+  : > "$STUB/launch-ready"
+  command -p sleep 5
+  exec bash "$REAL_LAUNCH" "$@"
+fi
 awk -F '\t' '$1 == "status" { print $2 }' "$1/state/continuation/T-1.tsv" >> "$STUB/status-during-launch"
 if [ "$LAUNCH_EXIT" = 3 ]; then
   printf 'launch.sh: refused in test\r\nreset-at: %s (not queued)\r\n' "$LAUNCH_RESET"
@@ -301,6 +306,43 @@ LAUNCH_EXIT=2 expect_exit 1 replay > "$scratch/retry" 2>&1
 grep -Fxq 'exit: 1' "$scratch/retry" && grep -Fq 'launch.sh exited 2' "$scratch/retry" || fail "permanent launch refusal was not reported"
 ! grep -q '^rearmed:' "$scratch/retry" && [ "$(field "$cp_file" prestart_failures)" = 2 ] || fail "permanent launch refusal rearmed the wake"
 [ "$(grep -cx paused "$STUB/status-during-launch")" = 2 ] && [ "$(calls 'worker-start')" = 0 ] || fail "checkpoint changed before Orca accepted a start"
+
+workspace unrelated-hit-during-wake
+# Keep directory lock contention in the timing test without the cost of starting the
+# host and PID probes in lock.sh. The launch-lock test above uses the real lock.sh.
+mv "$scripts/lock.sh" "$scripts/lock-real.sh"
+cat > "$scripts/lock.sh" <<'EOF'
+#!/usr/bin/env bash
+case "$2" in
+  */state/continuation/*) ;;
+  *) exec bash "${0%/*}/lock-real.sh" "$@" ;;
+esac
+case "$1" in
+  take)
+    deadline=$(( SECONDS + $3 ))
+    until mkdir -- "$2" 2>/dev/null; do
+      [ "$SECONDS" -lt "$deadline" ] || exit 1
+      command -p sleep .05
+    done ;;
+  drop) rmdir -- "$2" ;;
+  *) exit 2 ;;
+esac
+EOF
+claude_at 20 "$(date -d '+2 hours' +%s)"; hit
+dispatch ctx_a exited term_a
+HOLD_LAUNCH=1 REAL_LAUNCH="$saved_scripts/launch.sh" wake > "$scratch/slow-wake" 2>&1 & waking=$!
+deadline=$(( SECONDS + 60 ))
+until [ -f "$STUB/launch-ready" ]; do
+  kill -0 "$waking" 2>/dev/null && [ "$SECONDS" -lt "$deadline" ] || fail "slow wake did not reach launch: $(cat "$scratch/slow-wake")"
+  command -p sleep .05
+done
+started=$(date +%s%3N)
+bash "$scripts/continuation.sh" hit "$ws" --task T-2 --dispatch ctx_b --terminal term_b --agent claude \
+  --next 'continue the other task' -- --agent claude --spec 'other task' > "$scratch/unrelated-hit"
+elapsed=$(( $(date +%s%3N) - started ))
+wait "$waking" || fail "slow wake did not finish: $(cat "$scratch/slow-wake")"
+[ "$elapsed" -lt 3000 ] || fail "unrelated hit took ${elapsed}ms during the slow launch"
+[ "$(field "$ws/state/continuation/T-2.tsv" status)" = paused ] || fail "unrelated hit did not save its checkpoint"
 scripts=$saved_scripts
 
 workspace accepted-start-unknown
