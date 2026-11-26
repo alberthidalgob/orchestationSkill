@@ -88,9 +88,14 @@ expect "$ws/subs/sub a" 'out of focus'
 set_focus setup
 grep -q '^- Setup: since ' "$ws/state/focus.md" || fail "set-focus setup"
 expect "$ws/subs/sub a" 'setup'
+printf -- '- Open question: Q-001 (interrupt: no)\n' >> "$ws/state/focus.md"
 set_focus clear
-[ ! -e "$ws/state/focus.md" ] || fail "set-focus clear left the file"
+grep -qi '^- \(task\|project\|setup\)' "$ws/state/focus.md" && fail "set-focus clear left a focus line"
+grep -q '^- Open question: Q-001' "$ws/state/focus.md" || fail "set-focus clear dropped an open question"
 expect "$ws/subs/sub a" 'out of focus'
+rm -f "$ws/state/focus.md"
+set_focus clear
+[ ! -e "$ws/state/focus.md" ] || fail "set-focus clear on no file created one"
 set_focus project A
 [ "$(grep -c . "$ws/state/focus.md")" -eq 2 ] || fail "set-focus on no file: $(cat "$ws/state/focus.md")"
 expect "$ws/subs/sub a" 'in focus: A (no task)'

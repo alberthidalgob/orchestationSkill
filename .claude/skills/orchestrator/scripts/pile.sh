@@ -267,21 +267,22 @@ case "$cmd" in
       *) die "bad focus form: $form (task, project, setup or clear)" ;;
     esac
     file="$super/state/focus.md"
-    if [ -z "$line" ]; then rm -f -- "$file"; echo "focus: cleared"; exit 0; fi
+    if [ -z "$line" ] && [ ! -f "$file" ]; then echo "focus: cleared"; exit 0; fi
     mkdir -p "$super/state"
     tmp=$(mktemp "$super/state/.focus.md.XXXXXX") || die "cannot write in $super/state"
-    # Keep the other lines (out-of-focus list, open questions); replace every focus line with the new one.
+    # Keep the other lines (out-of-focus list, open questions); replace every focus line with the
+    # new one. clear drops the focus lines only, so open questions survive.
     if [ -f "$file" ]; then
       tr -d '\r' < "$file" | awk -v line="$line" '
         { l = tolower($0) }
-        l ~ /^[-*[:space:]]*(task|project|setup)[[:space:]:]/ { if (!done) { print line; done = 1 } next }
+        l ~ /^[-*[:space:]]*(task|project|setup)[[:space:]:]/ { if (!done && line != "") print line; done = 1; next }
         { print }
-        END { if (!done) print line }' > "$tmp"
+        END { if (!done && line != "") print line }' > "$tmp"
     else
       printf '# Focus\n\n%s\n' "$line" > "$tmp"
     fi || { rm -f -- "$tmp"; die "cannot write $file"; }
     mv -f -- "$tmp" "$file" || { rm -f -- "$tmp"; die "cannot write $file"; }
-    printf 'focus: %s\n' "${line#- }"
+    if [ -z "$line" ]; then echo "focus: cleared"; else printf 'focus: %s\n' "${line#- }"; fi
     ;;
 
   root)

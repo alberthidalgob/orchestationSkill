@@ -18,7 +18,7 @@
 #                { "window_hours": 5, "budget": <tokens read>, "worktrees": "<folder>" }
 #              against the Claude tokens read in the window (scripts/tokens.sh --total, with
 #              --also worktrees); and Claude's own 5-hour and weekly limits as the status line
-#              last saw them (~/.claude/orchestrator-claude-limits, written by statusline.sh).
+#              last saw them (${CLAUDE_CONFIG_DIR:-~/.claude}/orchestrator-claude-limits, written by statusline.sh).
 #              A budget of null or no limits.usage turns the token check off.
 # quota.sh reads provider limits. Codex uses primary and secondary from its newest rollout.
 # Antigravity is checked on its worst window if the quota can be read.
@@ -391,7 +391,7 @@ if limits=$(bash "$here/quota.sh" "${quota_args[@]}" 2>"$quota_error"); then
 else
   limits=$(current_limits)
   # Claude without a status-line file or a saved reading relies on the token budget.
-  if [ -z "$limits" ] && { [ "$prov" != claude ] || [ -f "$HOME/.claude/orchestrator-claude-limits" ] || [ -f "$last_file" ]; }; then
+  if [ -z "$limits" ] && { [ "$prov" != claude ] || [ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/orchestrator-claude-limits" ] || [ -f "$last_file" ]; }; then
     reason=$(tr -d '\r' < "$quota_error" | sed -n '1s/^quota\.sh: //; 1p')
     notes+=("quota not read: ${reason:-$prov quota unavailable}")
   fi
