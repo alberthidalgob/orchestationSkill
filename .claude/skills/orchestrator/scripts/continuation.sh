@@ -33,9 +33,10 @@
 # wake  sends the next step to the original session when its dispatch is live and its terminal
 #       is listed. A successful read of a dispatch that is no longer live allows one new session
 #       through launch.sh, which retires the previous dispatch's launch record once the replacement
-#       is recorded. A start blocked before Orca leaves the checkpoint paused and keeps its wake
-#       without counting a failed replay. A wake that finds no checkpoint, a superseded one, a
-#       task already resumed, or a completed or cancelled task only cleans up. Failed inventory
+#       is recorded. The checkpoint counts failures before Orca in prestart_failures. A permanent
+#       failure or a third transient failure leaves it paused and counts as a failed replay.
+#       A wake that finds no checkpoint, a superseded one, a task already resumed, or a completed
+#       or cancelled task only cleans up. Failed inventory
 #       reads and live dispatches missing from the terminal list require reconciliation. An
 #       unverifiable dispatch counts as gone only with an absent terminal and terminal state
 #       (abandoned, failed, cancelled or exited). A send must have ok: true with no follow_up.
@@ -570,7 +571,7 @@ append_checkpoint() {
   if [ "$i" -ge "${#start[@]}" ] || [ "$arg" = -- ]; then
     start=("${start[@]:0:i}" --spec-file "$native" "${start[@]:i}")
   fi
-  tmp=$(mktemp "$spec.XXXXXX") || return 1
+  tmp=$(mktemp "$spec.XXXXXX") || before_start_failed "$file" "$task" 'could not create a temporary resume spec' "$(( now + 300 ))"
   {
     if [ -n "$source" ]; then cat -- "$source" && printf '\n\n'
     elif [ -n "$inline" ]; then printf '%s\n\n' "$inline"; fi &&
@@ -578,42 +579,60 @@ append_checkpoint() {
   } > "$tmp" && mv -f -- "$tmp" "$spec" || { rm -f -- "$tmp"; return 1; }
 }
 
-# Failure before an Orca start keeps the paused record and its queue retry count.
+# A retry time is supplied only for a transient failure. When replaying, rearm the
+# first two transient failures ourselves and let resume.sh count subsequent failures.
 before_start_failed() {
-  local file=$1 task=$2 reason=$3 wake epoch
-  if [ -n "$(value "$file" launch_pending_at)" ]; then
-    set_fields "$file" launch_pending_at '' || return 1
+  local file=$1 task=$2 reason=$3 retry_at=${4:-} retry_kind=${5:-} failures resets=""
+  failures=$(value "$file" prestart_failures)
+  [[ "$failures" =~ ^[0-9]+$ ]] || failures=0
+  failures=$(( 10#$failures + 1 ))
+  echo "continuation.sh: could not resume $task before reaching Orca ($reason); checkpoint is still paused" >&2
+  if [ -n "$retry_at" ] && [ "$failures" -lt 3 ]; then
+    set_fields "$file" prestart_failures "$failures" launch_pending_at '' || exit 1
+    if [ -n "${ORCHESTRATOR_RESUME_QUOTA:-}" ] || [ "$retry_kind" = quota ]; then
+      [ "$retry_kind" = quota ] || resets=$(value "$file" resets_at)
+      rearm "$file" "$task" "$(value "$file" agent)" "$retry_at" "$resets" "$reason"
+    fi
+    exit 1
   fi
-  echo "continuation.sh: launch for $task did not reach Orca ($reason); checkpoint is still paused" >&2
-  if [ -n "${ORCHESTRATOR_RESUME_QUOTA:-}" ]; then
-    wake=$(value "$file" wake); wake=${wake#scheduled }; wake=${wake%% *}
-    epoch=$(epoch_of "$wake" 2>/dev/null) || epoch=0
-    [ "$epoch" -gt "$now" ] || epoch=$(( now + 300 ))
-    rearm "$file" "$task" "$(value "$file" agent)" "$epoch" "$(value "$file" resets_at)" "the launch did not reach Orca"
+  if [ -n "$retry_at" ]; then
+    reason="$reason; transient retry limit reached ($failures failures before Orca)"
+    echo "continuation.sh: $reason" >&2
   fi
-  return 1
+  set_fields "$file" prestart_failures "$failures" launch_pending_at '' wake "failed: $reason"
+  exit 1
 }
 
 # Uses the caller's start array and assigns out and receipt (the Orca answer path).
 start_from_checkpoint() {
-  local file=$1 task=$2 refusal rc next="" epoch
-  refusal=$(mktemp) || { before_start_failed "$file" "$task" 'could not create a launch handback file'; return 1; }
+  local file=$1 task=$2 scratch rc next="" epoch temporary=0
+  scratch=$(mktemp -d) || before_start_failed "$file" "$task" 'could not create temporary launch files' "$(( now + 300 ))"
   # If this process is interrupted inside launch.sh, reconcile before starting again.
   if ! set_fields "$file" launch_pending_at "$(iso_of "$(date +%s)")"; then
-    rm -f -- "$refusal"; return 1
+    rmdir -- "$scratch"
+    before_start_failed "$file" "$task" 'could not record the pending launch'
   fi
-  out=$(ORCHESTRATOR_RESUME_QUOTA="$refusal" bash "$here/launch.sh" "$folder" "${start[@]}"); rc=$?
+  out=$(ORCHESTRATOR_RESUME_QUOTA="$scratch/quota" bash "$here/launch.sh" "$folder" "${start[@]}" 2> "$scratch/stderr"); rc=$?
   out=${out//$'\r'/}
-  if [ -s "$refusal" ]; then IFS= read -r next < "$refusal"; fi
-  rm -f -- "$refusal"
+  if [ -s "$scratch/quota" ]; then IFS= read -r next < "$scratch/quota"; fi
+  if [ "$rc" = 1 ] && grep -Eq '^lock\.sh: .*[/]\.launch\.lock held by pid |^mktemp:' "$scratch/stderr"; then
+    temporary=1
+  fi
+  cat "$scratch/stderr" >&2
+  rm -f -- "$scratch/quota" "$scratch/stderr"
+  rmdir -- "$scratch"
   printf '%s\n' "$out"
   receipt=$(sed -n 's/^(whole answer: \(.*\))$/\1/p' <<< "$out")
-  if [ "$rc" = 3 ] && [ -z "$receipt" ]; then
-    [ -n "$next" ] || next=$(sed -n 's/^resume-at: \([^ ]*\)$/\1/p; s/^reset-at: \([^ ]*\) (not queued)$/\1/p' <<< "$out" | head -1)
-    if [ -n "$next" ] && epoch=$(epoch_of "${next%$'\r'}" 2>/dev/null); then
-      set_fields "$file" launch_pending_at '' || return 1
-      rearm "$file" "$task" "$(value "$file" agent)" "$epoch"
+  if [ -z "$receipt" ] && ! grep -Eq '^session: term=|^Retry from the same directory and host: .* --retry-launch ' <<< "$out"; then
+    if [ "$rc" = 3 ]; then
+      [ -n "$next" ] || next=$(sed -n 's/^resume-at: \([^ ]*\)$/\1/p; s/^reset-at: \([^ ]*\) (not queued)$/\1/p' <<< "$out" | head -1)
+      [ -n "$next" ] && epoch=$(epoch_of "${next%$'\r'}" 2>/dev/null) || epoch=$(( $(date +%s) + 300 ))
+      before_start_failed "$file" "$task" 'launch.sh refused on quota' "$epoch" quota
     fi
+    if [ "$temporary" = 1 ]; then
+      before_start_failed "$file" "$task" "launch.sh exited $rc without a start receipt" "$(( $(date +%s) + 300 ))"
+    fi
+    before_start_failed "$file" "$task" "launch.sh exited $rc without a start receipt"
   fi
   return "$rc"
 }
@@ -622,9 +641,9 @@ new_session() {
   local file=$1 task=$2 out rc reply receipt dispatch previous_dispatch outcome terminal stamp
   local -a start=()
   if ! read_argv "$(value "$file" argv)"; then
-    before_start_failed "$file" "$task" 'missing or invalid original worker-start arguments'; return 1
+    before_start_failed "$file" "$task" 'missing or invalid original worker-start arguments'
   fi
-  append_checkpoint "$file" "$task" || { before_start_failed "$file" "$task" 'could not prepare the resume spec'; return 1; }
+  append_checkpoint "$file" "$task" || before_start_failed "$file" "$task" 'could not prepare the resume spec'
   start_from_checkpoint "$file" "$task"; rc=$?
   if [ -r "$receipt" ] && reply=$(awk -f "$here/json-fields.awk" "$receipt"); then
     outcome=$(field "$reply" /result/state)
@@ -633,9 +652,6 @@ new_session() {
       outcome=outcome_unknown
       [ -n "$dispatch" ] || dispatch=$(field "$reply" /error/details/dispatchId)
     fi
-  fi
-  if [ -z "$dispatch" ] && [ -z "$receipt" ]; then
-    before_start_failed "$file" "$task" "launch.sh exited $rc without a start receipt"; return 1
   fi
   stamp=$(iso_of "$(date +%s)") || return 1
   if [ -z "$dispatch" ]; then
@@ -727,17 +743,14 @@ new_independent_session() {
   local file=$1 task=$2 session=$3 out rc receipt id terminal pane operation retry stamp
   local -a start=()
   if ! read_argv "$(value "$file" argv)"; then
-    before_start_failed "$file" "$task" 'missing or invalid independent launch arguments'; return 1
+    before_start_failed "$file" "$task" 'missing or invalid independent launch arguments'
   fi
   start=(--independent "${start[@]}")
-  append_checkpoint "$file" "$task" || { before_start_failed "$file" "$task" 'could not prepare the resume spec'; return 1; }
+  append_checkpoint "$file" "$task" || before_start_failed "$file" "$task" 'could not prepare the resume spec'
   start_from_checkpoint "$file" "$task"; rc=$?
   id=$(printf '%s\n' "$out" | sed -n 's/^session-id: \([^ ]*\).*$/\1/p')
   read -r terminal pane operation < <(printf '%s\n' "$out" | sed -n 's/^session: term=\([^ ]*\) pane=\([^ ]*\) op=\([^ ]*\)$/\1 \2 \3/p')
   retry=$(sed -n '/^Retry from the same directory and host: .* --retry-launch /p' <<< "$out")
-  if [ -z "$receipt$operation$retry" ]; then
-    before_start_failed "$file" "$task" "launch.sh exited $rc without a start receipt"; return 1
-  fi
   stamp=$(iso_of "$(date +%s)") || return 1
   if [ "$rc" != 0 ] || [ -z "$terminal" ] || [ -z "$pane" ] || [ -z "$operation" ]; then
     set_fields "$file" status reconcile resuming_at "$stamp" launch_pending_at '' launch_retry "$retry" || return 1
@@ -801,7 +814,7 @@ independent_destination() {
 
 wake_independent() {
   local file=$1 task=$2 session=$3 session_listed=$4 selector body native handle=""
-  selector=$(independent_worktree "$file") || return 1
+  selector=$(independent_worktree "$file") || before_start_failed "$file" "$task" 'missing or invalid independent launch arguments'
   if [ "$session_listed" != 1 ]; then
     handle=$(independent_destination "$file" "$session" "$selector")
     case $? in
@@ -815,7 +828,8 @@ wake_independent() {
         return 1 ;;
     esac
   fi
-  body=$(mktemp "$store/$task.continue.XXXXXX") || return 1
+  body=$(mktemp "$store/$task.continue.XXXXXX") ||
+    before_start_failed "$file" "$task" 'could not create a temporary continuation message' "$(( now + 300 ))"
   if ! native=$(absolute_path "$body") || ! resume_spec "$file" "$task" > "$body" ||
      ! set_fields "$file" status resuming resuming_at "$(iso_of "$(date +%s)")"; then
     rm -f "$body"
@@ -833,7 +847,8 @@ wake_independent() {
 
 send_continue() {
   local file=$1 task=$2 terminal=$3 body native sent
-  body=$(mktemp "$store/$task.continue.XXXXXX") || return 1
+  body=$(mktemp "$store/$task.continue.XXXXXX") ||
+    before_start_failed "$file" "$task" 'could not create a temporary continuation message' "$(( now + 300 ))"
   if native=$(absolute_path "$body") &&
      printf 'Continue where you left off. Next: %s.\n' "$(value "$file" next)" > "$body" &&
      sent=$(orca_read orchestration send --to "$terminal" --type status --subject "[$task] continue" --body-file "$native"); then
@@ -901,7 +916,8 @@ wake() {
       *) defer_session_lookup "$file" "$task" ;;
     esac
   fi
-  reading=$(wake_time "$agent" "$(value "$file" model)") || exit 1
+  reading=$(wake_time "$agent" "$(value "$file" model)") ||
+    before_start_failed "$file" "$task" 'could not create a temporary quota file' "$(( now + 300 ))"
   case "$reading" in
     [0-9]*) rearm "$file" "$task" "$agent" "$reading" ;;
     backoff$'\t'*)
