@@ -84,7 +84,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
     bash "{skill folder}/scripts/orca.sh" "{workspace}" agent launch --agent "{super agent}" --worktree "path:{workspace}" --model "{resolved model}" --effort "{resolved effort}" --surface terminal --focus
     ```
 
-    Resolve the agent from `agents.super.agent`, then `agents.default.agent`. Resolve the tier from `agents.super.tier`, default `standard`, and take `model` and optional `effort` from `tiers[agent][tier]`. Omit `--effort` when absent. In `.orchestrator.json`, `agents.sub.tier` defaults to `standard`: a sub uses `strong` for one step at a time (`SKILL.md`, "Choosing the agent and the model").
+    Resolve the agent from `agents.super.agent`, then `agents.default.agent`. Resolve the tier from `agents.super.tier`, default `standard`, and take `model` and optional `effort` from `tiers[agent][tier]`. Omit `--effort` when absent. In `.orchestrator.json`, `agents.sub.tier` defaults to `standard`: a sub uses `strong` for one step at a time (`agents-and-tiers.md`).
 
     Tell the user that this new session is the super-orchestrator, and that the current session is not: its role comes from where it was started. If Orca is not available, tell the user to open Claude Code in the workspace by hand.
 

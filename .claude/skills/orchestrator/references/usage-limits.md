@@ -17,7 +17,7 @@ A usage limit can stop every session of the agent at once. Claude Code prints "l
 
    Claude quota depends on a recent status-line reading and Codex quota on a recent session reading. Antigravity and other agents can launch when their quota is unreadable. Handle a stop mid-work as below. For exit 3, see [Resuming on its own](#resuming-on-its-own).
 
-2. **When a session reports the limit**, stop new starts on that provider. A start refused by `launch.sh` reports whether it was queued. For a task stopped mid-work, the owner saves it and requests one wake. The stopped session does this if it can still run a command, otherwise the orchestrator that sees the stop does it.
+2. **When a session reports the limit**, stop new starts on that provider. A start refused by `launch.sh` reports whether it was queued. For a task stopped mid-work, the orchestrator that sees the stop writes the checkpoint in its own folder (the owner folder below) and requests one wake: the super for a sub it dispatched, a sub for its workers, and a sub for its own task when it runs as an independent session. A stopped worker writes nothing; it reports the stop and its orchestrator runs `hit`.
 
    ```bash
    bash "{skill folder}/scripts/continuation.sh" hit "{owner folder}" --task "{id}" --dispatch "{its dispatch}" --terminal "{its terminal}" --agent "{its agent}" [--model "{id}"] [--worktree "{selector}"] --step "{step}" --done "{what is done}" --next "{what is next}" -- "{the original worker-start arguments}"

@@ -47,7 +47,7 @@ Only the super-orchestrator does this.
    - Use absolute paths; never `cd` into the sub's folder (`SKILL.md`).
    - Everything the sub needs at start goes **inside the specification** (`--spec-file`). Later messages go to its session ID (`references/communication.md`, "Messages to subs").
    - Write the specification to `reports\tasks\<id>\spec-<sub name>.md` in your folder and pass it with `--spec-file`, so quotes and accents need no escaping and the specification sent stays on record.
-   - The agent and its tier (`standard`; `strong` only for one step: design, a hard plan, or the analysis of a failure) come from the `sub` role in "Choosing the agent and the model" (`SKILL.md`), and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
+   - The agent and its tier (`standard`; `strong` only for one step: design, a hard plan, or the analysis of a failure) come from the `sub` role in `agents-and-tiers.md`, and the model from that agent's `tiers` block. The agent must load this skill (`agent-support.md`).
    - Never launch the sub in the super's folder and ask it to change directory: its role comes from the nearest `.orchestrator.json` to where the session starts, so it would start as a super.
    - An old sub that still has a Dispatch keeps working as before; the user moves it to an independent session at its next task boundary.
 6. **First message to the sub:** its role, that it reads `CONTEXT.md`, that it onboards into the project (`project-onboarding.md`), and its initial task with the template in `task-spec.md`. Tell it also the routing rule: before it asks or reports it runs `pile.sh focus <its folder>` (unknown or stale counts as out of focus), and out of focus it puts the question or the full report in the pile and ends the turn with an `ask` or one `worker_done` with the pile ID, never by staying idle (`pile.md`, "Closing a turn: worker_done or ask"). A sub started independently has no Dispatch, so it has no preamble commands: it sends those to the super as mail (`communication.md`, "Messages to subs").
@@ -108,7 +108,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 }
 ```
 
-The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see "Choosing the agent and the model" in `SKILL.md`). The skeleton inherits the super's `agents` block when it has one; the super adjusts it only if the user chose agents for this project.
+The `agents` block is optional. It sets the agents of this project's worker sessions and overrides the super's block (see `agents-and-tiers.md`). The skeleton inherits the super's `agents` block when it has one; the super adjusts it only if the user chose agents for this project.
 
 `blind` is `instructed` by default (`blind-tests.md`, "Blind mode"); the user can set it to `off` for this project. The super creates the `tests` and `promotion` blocks empty. The sub fills them in during project onboarding (`project-onboarding.md`).
 
