@@ -12,7 +12,8 @@
 #   continuation.sh done <folder> <task>
 #   continuation.sh show <folder>
 #
-# <folder> is the orchestrator that owns the task (the super for a sub, a sub for its worker).
+# The orchestrator that sees the stop writes the checkpoint in its own <folder>. A stopped
+# session that can still run `hit` can write it using that orchestrator's folder.
 # The checkpoint is <folder>/state/continuation/<task>.tsv, one "key TAB value" per line, written
 # atomically (a temporary file in the same folder, then a rename). Tabs and line breaks in a
 # value become spaces. Writes hold the per-task lock. The argv field stores the original
@@ -165,8 +166,9 @@ now=$(date +%s)
 
 # The limit messages of each agent, one extended regex per agent, matched case-insensitively
 # against the last lines of a worker's terminal by `scan`. ADD OR FIX A STRING HERE ONLY.
-# NOT VERIFIED LIVE: these are the messages as documented or remembered, not read from a real
-# stop. Other agents have none, so they are not scanned by text.
+# On 2026-11-26, Claude Code transcripts confirmed the real stop text "Usage limit reached".
+# The other Claude patterns and both Codex patterns remain unverified in the local transcripts.
+# The Antigravity patterns remain unverified. Agents without a pattern are skipped by scan.
 limit_patterns() {
   case "$1" in
     claude) echo "usage limit reached|[0-9]+-hour limit reached|weekly limit reached|you.{1,3}ve hit your limit|limit reached .* resets" ;;
