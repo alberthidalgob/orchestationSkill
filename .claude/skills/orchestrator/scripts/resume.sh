@@ -838,7 +838,7 @@ done <<< "$automations"
 
 if [ -z "$kept" ]; then
   skill=$(cd "$here/.." && pwd) || schedule_failed
-  prompt="This session only runs: bash \"$skill/scripts/resume.sh\" \"$ws\" --run $prov. It does not take the folder's session lock, does no other work, and ends its turn after the command."
+  prompt="This session only runs: bash \"$skill/scripts/resume.sh\" \"$ws\" --run $prov. A replay can take several minutes: run the command in the background or with a 10-minute timeout, and wait for it to finish before ending the turn. It does not take the folder's session lock, does no other work, and ends its turn after the command."
   bot=$(field /bot)
   if [ -n "$bot" ]; then
     destination=(--bot "$bot" --runs-in chat --once --by "$iso")
