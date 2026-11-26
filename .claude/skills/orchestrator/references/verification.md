@@ -7,7 +7,7 @@ Read this before phase 5 (verification) or phase 6 (promotion) of the full cycle
 The sub does not edit the project, so it does not run tests itself. It launches a **verify session** (tier `light` or `standard`), which is not blind and writes nothing that is kept:
 
 1. A new worktree from the code branch of the task.
-2. It brings in the tests without merging: `git checkout <id>-tests -- .orchestrator/<id>/tests`.
+2. It brings in the tests without merging: `git checkout "<id>-tests" -- ".orchestrator/<id>/tests"`.
 3. It runs the task's test groups and reports the raw output to the sub only. It does not commit or push.
 4. The sub releases it once it has the output, and analyzes the result (phase 5).
 

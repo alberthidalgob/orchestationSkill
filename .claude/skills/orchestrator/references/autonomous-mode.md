@@ -17,8 +17,8 @@ In autonomous mode the orchestrators decide without asking the user. To make tha
 - **When it is created:** when the mode starts, for every branch that is already in use; later, the first time a session needs to change another branch.
 - **Name:** `<branch>-auto-<task ID>`, for example `feature/x` → `feature/x-auto-2026-11-08-short-name`. If the project has a branch naming convention, the name must still match it.
 - **The sub creates the prime** from the current tip of the original and pushes it.
-- **Sessions already working** move over without losing anything: the sub tells each one (with `orca orchestration send`) to run `git switch -c <work branch>` in its worktree. That takes their uncommitted changes to a new work branch and leaves the original as it was. Their PR targets the prime.
-- **New sessions** start from the prime: their worktree is created with `--base-branch <prime>` (`roles/sub.md`, step 4).
+- **Sessions already working** move over without losing anything: the sub tells each one (with `orchestration send` through `orca.sh`) to run `git switch -c "<work branch>"` in its worktree. That takes their uncommitted changes to a new work branch and leaves the original as it was. Their PR targets the prime.
+- **New sessions** start from the prime: their worktree is created with `--base-branch "<prime>"` (`roles/sub.md`, step 4).
 - **The prime becomes the base branch.** Work branches of the sessions branch off it, and their PRs target it.
 - Primes and work branches are pushed to the remote without asking, so PRs can be opened against the primes.
 - **A prime is never reused.** Each run of autonomous mode creates new primes from the current tip of the originals (see "A new run with old primes").
@@ -49,7 +49,7 @@ Each sub keeps its primes in `state/branches.md`, updated in place:
 
 - Status: `active`, `pending decision`, `partially integrated`, `integrated`, `discarded`, `kept` or `carried` (its pending PRs were moved to a newer prime).
 - "In original" says whether the PR is already in the original branch, and through which integration PR.
-- Track integration by PR number, not by commit SHA: cherry-picks change the SHAs. To double-check, `git cherry <original> <prime>` marks with `-` the commits whose content is already in the original.
+- Track integration by PR number, not by commit SHA: cherry-picks change the SHAs. To double-check, `git cherry "<original>" "<prime>"` marks with `-` the commits whose content is already in the original.
 
 Branch and PR operations (creating a prime, opening, merging or closing a PR, deleting a branch) are not code edits: the sub may run them with `git` and `gh` in its project. It still never edits the project's files; worker sessions do that.
 
@@ -70,7 +70,7 @@ Branch and PR operations (creating a prime, opening, merging or closing a PR, de
 
 ## When autonomous mode ends
 
-1. Each sub marks its active primes as `pending decision` and reports to the super: for each pair original → prime, a summary of the diff (`git diff --stat <original>...<prime>`, plus what changed in words), its test results, and the list of PRs merged into the prime with their dependencies:
+1. Each sub marks its active primes as `pending decision` and reports to the super: for each pair original → prime, a summary of the diff (`git diff --stat "<original>...<prime>"`, plus what changed in words), its test results, and the list of PRs merged into the prime with their dependencies:
 
    ```
    B' → B   (5 PRs)
@@ -126,7 +126,7 @@ Only once the PR from the prime into the original is **merged** (check its state
 
 1. Check that no session is still using the prime (`state/sessions.md`). If one is, close it first.
 2. Close every PR still open against the prime, with a comment pointing to the integration PR.
-3. Delete the prime and the work branches created from it, locally and on the remote: `git branch -d <branch>` (use `-d`, not `-D`: git refuses if something is not merged, and then you stop and report it) and `git push origin --delete <branch>`.
+3. Delete the prime and the work branches created from it, locally and on the remote: `git branch -d "<branch>"` (use `-d`, not `-D`: git refuses if something is not merged, and then you stop and report it) and `git push origin --delete "<branch>"`.
 4. Release the worktrees of this mode's sessions through Orca (see the `orca-cli` skill). Never remove a worktree by hand.
 5. Delete the change folders and views of this task that are no longer needed (`.orchestrator/<id>/` if promotion has not already deleted it, `views/<id>/`).
 6. Update `branches.md` (status `integrated`), `sessions.md` and `decisions.md`.
@@ -136,7 +136,7 @@ Only once the PR from the prime into the original is **merged** (check its state
 Discarding throws work away, so keep it recoverable:
 
 1. Check that no session is still using the prime, as above.
-2. Before any branch is deleted, tag the prime's last commit (`git tag archive/<prime> <prime>`) and, next to it, the tip of every work branch that is not merged into the prime (`git tag archive/<prime>/<work branch> <work branch>`). Push all these tags (`git push origin archive/<prime> archive/<prime>/<work branch>...`) as part of the same approved discard. Work that sits only in a pending PR's branch can then be recovered from its tag.
+2. Before any branch is deleted, tag the prime's last commit (`git tag "archive/<prime>" "<prime>"`) and, next to it, the tip of every work branch that is not merged into the prime (`git tag "archive/<prime>/<work branch>" "<work branch>"`). Push all these tags (`git push origin "archive/<prime>" "archive/<prime>/<work branch>"...`) as part of the same approved discard. Work that sits only in a pending PR's branch can then be recovered from its tag.
 3. Close every PR still open against the prime, without merging, with a comment saying it was discarded.
 4. Delete the prime and its work branches, locally and on the remote. Here `git branch -D` is expected, because they are not merged.
 5. Release the worktrees and delete the change folders and views, as above.
@@ -146,7 +146,7 @@ Archive tags are deleted only when the user asks.
 
 ### After a partial integration, or a carry
 
-When none of the prime's PRs is pending any more, clean it up **as discarded** (archive tag, then `git branch -D`). `git branch -d` would refuse anyway: the PRs reached the original through cherry-picks, with other SHAs. Before deleting, check that every PR in its table is integrated, discarded or carried, and that `git cherry <original> <prime>` shows no `+` commit outside those. If anything is unaccounted for, stop and report it.
+When none of the prime's PRs is pending any more, clean it up **as discarded** (archive tag, then `git branch -D`). `git branch -d` would refuse anyway: the PRs reached the original through cherry-picks, with other SHAs. Before deleting, check that every PR in its table is integrated, discarded or carried, and that `git cherry "<original>" "<prime>"` shows no `+` commit outside those. If anything is unaccounted for, stop and report it.
 
 ### Kept primes
 

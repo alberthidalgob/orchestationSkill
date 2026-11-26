@@ -3,7 +3,7 @@
 
 Every session you create runs an agent, and optionally a model and an effort level. They are the `--agent`, `--model` and `--effort` flags of `worker-start`.
 
-- `--agent` takes an Orca agent id enabled on the worker server, such as `claude`, `codex`, `cursor`, `antigravity`, `muse`, `zcode` or `opencode`. Before choosing an agent for a session, run `orca agent installed`: it lists the agent CLIs installed on this host with the id `--agent` takes (on Windows, never `where <cli>`: in PowerShell `where` is `Where-Object` and prints nothing; use `where.exe` if you need the path). If the agent is not listed, do not launch: tell the user.
+- `--agent` takes an Orca agent id enabled on the worker server, such as `claude`, `codex`, `cursor`, `antigravity`, `muse`, `zcode` or `opencode`. Before choosing an agent for a session, run `bash "{skill folder}/scripts/orca.sh" "{your folder}" agent installed`: it lists the agent CLIs installed on this host with the id `--agent` takes (on Windows, never `where <cli>`: in PowerShell `where` is `Where-Object` and prints nothing; use `where.exe` if you need the path). If the agent is not listed, do not launch: tell the user.
 - `--model` is a provider model id. `--effort` requires `--model`. Some agents ignore both and use their own config (see the help).
 
 **The skill never names a model.** It speaks of three **tiers**, and each agent's `tiers` block in `.orchestrator.json` maps them to that agent's models. Changing provider or model is changing that table, never the skill.
