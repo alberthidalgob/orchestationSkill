@@ -471,12 +471,16 @@ record_launch() {
   return 0
 }
 
-# drop_queued_start <worker-start words...>: a start Orca accepted leaves this provider's
-# resume queue, so the replay never starts the same task again.
+# drop_queued_start <worker-start words...>: a start Orca accepted leaves every provider's
+# resume queue (it may have been queued under another agent), so the replay never starts the
+# same task again.
 drop_queued_start() {
-  local title= id= task arg i
+  local title= id= task arg i p queued=0
   local -a words=("$@") by=()
-  [ -s "$resume_state/$prov.queue" ] || return 0
+  for p in claude codex antigravity; do
+    [ ! -s "$resume_state/$p.queue" ] || queued=1
+  done
+  [ "$queued" = 1 ] || return 0
   for ((i=0; i<${#words[@]}; i++)); do
     arg=${words[i]}
     case "$arg" in
@@ -495,7 +499,7 @@ drop_queued_start() {
   [ -z "$id" ] || by+=(--task "$id")
   [ "${#by[@]}" -gt 0 ] || return 0
   task=${title:-$id}
-  if bash "$here/resume.sh" "$dir" --provider "$prov" --drop "${by[@]}" | grep -q '^dropped: '; then
+  if bash "$here/resume.sh" "$dir" --drop "${by[@]}" | grep -q '^dropped: '; then
     printf 'resume: dropped queued start for %s\n' "$task"
   fi
   return 0

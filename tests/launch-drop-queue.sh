@@ -101,4 +101,16 @@ out=$(STATE=succeeded STAGE=settled bash "$scripts/resume.sh" "$ws" --run claude
 grep -q 'T-3' "$reconcile" && grep -q 'not active (state succeeded, stage settled)' "$reconcile" ||
   fail "the completed start did not go to reconcile: $(cat "$reconcile" 2>&1)"
 
+# --drop without --provider cleans every provider's queue (V3-06): a start queued under codex
+# leaves it when the same title starts under claude.
+codex_queue="$ws/state/resume/codex.queue"
+bash "$scripts/resume.sh" "$ws" --provider codex '2099-01-01T00:00:00Z' bash "$scripts/launch.sh" "$ws" \
+  --agent codex --task-title T-4 --spec x > /dev/null
+grep -q -- 'T-4' "$codex_queue" || fail "T-4 was not queued under codex"
+: > "$queue"
+clear_limit
+launch T-4 || fail "launch of T-4 under claude failed: $out"
+grep -Fxq 'resume: dropped queued start for T-4' <<< "$out" || fail "missing drop notice: $out"
+if grep -q -- 'T-4' "$codex_queue"; then fail "T-4 stayed in the codex queue: $(cat "$codex_queue")"; fi
+
 echo 'Launch drop queue tests passed'

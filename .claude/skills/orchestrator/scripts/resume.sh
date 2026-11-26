@@ -47,7 +47,8 @@
 # routing command rows to the owner in each row or falling back to the super. An interrupted
 # legacy batch migrates to P.queue.running and blocks replay until reconciled.
 # --drop removes a queued command that is not in flight (continuation.sh done, or a wake run by
-# hand), and the automation with it when the queue is left empty.
+# hand), and the automation with it when the queue is left empty. Without --provider, --drop
+# cleans every provider's queue (claude, codex and antigravity).
 # --drop --task <id> | --task-title <title> removes every queued start of that task (launch.sh
 # calls it after Orca accepts a start launched by hand). The replay also skips and drops a queued
 # start whose task already has a dispatch in state/launches/, started in the same --terminal or
@@ -63,11 +64,21 @@ absolute_folder() { CDPATH= cd -P -- "$1" && (pwd -W 2>/dev/null || pwd); }
 ws=${1//$'\r'/}; ws=${ws//\\//}; shift
 [ -f "$ws/.orchestrator.json" ] || { echo "resume.sh: no .orchestrator.json in $ws" >&2; exit 1; }
 ws=$(absolute_folder "$ws") || exit 1
-prov=claude; run=0; drop=0
+prov=claude; run=0; drop=0; provider_given=0
 if [ "$1" = "--run" ]; then run=1; prov=${2:-claude}
-elif [ "$1" = "--provider" ]; then [ $# -ge 3 ] || usage; prov=$2; shift 2; fi
+elif [ "$1" = "--provider" ]; then [ $# -ge 3 ] || usage; prov=$2; provider_given=1; shift 2; fi
 if [ "$run" = 0 ] && [ "${1:-}" = "--drop" ]; then drop=1; shift; fi
 case "$prov" in claude|codex|antigravity) ;; *) usage ;; esac
+if [ "$drop" = 1 ] && [ "$provider_given" = 0 ]; then
+  # --drop without --provider: the claude queue (the default, which also migrates legacy
+  # state) and every other provider's queue that has lines, each under its own call and lock.
+  drop_rc=0
+  for p in claude codex antigravity; do
+    [ "$p" = claude ] || [ -s "$ws/state/resume/$p.queue" ] || continue
+    bash "$here/resume.sh" "$ws" --provider "$p" --drop "$@" || drop_rc=$?
+  done
+  exit "$drop_rc"
+fi
 state="$ws/state/resume"
 queue="$state/$prov.queue"
 idf="$state/$prov.automation"
