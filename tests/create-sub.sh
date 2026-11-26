@@ -10,7 +10,7 @@ ws="$scratch/super with spaces"
 project="$scratch/project with spaces"
 sub="$ws/subs/demo"
 mkdir -p "$TMPDIR" "$scratch/bin" "$ws" "$project"
-printf '%s\r\n' '{"level":"super","language":{"conversation":"Spanish, } \"quoted\""},"limits":{"parallel_workers":2},"tiers":{"codex":[1,2]},"agents":{"review":{"agent":"codex"}},"review":{"enabled":false,"phases":["test"]},"debug":true}' > "$ws/.orchestrator.json"
+printf '%s\r\n' '{"level":"super","language":{"conversation":"Spanish, } \"quoted\""},"limits":{"parallel_workers":2},"tiers":{"codex":[1,2]},"agents":{"review":{"agent":"codex"}},"review":{"enabled":false,"phases":["test"]},"debug":true,"short_path":false}' > "$ws/.orchestrator.json"
 git -C "$ws" init -q
 git -C "$ws" add .orchestrator.json
 git -C "$ws" commit -qm initial
@@ -59,10 +59,17 @@ expect_failure() {
 }
 
 create_sub --no-icon --no-register
+for hook in .claude/settings.json .agents/hooks.json .codex/hooks.json; do
+  [ -s "$sub/$hook" ] || fail "missing rendered hook $hook"
+  if grep -Eq '<(skill folder|bash|windows bash|workspace[^>]*)>' "$sub/$hook"; then
+    fail "placeholder left in $hook"
+  fi
+done
 config=$(awk -f "$scripts/json-fields.awk" "$sub/.orchestrator.json")
 [ "$(field /language/conversation)" = 'Spanish, } \"quoted\"' ] || fail "quoted delimiters changed the copied value"
 [ "$(field /limits/parallel_workers)" = 2 ] && [ "$(field /tiers/codex/1)" = 2 ] || fail "limits or tiers were lost"
-[ "$(field /debug)" = true ] || fail "final minified scalar was lost or malformed"
+[ "$(field /debug)" = true ] || fail "debug setting was not inherited"
+[ "$(field /short_path)" = false ] || fail "final minified short_path was not inherited"
 [ "$(field /agents/review/agent)" = codex ] || fail "agents block was not inherited"
 [ "$(field /review/enabled)" = false ] && [ "$(field /review/phases/0)" = test ] &&
   [ -z "$(field /review/phases/1)" ] || fail "inherited review was not kept instead of the default"
@@ -81,6 +88,7 @@ out=$(create_sub --icon "$png")
 [ "$(git -C "$sub" diff --cached --name-only)" = staged.txt ] || fail "rerun altered unrelated staged changes"
 [ "$(git -C "$sub" diff --name-only)" = CONTEXT.md ] || fail "rerun staged an unrelated tracked edit"
 [ "$(git -C "$sub" ls-files --others --exclude-standard)" = draft.txt ] || fail "rerun staged an unrelated untracked file"
+bash "$scripts/record.sh" flush "$ws" > /dev/null
 for command in 'repo add' 'project setup-update' 'repo show'; do
   grep -Fq "orca $command" "$ws/reports/debug.log" || fail "$command bypassed orca.sh"
 done

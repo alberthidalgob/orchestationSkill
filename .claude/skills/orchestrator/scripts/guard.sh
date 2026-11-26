@@ -101,7 +101,7 @@ shell_tokens() {
           break
         } else if ((powershell && c == backtick && quote != single) ||
             (!powershell && c == "\\" && quote == "\"" && next_char == "\"") ||
-            (!powershell && c == "\\" && quote == "" && next_char ~ /[ \t;&|()<>\"\047#]/)) {
+            (!powershell && c == "\\" && quote == "" && next_char ~ /[ \t;&|()<>"\047#]/)) {
           started = 1
           value = value next_char
           i++
@@ -197,7 +197,16 @@ owner() { # nearest folder with .orchestrator.json, up from a physical path
 check_cd() {
   local target resolved other
   while [ "$#" -gt 0 ]; do
-    case "$1" in '{'|if|then|do|builtin) shift ;; *) break ;; esac
+    case "$1" in
+      '{'|'!'|if|then|elif|else|while|until|do|builtin) shift ;;
+      command)
+        shift
+        # command -v and -V look up a name without running it.
+        [ "${1:-}" != -p ] || shift
+        [ "${1:-}" != -- ] || shift
+        ;;
+      *) break ;;
+    esac
   done
   case "${1:-}" in
     cd|pushd|[Cc][Hh][Dd][Ii][Rr]|[Ss][Ee][Tt]-[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]|[Ss][Ll]|\
@@ -247,7 +256,7 @@ guard_cd() {
   skill=$(physical_dir "$(dirname -- "${BASH_SOURCE[0]}")/..")
   installed_skill="${HOME//\\//}/.claude/skills/orchestrator"
   [ "$tool" != PowerShell ] || powershell=1
-  if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then shopt -s nocasematch; fi
+  if [[ $powershell == 1 || $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then shopt -s nocasematch; fi
 
   scan_shell "$command" "$powershell" check_cd
 }

@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "bash \"<skill folder>/scripts/codex-hook.sh\" reload <workspace, only for a super bot>",
-            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" reload <workspace, only for a super bot>",
+            "commandWindows": "\"<windows bash>\" \"<skill folder>/scripts/codex-hook.sh\" reload <workspace, only for a super bot>",
             "timeout": 20
           }
         ]
@@ -19,7 +19,7 @@
           {
             "type": "command",
             "command": "bash \"<skill folder>/scripts/codex-hook.sh\" precompact <workspace, only for a super bot>",
-            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" precompact <workspace, only for a super bot>",
+            "commandWindows": "\"<windows bash>\" \"<skill folder>/scripts/codex-hook.sh\" precompact <workspace, only for a super bot>",
             "timeout": 30
           }
         ]
@@ -32,7 +32,7 @@
           {
             "type": "command",
             "command": "bash \"<skill folder>/scripts/codex-hook.sh\" guard",
-            "commandWindows": "\"C:/Program Files/Git/usr/bin/bash.exe\" \"<skill folder>/scripts/codex-hook.sh\" guard",
+            "commandWindows": "\"<windows bash>\" \"<skill folder>/scripts/codex-hook.sh\" guard",
             "timeout": 10
           }
         ]

@@ -104,4 +104,21 @@ printf '{"ok":true,"result":{"agents":[{"orcaSessionId":"orca_session_id:s1","pa
 bash .claude/skills/orchestrator/scripts/session.sh alive s1 > /dev/null || fail "session.sh alive failed"
 grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "session.sh did not pin the environment"
 unset ORCA_ENVIRONMENT
+
+printf '{"debug":true}\n' > "$ws/.orchestrator.json"
+mkdir -p "$ws/reports/debug.log" # a directory makes the append fail, even as root
+: > "$ORCA_RESULT"
+export ORCA_RC=7
+rc=0
+wrap --whole orchestration worker-start > "$scratch/debug-out" 2>&1 || rc=$?
+[ "$rc" = 7 ] || fail "debug queue changed Orca's exit status"
+[ ! -s "$scratch/debug-out" ] || fail "debug queue added to Orca's output"
+record=${script%/*}/record.sh
+[ "$(bash "$record" pending "$ws")" = 1 ] || fail "debug entry was not queued"
+if bash "$record" flush "$ws" > /dev/null 2>&1; then fail "unwritable log flushed successfully"; fi
+[ "$(bash "$record" pending "$ws")" = 1 ] || fail "failed flush lost the debug entry"
+rmdir "$ws/reports/debug.log"
+bash "$record" flush "$ws" > /dev/null
+grep -Fq 'orca orchestration worker-start --json --environment local' "$ws/reports/debug.log" || fail "debug entry was not flushed"
+[ "$(bash "$record" pending "$ws")" = 0 ] || fail "successful flush left the debug entry queued"
 echo "Orca wrapper receipts and arguments ok"
