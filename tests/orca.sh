@@ -121,4 +121,15 @@ rmdir "$ws/reports/debug.log"
 bash "$record" flush "$ws" > /dev/null
 grep -Fq 'orca orchestration worker-start --json --environment local' "$ws/reports/debug.log" || fail "debug entry was not flushed"
 [ "$(bash "$record" pending "$ws")" = 0 ] || fail "successful flush left the debug entry queued"
+
+export ORCA_RC=0
+printf '{"ok":true,"result":{"state":"sent"}}\n' > "$ORCA_RESULT"
+body=$'first\tline\r\nsecond line\nthird line'
+wrap orchestration send --subject $'one\ntwo' --body "$body" > /dev/null
+[ "$(bash "$record" pending "$ws")" = 1 ] || fail "multiline command did not queue exactly one entry"
+bash "$record" flush "$ws" > /dev/null
+[ "$(wc -l < "$ws/reports/debug.log")" = 2 ] || fail "multiline command added multiple log lines"
+grep -Fq -- "--subject one … --body <body: ${#body} chars, first line: \"first line \">" "$ws/reports/debug.log" ||
+  fail "debug command lost its body summary"
+! grep -Eq 'second line|third line' "$ws/reports/debug.log" || fail "debug log included the rest of the body"
 echo "Orca wrapper receipts and arguments ok"

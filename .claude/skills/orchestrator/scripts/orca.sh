@@ -69,7 +69,27 @@ if [ "$debug" = 1 ] || { [ "$whole" = 0 ] && [ "$rc" = 0 ]; }; then
   [ -n "$fields" ] || fields="exit=$rc $( { cat "$last"; printf ' %s' "$errs"; } | tr '\r\n' '  ' | cut -c1-200)"
 fi
 if [ "$debug" = 1 ]; then
-  bash "$here/record.sh" --queue debug "$d" "orca ${args[*]}" "$fields" >/dev/null 2>&1 || true
+  logged=orca; value_of=
+  for a in "${args[@]}"; do
+    first=${a%%$'\n'*}
+    shown=$a
+    case "$value_of" in
+      --body) shown="<body: ${#a} chars, first line: \"${first:0:80}\">" ;;
+      --body-file|--spec-file) ;;
+      *) [[ "$a" == *$'\n'* ]] && shown="$first …" ;;
+    esac
+    if [ -n "$value_of" ]; then
+      value_of=
+    else
+      case "$a" in --body|--body-file|--spec-file) value_of=$a ;; esac
+    fi
+    logged="$logged $shown"
+  done
+  logged=${logged//$'\t'/ }
+  logged=${logged//$'\r'/ }
+  fields=${fields//$'\t'/ }
+  fields=${fields//$'\r'/ }
+  bash "$here/record.sh" --queue debug "$d" "$logged" "$fields" >/dev/null 2>&1 || true
 fi
 
 [ "$rc" != 0 ] && [ -n "$errs" ] && printf '%s\n' "$errs" >&2
