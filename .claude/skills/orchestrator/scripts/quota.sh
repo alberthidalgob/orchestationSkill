@@ -3,6 +3,7 @@
 # continuation.sh (references/usage-limits.md, "When the usage limit stops everything").
 #
 #   quota.sh <provider> [--model M]
+#   quota.sh --all [<folder>]
 #
 # Prints one line per running window: <used %> TAB <reset epoch or -> TAB <kind> TAB <what>.
 # Usage is an integer percent used. The kind is short or long. Passed resets and stale
@@ -13,11 +14,11 @@
 # codex        rate_limits.primary (short) and secondary (long) of the newest rollout in the
 #              last 5 hours. A relative reset is measured from the rollout's modification time.
 # antigravity  No model-free quota source is available.
+# --all prints <provider> TAB <state> for the built-in providers and any agents in
+# the folder's tiers block. It exits 0 even when a provider's quota is unknown.
 
 usage() { echo "usage: quota.sh <provider> [--model M]" >&2; exit 2; }
-[ $# -ge 1 ] || usage
-prov=$1; shift
-[ $# -eq 0 ] || { [ $# -eq 2 ] && [ "$1" = --model ] && [ -n "$2" ]; } || usage
+all_usage() { echo 'usage: quota.sh --all [<folder>]' >&2; exit 2; }
 
 now=$(date +%s)
 mtime_of() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
@@ -108,9 +109,58 @@ codex_limits() {
   [ "$read_window" = 1 ] || { echo "quota.sh: codex quota not read (no usable primary or secondary in $rollout)" >&2; return 1; }
 }
 
-case "$prov" in
-  claude) claude_limits ;;
-  codex) codex_limits ;;
-  antigravity) echo "quota.sh: antigravity quota not readable without a model turn" >&2; exit 1 ;;
-  *) echo "quota.sh: $prov: its quota is not readable here" >&2; exit 1 ;;
-esac
+read_provider() {
+  case "$1" in
+    claude) claude_limits ;;
+    codex) codex_limits ;;
+    antigravity) echo "quota.sh: antigravity quota not readable without a model turn" >&2; return 1 ;;
+    *) echo "quota.sh: $1: its quota is not readable here" >&2; return 1 ;;
+  esac
+}
+
+all_limits() {
+  local folder here config extra provider readings highest reset used window_reset
+  local providers=(claude codex antigravity)
+  [ "$#" -le 1 ] || all_usage
+  if [ "$#" -eq 1 ]; then
+    folder=${1%$'\r'}; folder=${folder//\\//}
+    [ -n "$folder" ] && [ -d "$folder" ] || all_usage
+    config="$folder/.orchestrator.json"
+    if [ -e "$config" ]; then
+      here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+      extra=$(awk -f "$here/json-fields.awk" "$config") || all_usage
+      while IFS= read -r provider; do
+        [ -z "$provider" ] || providers+=("$provider")
+      done < <(awk -F '\t' '$1 ~ /^\/tiers\/[^/]+$/ {
+        provider = substr($1, 8)
+        if (provider !~ /^(claude|codex|antigravity)$/ && !seen[provider]++) print provider
+      }' <<< "$extra")
+    fi
+  fi
+
+  for provider in "${providers[@]}"; do
+    if readings=$(read_provider "$provider" 2>&1); then
+      highest=0; reset=-
+      while IFS=$'\t' read -r used window_reset _; do
+        if [ -n "$used" ] && [ "$used" -gt "$highest" ]; then
+          highest=$used; reset=$window_reset
+        fi
+      done <<< "$readings"
+      if [ "$highest" -ge 90 ]; then
+        if [ "$reset" = - ]; then reset=unknown; else reset=$(iso_utc "$reset"); fi
+        printf '%s\tlow %s%% resets %s\n' "$provider" "$highest" "$reset"
+      else
+        printf '%s\tok %s%%\n' "$provider" "$highest"
+      fi
+    else
+      readings=${readings//$'\r'/}
+      printf '%s\tunknown (%s)\n' "$provider" "${readings#quota.sh: }"
+    fi
+  done
+}
+
+[ $# -ge 1 ] || usage
+prov=$1; shift
+if [ "$prov" = --all ]; then all_limits "$@"; exit $?; fi
+[ $# -eq 0 ] || { [ $# -eq 2 ] && [ "$1" = --model ] && [ -n "$2" ]; } || usage
+read_provider "$prov"

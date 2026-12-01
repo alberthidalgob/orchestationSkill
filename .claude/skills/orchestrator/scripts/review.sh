@@ -4,6 +4,10 @@
 #   review.sh <sub folder> <phase>      prints "on" or "off: <why>"; exit 0 on, 1 off
 #   review.sh short-path <sub folder> [<base>]
 #     prints "short path: ok" or "short path: no (<reason>)" and exits 0. Errors exit 1.
+#   review.sh done-claim <worktree> <base> <sha>...
+#     checks commits in <base>..HEAD and prints the count of uncommitted files.
+#     Exit 0 for a clean, verified claim, 1 for missing commits or uncommitted files,
+#     and 2 for bad usage or if Git could not check the claim.
 #
 # The sub runs it before each phase, so a change takes effect without a restart.
 # The top-level "review" block: { "enabled": true|false, "phases": [...] }. It is read
@@ -19,6 +23,43 @@
 # Paths column, or bullets under "Contract paths" in the sub's memory.md.
 
 die() { printf 'review.sh: %s\n' "$*" >&2; exit 1; }
+done_claim_usage() { echo 'usage: review.sh done-claim <worktree> <base> <sha>...' >&2; return 2; }
+
+done_claim() {
+  [ "$#" -ge 3 ] || { done_claim_usage; return 2; }
+  local worktree=${1%$'\r'} base=${2%$'\r'} sha log status oid commit uncommitted result=0
+  worktree=${worktree//\\//}
+  shift 2
+  [ -n "$worktree" ] && [ -n "$base" ] || { done_claim_usage; return 2; }
+  log=$(git -C "$worktree" log --no-color --no-notes --no-show-signature --format='%H%x09%h %s' --end-of-options "$base..HEAD" --) || return 2
+  status=$(git -C "$worktree" status --porcelain --untracked-files=all --ignore-submodules=none) || return 2
+
+  for sha in "$@"; do
+    sha=${sha%$'\r'}
+    commit=
+    case "$sha" in
+      ''|*[!0-9a-fA-F]*) ;;
+      *)
+        oid=$(git -C "$worktree" rev-parse --disambiguate="$sha") || return 2
+        commit=$(awk -F '\t' -v oid="$oid" '$1 == oid { sub(/^[^\t]*\t/, ""); print; exit }' <<< "$log")
+        ;;
+    esac
+    if [ -n "$commit" ]; then
+      printf 'ok %s\n' "$commit"
+    else
+      printf 'missing %s\n' "$sha"
+      result=1
+    fi
+  done
+
+  uncommitted=$(awk 'NF { n++ } END { print n+0 }' <<< "$status")
+  printf 'uncommitted: %s files\n' "$uncommitted"
+  [ "$uncommitted" -eq 0 ] || result=1
+  return "$result"
+}
+
+if [ "${1:-}" = done-claim ]; then shift; done_claim "$@"; exit $?; fi
+
 mode=phase
 if [ "${1:-}" = short-path ]; then
   mode=short-path; shift
