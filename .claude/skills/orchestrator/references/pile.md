@@ -33,6 +33,8 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
   bash "<skill folder>/scripts/pile.sh" set-focus "<workspace>" clear
   ```
 
+  One example of each: `set-focus "<workspace>" task 2026-11-26-login-sso A B`, `set-focus "<workspace>" project A`, `set-focus "<workspace>" setup`, `set-focus "<workspace>" clear`. The focus is only one of these four forms: free text goes in the task's spec, not the focus.
+
   `task` puts a task and its projects in focus, `project` a project with no task yet, `setup` the workspace itself, and `clear` leaves no focus. Project names compare case-insensitively, in `set-focus` and in `focus`. The open questions to the subs (below, "The super asks the subs at any time") are listed in the same file, under the focus. The script writes one line, `- Task: <task ID> · projects: <a>, <b> · since YYYY-MM-DD HH:MM`, `- Project: <name> · since ...` or `- Setup: since ...`, in place of the old focus line; `clear` removes only that line and keeps the open questions. `pile.sh root "<folder>"` prints the nearest orchestrator folder at or above a folder.
 - **The subs read it; the super does not mail them.** A focus change sends no message. Before it asks or reports, a sub runs `bash "<skill folder>/scripts/pile.sh" focus "<its folder>"`, which reads the super's `state/focus.md` and prints `in focus: <task ID>`, `in focus: <project> (no task)`, `out of focus`, `setup`, or `unparsed` when it cannot read the file (a focus written by hand, or a format it does not know: tell the super); the sub's reload shows the same result at session start. A sub keeps no `state/focus.md` of its own. The super still mails a sub that must act now: a question marked `interrupt: yes` (below, "The super asks the subs at any time").
 

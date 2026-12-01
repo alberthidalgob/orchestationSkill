@@ -268,7 +268,7 @@ case "$cmd" in
         line="- Project: $1 · $since" ;;
       setup) [ $# -eq 0 ] || die "usage: set-focus <super folder> setup"; line="- Setup: $since" ;;
       clear) [ $# -eq 0 ] || die "usage: set-focus <super folder> clear"; line="" ;;
-      *) die "bad focus form: $form (task, project, setup or clear)" ;;
+      *) die "bad focus form: $form. The focus is one of: task <task ID> <project>..., project <project>, setup, clear. Free text goes in the task's spec, not the focus." ;;
     esac
     file="$super/state/focus.md"
     if [ -z "$line" ] && [ ! -f "$file" ]; then echo "focus: cleared"; exit 0; fi
