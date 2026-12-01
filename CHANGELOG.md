@@ -1,8 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-alpha.7 · 2026-12-01
 
 ### Changed
+- Wave 9, from a live test run:
+  - `orca.sh`: in debug mode a message body is logged as `<body: N chars, first line: "...">`, one line per command. `orchestration check` prints Orca's text format instead of JSON (`--json` still wins). A send to `orca_session_id:<id>` that Orca refuses with `session_caller_terminal_agent` is retried once to that session's terminal.
+  - `launch.sh --terminal` (a fix round to a kept worker) sends no `--agent`, `--model`, `--effort`, `--worktree` or creation flag; Orca refused them with `agent_unconfigured`. New `orca-failures.md` entry.
+  - `record.sh`: the flush commits the emptied queue, so the folder is clean afterwards.
+  - New `quota.sh --all [<folder>]`: one line per provider, `ok N%`, `low N% resets <time>` or `unknown (<reason>)`, read before a worker's agent and model are chosen. `unknown` means not measured, not free (`usage-limits.md`).
+  - New `review.sh done-claim <worktree> <base> <sha>...`: checks a worker's reported commits against git and counts uncommitted files; run before every review.
+  - `agents-and-tiers.md`: one fallback order (the `fallback` key, default `["claude", "codex"]`); Antigravity model ids must be names `agy models` lists; small open models through opencode never run a writing worker. A spec or design review uses `strong` only when its quota allows, else `standard` recorded as a decision.
+  - `pile.sh close` names the argument order when the item ID comes first; `set-focus` with free text names the four forms. `orca-commands.md`: `check --all` and `--peek` to find a report already marked handled.
+  - Setup: `state/`, `reports/` and `memory/` get a `.keep`; `.gitignore` ignores `*.stackdump`; Python is never assumed; `.orchestrator.json` is edited in place, one key at a time.
+  - Known limit: pile item IDs are matched as kebab-case, so a sub folder made by hand with a space in its name cannot close its items. `create-sub.sh` only makes kebab-case names.
 - Review v3 (wave 8):
   - `continuation.sh`: a failure before Orca is counted in `prestart_failures`; a permanent one, or the third transient one, exits 1 with no new wake (the queued line goes to `.dead` after three), instead of a 5-minute loop. `hit` without `-- <argv>` takes the start arguments from `state/launches/<dispatch>.argv`. An unknown reset time defers the wake by an hour. `wake` holds the folder lock only to pick the checkpoint. The header says who writes the checkpoint.
   - `resume.sh`: `--drop` without `--provider` cleans every provider's queue. A queued start is skipped only for a live, active dispatch of the same task in the same terminal or worktree, else it goes to `.reconcile`. A lock timeout prints `resume: lock timeout on <queue>, nothing replayed` and exits 1. The automation's prompt says to run a long replay in the background or with a 10-minute timeout. Exact skill path, mixed path forms.

@@ -1,6 +1,6 @@
 # Alpha testing guide
 
-Version `0.3.0-alpha.6`: less context per session (the skill split by role, records that close finished sessions, a compact Antigravity reload, automatic compaction for workers), every start through a usage check, Codex support, and the sub skeleton in one call (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
+Version `0.3.0-alpha.7`: quota checked before every worker choice, done claims checked against git, fix rounds on kept workers, a cleaner debug log, and the fixes from the first live test run (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
 
 ## Before you start
 

@@ -23,7 +23,7 @@ git clone https://github.com/alberthidalgob/orchestationSkill.git
 cd orchestationSkill
 ```
 
-Install the skill as a **link** to this repository, so a change is live as soon as it is on disk (README, "Usage"):
+Install the skill as a **link** to this repository, so a change is live as soon as it is on disk (README, "Quick start"):
 
 ```powershell
 # Claude Code (Windows, PowerShell, no admin)

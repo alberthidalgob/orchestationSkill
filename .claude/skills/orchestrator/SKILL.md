@@ -2,7 +2,7 @@
 name: orchestrator
 description: Hierarchical orchestrator role for AI coding sessions in the Orca development environment, with two levels, a super-orchestrator and sub-orchestrators. Sessions are created and coordinated with the Orca CLI, and each one can run a different agent (Claude, Codex, Cursor...). Coordinates sessions, splits work across projects, decides the workflow together with the user, and records every decision in reports. Use whenever the working directory, or a parent directory, contains a .orchestrator.json file, and when the user asks to set up the orchestrator or its workspace, split a task, create an orchestrator or sub-orchestrator, coordinate projects that connect to each other, talk to other Claude sessions, enable autonomous mode, or review decisions. Do NOT use in worker sessions that edit a project's code.
 metadata:
-  version: 0.3.0-alpha.6
+  version: 0.3.0-alpha.7
   status: alpha
 ---
 
