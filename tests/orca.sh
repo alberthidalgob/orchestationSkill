@@ -11,6 +11,9 @@ export ORCA_RESULT="$scratch/result" ORCA_ARGS="$scratch/args" ORCA_RC=0
 ws="$scratch/my workspace"
 printf '{}\n' > "$ws/.orchestrator.json"
 printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$@" > "$ORCA_ARGS"' \
+  'if [ "$1 $2" = "orchestration check" ] && [[ " $* " == *" --format "* && " $* " != *" --json "* ]]; then' \
+  '  printf "%s\n" "msg_1 term_a worker_done Ready" "msg_2 term_b question Follow-up"; exit 0' \
+  'fi' \
   'cat "$ORCA_RESULT"' 'exit "$ORCA_RC"' > "$scratch/bin/orca"
 chmod +x "$scratch/bin/orca"
 
@@ -92,6 +95,18 @@ for cmd in "agent launch --agent a" "agent list" "automations list" "agent show 
   wrap $cmd > /dev/null
   grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "no local environment on: $cmd"
 done
+expected=$(printf '%s\n' 'msg_1 term_a worker_done Ready' 'msg_2 term_b question Follow-up')
+for format in '' --format; do
+  check_args=(orchestration check --peek)
+  [ -z "$format" ] || check_args+=("$format")
+  [ "$(wrap "${check_args[@]}")" = "$expected" ] || fail "check did not print the formatted rows"
+  [ "$(grep -cx -- '--format' "$ORCA_ARGS")" = 1 ] || fail "check did not request text once"
+  ! grep -qx -- '--json' "$ORCA_ARGS" || fail "check requested JSON with text format"
+done
+wrap orchestration check --json > "$scratch/check-json"
+cmp -s "$scratch/check-json" "$ORCA_RESULT" || fail "explicit check JSON did not print the whole answer"
+wrap orchestration worker-list > "$scratch/read-json"
+cmp -s "$scratch/read-json" "$ORCA_RESULT" || fail "another read did not print the whole answer"
 wrap agent hooks status > /dev/null
 ! grep -qx -- '--environment' "$ORCA_ARGS" || fail "agent hooks gained an environment"
 for cmd in "agent list" "automations list" "agent launch --agent a"; do

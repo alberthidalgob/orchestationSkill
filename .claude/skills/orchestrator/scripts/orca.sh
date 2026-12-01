@@ -5,7 +5,7 @@
 #   orca.sh <folder> [--whole] <orca arguments...>
 #   orca.sh <folder> orchestration worker-start --spec-file s.md --task-title "T-1" ...
 #
-# It adds --json and pins orchestration, automations and agent (not agent hooks) to
+# It adds --json (or --format for orchestration check) and pins orchestration, automations and agent (not agent hooks) to
 # --environment local unless a target is given, so an ORCA_ENVIRONMENT in the shell never reroutes it.
 # It runs orca with MSYS_NO_PATHCONV=1 (Git Bash would turn "/clear" or "/x" into
 # a Windows path, SI-015), saves the whole answer to a file of its own, and prints:
@@ -31,14 +31,21 @@ d=$(printf '%s' "$1" | tr '\\' '/'); shift
 whole=0
 case "$1" in --whole|--full) whole=1; shift ;; esac
 
-args=("$@"); json=0; targeted=0
+args=("$@"); json=0; format=0; targeted=0
 for a in "${args[@]}"; do
   case "$a" in
     --json) json=1 ;;
+    --format) format=1 ;;
     --environment|--environment=*|--on|--on=*) targeted=1 ;;
   esac
 done
-[ "$json" = 1 ] || args+=(--json)
+if [ "$json" = 0 ]; then
+  if [ "${1:-} ${2:-}" = 'orchestration check' ]; then
+    [ "$format" = 1 ] || args+=(--format)
+  else
+    args+=(--json)
+  fi
+fi
 # Every command whose --help lists --environment is pinned to this machine unless the caller
 # names a target: orchestration, automations, and agent (not agent hooks, which has no such flag).
 pin=0
