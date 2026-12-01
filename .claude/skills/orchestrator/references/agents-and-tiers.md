@@ -20,6 +20,8 @@ Every session you create runs an agent, and optionally a model and an effort lev
 3. The `agents` block of the super's `.orchestrator.json`.
 4. If nothing is set: `claude`.
 
+Before choosing a worker's agent and model, run `bash "{skill folder}/scripts/quota.sh" --all "{your folder}"`. Skip an agent marked `low` for that worker and try the next agent in the fallback order. An `unknown` reading leaves the agent eligible.
+
 A new sub's block starts as a copy of the super's. Inherited entries are then local to the sub and win over later changes in the super until the super synchronizes them. Inside an `agents` block, a role key (`super`, `sub`, `spec`, `test`, `code`, `review`) wins over `default`. The `review` role should be another provider than the writers' (`references/sdd-cycle.md`, "Review").
 
 **Which tier:**

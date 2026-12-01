@@ -88,4 +88,27 @@ check_error 1 'quota.sh: antigravity quota not readable without a model turn' an
 [ ! -e "$AGY_MARKER" ] || fail 'antigravity started a prompt'
 check_error 2 'usage: quota.sh <provider> [--model M]' codex --model
 
+# The summary skips expired windows and reports the highest active usage.
+printf 'five_hour 99 %s\r\nseven_day 90 %s\r\nother_window 92 %s\r\n' "$past" "$((future + 60))" "$future" > "$limits"
+printf '{"rate_limits":{"primary":{"used_percent":18},"secondary":{"used_percent":89}}}\r\n' > "$newest"
+reset=$(date -u -d "@$future" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$future" +%Y-%m-%dT%H:%M:%SZ)
+expected=$(printf 'claude\tlow 92%% resets %s\ncodex\tok 89%%\nantigravity\tunknown (antigravity quota not readable without a model turn)' "$reset")
+check --all "$expected"
+
+# Only top-level tier keys extend the list, even if a built-in also has tiers.
+folder="$scratch/workspace with spaces"
+mkdir -p "$folder"
+printf '%s\r\n' '{"agents":{"tiers":{"ignored":{}}},' ' "tiers":{"claude":{},"opencode":{"light":{"model":"oss"}},"cursor":{}}}' > "$folder/.orchestrator.json"
+extra=$(printf '\nopencode\tunknown (opencode: its quota is not readable here)\ncursor\tunknown (cursor: its quota is not readable here)')
+[ "$(bash "$quota" --all "$folder"$'\r')" = "$expected$extra" ] || fail 'configured providers in quota summary'
+check_error 2 'usage: quota.sh --all [<folder>]' --all "$folder" extra
+
+# A high reading still marks a provider low when it gives no reset time.
+printf 'five_hour 90 -\r\n' > "$limits"
+printf '{"rate_limits":{"primary":{"used_percent":100,"resets_at":%s}}}\r\n' "$past" > "$newest"
+check --all "$(printf 'claude\tlow 90%% resets unknown\ncodex\tok 0%%\nantigravity\tunknown (antigravity quota not readable without a model turn)')"
+set_mtime "$((now - 21600))" "$newest"
+check --all "$(printf 'claude\tlow 90%% resets unknown\ncodex\tunknown (codex quota not read (no rollout in the last 5 h))\nantigravity\tunknown (antigravity quota not readable without a model turn)')"
+[ ! -e "$AGY_MARKER" ] || fail 'quota summary started an antigravity prompt'
+
 echo 'Quota tests passed'
