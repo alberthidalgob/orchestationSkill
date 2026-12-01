@@ -37,7 +37,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
 ## Steps
 
-1. **Check that the skill is installed for the user** in the skills folder of every agent that will run orchestrators: `~/.claude/skills/orchestrator` for Claude Code, and the folders in `agent-support.md` for the others. Without it, sessions opened in the workspace would not load the skill. If it is missing, tell the user and show the install command from the skill's README (a junction or symlink to the skill's repository). Do not continue until it exists.
+1. **Check that the skill is installed for the user** in the skills folder of every agent that will run orchestrators: `~/.claude/skills/orchestrator` for Claude Code, and the folders in `agent-support.md` for the others. Without it, sessions opened in the workspace would not load the skill. If it is missing, tell the user and show the install command from the skill's README (a junction or symlink to the skill's repository). Do not continue until it exists. The scripts need only bash, git, awk, sed and grep. Python may be missing (it is on many Windows machines): never assume it; use bash or node for a one-off edit.
 
 2. **Ask where to create the workspace**, with a default. Show the default as a full path for this machine:
 
