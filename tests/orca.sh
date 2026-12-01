@@ -14,6 +14,23 @@ printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$@" > "$ORCA_ARGS"' \
   'if [ "$1 $2" = "orchestration check" ] && [[ " $* " == *" --format "* && " $* " != *" --json "* ]]; then' \
   '  printf "%s\n" "msg_1 term_a worker_done Ready" "msg_2 term_b question Follow-up"; exit 0' \
   'fi' \
+  'if [ -n "${ORCA_SEND_LOG:-}" ]; then' \
+  '  printf "%s\n" "$*" >> "$ORCA_SEND_LOG"' \
+  '  case "$1 $2" in' \
+  '    "orchestration send")' \
+  '      if [[ " $* " == *" --body-file=- "* ]]; then' \
+  '        cat >> "$ORCA_SEND_LOG.stdin"' \
+  '      fi' \
+  '      if [[ " $* " == *" --to term_s "* || " $* " == *" --to=term_s "* ]]; then' \
+  '        printf "%s\n" "{\"ok\":true,\"result\":{\"state\":\"sent\"}}"; exit 0' \
+  '      fi' \
+  '      cat "$ORCA_RESULT"; echo "session refused" >&2; exit 7 ;;' \
+  '    "agent list")' \
+  '      printf "%s\n" "{\"ok\":true,\"result\":{\"agents\":[{\"orcaSessionId\":\"orca_session_id:s1\",\"paneKey\":\"tab:leaf\"}]}}"; exit 0 ;;' \
+  '    "terminal list")' \
+  '      printf "%s\n" "{\"ok\":true,\"result\":{\"terminals\":[{\"tabId\":\"tab\",\"leafId\":\"other\",\"handle\":\"term_other\"},{\"tabId\":\"tab\",\"leafId\":\"leaf\",\"handle\":\"term_s\",\"state\":\"running\"}]}}"; exit 0 ;;' \
+  '  esac' \
+  'fi' \
   'cat "$ORCA_RESULT"' 'exit "$ORCA_RC"' > "$scratch/bin/orca"
 chmod +x "$scratch/bin/orca"
 
@@ -119,6 +136,29 @@ printf '{"ok":true,"result":{"agents":[{"orcaSessionId":"orca_session_id:s1","pa
 bash .claude/skills/orchestrator/scripts/session.sh alive s1 > /dev/null || fail "session.sh alive failed"
 grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "session.sh did not pin the environment"
 unset ORCA_ENVIRONMENT
+
+export ORCA_SEND_LOG="$scratch/send-log"
+printf '{"ok":false,"error":{"code":"session_caller_terminal_agent"}}\n' > "$ORCA_RESULT"
+out=$(wrap orchestration send --to orca_session_id:s1 --subject hello --body '--to=orca_session_id:other' 2> "$scratch/send-err")
+[[ "$out" == *'state="sent"'* ]] || fail "terminal fallback did not return the successful send"
+[ "$(wc -l < "$scratch/send-err")" = 1 ] && grep -q 'retrying the send to terminal term_s' "$scratch/send-err" ||
+  fail "terminal fallback did not report the retry once"
+[ "$(grep -c '^orchestration send ' "$ORCA_SEND_LOG")" = 2 ] || fail "expected exactly two sends"
+grep -q '^orchestration send --to term_s --subject hello --body --to=orca_session_id:other ' "$ORCA_SEND_LOG" ||
+  fail "fallback changed an argument besides the recipient"
+
+printf 'line one\nline two\n\n' > "$scratch/stdin-body"
+cat "$scratch/stdin-body" "$scratch/stdin-body" > "$scratch/expected-stdin"
+wrap orchestration send --to=orca_session_id:s1 --subject stdin --body-file=- < "$scratch/stdin-body" > /dev/null 2> "$scratch/send-err"
+cmp -s "$scratch/expected-stdin" "$ORCA_SEND_LOG.stdin" || fail "fallback changed the stdin body"
+
+: > "$ORCA_SEND_LOG"
+rc=0
+wrap orchestration send --to=orca_session_id:absent --subject hello > "$scratch/missing-answer" 2> "$scratch/send-err" || rc=$?
+[ "$rc" = 7 ] && grep -qx 'session refused' "$scratch/send-err" || fail "missing handle lost the original error"
+grep -Fxq "$(cat "$ORCA_RESULT")" "$scratch/missing-answer" || fail "missing handle lost the original answer"
+[ "$(grep -c '^orchestration send ' "$ORCA_SEND_LOG")" = 1 ] || fail "missing handle triggered a second send"
+unset ORCA_SEND_LOG
 
 printf '{"debug":true}\n' > "$ws/.orchestrator.json"
 mkdir -p "$ws/reports/debug.log" # a directory makes the append fail, even as root

@@ -65,7 +65,72 @@ tmpd="${TMPDIR:-/tmp}/orca-answers"; mkdir -p "$tmpd"
 find "$tmpd" -type f -mmin +1440 -delete 2>/dev/null   # answers are kept for one day
 last=$(mktemp "$tmpd/answer-XXXXXX.json")   # one file per call: parallel calls never overwrite each other
 err=$(mktemp "$tmpd/stderr-XXXXXX.txt")
-MSYS_NO_PATHCONV=1 orca "${args[@]}" > "$last" 2> "$err"; rc=$?
+
+session_terminal() {
+  local pane terminals
+  pane=$(bash "$here/session.sh" pane-for-id "$1") || return 1
+  terminals=$(MSYS_NO_PATHCONV=1 orca terminal list --environment local --json) || return 1
+  printf '%s\n' "$terminals" | awk -f "$here/json-fields.awk" | PANE="$pane" awk -F '\t' '
+    $1 == "/ok" && $2 == "literal" && $3 == "true" { ok = 1 }
+    $1 ~ /^\/result\/terminals\/[0-9]+\/(handle|tabId|leafId|state)$/ && $2 == "string" {
+      split($1, path, "/"); rows[path[4],path[5]] = $3; seen[path[4]] = 1
+    }
+    END {
+      for (i in seen) {
+        if (rows[i,"tabId"] ":" rows[i,"leafId"] != ENVIRON["PANE"] || rows[i,"state"] == "exited") continue
+        handle = rows[i,"handle"]
+        matches++
+      }
+      if (!ok || matches != 1 || handle !~ /^term_[A-Za-z0-9_.-]+$/) exit 1
+      print handle
+    }'
+}
+
+parse_send() {
+  local i
+  for ((i=2; i<${#args[@]}; i++)); do
+    case "${args[i]}" in
+      --) break ;;
+      --to) i=$((i + 1)); send_to=$i; to_prefix= ;;
+      --to=*) send_to=$i; to_prefix=--to= ;;
+      --body-file) i=$((i + 1)); body_file=${args[i]} ;;
+      --body-file=*) body_file=${args[i]#*=} ;;
+      --chat|--item|--file|--on|--on-client|--run|--from|--subject|--body|--type|--priority|\
+      --thread-id|--payload|--task-id|--dispatch-id|--dispatch-capability|--retry-request|--outcome|\
+      --files-modified|--report-path|--phase|--environment|--pairing-code) i=$((i + 1)) ;;
+    esac
+  done
+}
+
+run_orca() {
+  if [ -n "$send_input" ]; then
+    MSYS_NO_PATHCONV=1 orca "$@" < "$send_input" > "$last" 2> "$err"
+  else
+    MSYS_NO_PATHCONV=1 orca "$@" > "$last" 2> "$err"
+  fi
+}
+
+send_to=; to_prefix=; body_file=; session=; send_input=
+if [ "${1:-} ${2:-}" = 'orchestration send' ]; then
+  parse_send
+  [ -z "$send_to" ] || session=${args[send_to]#"$to_prefix"}
+  if [[ "$session" == orca_session_id:?* ]] && [ "$body_file" = - ]; then
+    # Keep the stdin body available if the recipient needs a second attempt.
+    send_input=$(mktemp "$tmpd/body-XXXXXX") || exit 1
+    trap 'rm -f -- "$send_input"' EXIT
+    cat > "$send_input" || exit 1
+  fi
+fi
+
+run_orca "${args[@]}"; rc=$?
+if [ "$rc" != 0 ] && [[ "$session" == orca_session_id:?* ]] &&
+   awk -f "$here/json-fields.awk" "$last" | grep -Fxq $'/error/code\tstring\tsession_caller_terminal_agent' &&
+   handle=$(session_terminal "$session" 2>/dev/null); then
+  retry=("${args[@]}")
+  retry[send_to]="$to_prefix$handle"
+  printf 'orca.sh: retrying the send to terminal %s\n' "$handle" >&2
+  run_orca "${retry[@]}"; rc=$?
+fi
 errs=$(grep -v 'crashpad' "$err")   # a harmless Windows crash-reporter notice
 rm -f "$err"
 
