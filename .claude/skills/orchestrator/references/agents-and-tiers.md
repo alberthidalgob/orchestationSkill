@@ -3,7 +3,7 @@
 
 Every session you create runs an agent, and optionally a model and an effort level. They are the `--agent`, `--model` and `--effort` flags of `worker-start`.
 
-- `--agent` takes an Orca agent id enabled on the worker server, such as `claude`, `codex`, `cursor`, `antigravity`, `muse`, `zcode` or `opencode`. Before choosing an agent for a session, run `bash "{skill folder}/scripts/orca.sh" "{your folder}" agent installed`: it lists the agent CLIs installed on this host with the id `--agent` takes (on Windows, never `where <cli>`: in PowerShell `where` is `Where-Object` and prints nothing; use `where.exe` if you need the path). If the agent is not listed, do not launch: tell the user.
+- `--agent` takes an Orca agent id enabled on the worker server, such as `claude`, `codex`, `cursor`, `antigravity`, `muse`, `zcode` or `opencode`. Before choosing an agent for a session, run `bash "{skill folder}/scripts/orca.sh" "{your folder}" agent installed`: it lists the agent CLIs installed on this host with the id `--agent` takes (on Windows, never `where <cli>`: in PowerShell `where` is `Where-Object` and prints nothing; use `where.exe` if you need the path). If the agent is not listed, follow the fallback order below.
 - `--model` is a provider model id. `--effort` requires `--model`. Some agents ignore both and use their own config (see the help).
 
 **The skill never names a model.** It speaks of three **tiers**, and each agent's `tiers` block in `.orchestrator.json` maps them to that agent's models. Changing provider or model is changing that table, never the skill.
@@ -43,6 +43,8 @@ A new sub's block starts as a copy of the super's. Inherited entries are then lo
 
 If the agent has no entry for that tier, launch it without `--model` (it uses its own default), tell the user and record it.
 
+For Antigravity, run the read-only `agy models` once at setup. Use only the model ids it lists in `tiers.antigravity`.
+
 **Read cheap, understand strong.** Reading and understanding are two jobs, done by two tiers:
 - **Reading** (`light`): going through files, logs, transcripts or long documents to find what matters. The reader returns **extracts, not conclusions**: each finding with its `path:line` and the decisive lines quoted verbatim, plus what it looked for and did not find.
 - **Understanding** (the tier of the task, usually `strong`): deciding what the extracts mean. Whoever decides opens the original lines for anything a decision rests on, and never decides on a paraphrase alone.
@@ -55,7 +57,11 @@ If the agent has no entry for that tier, launch it without `--model` (it uses it
 
 **Rules:**
 - **Orchestrators must run an agent that loads this skill.** Which agents do, and what is verified for each, is in `references/agent-support.md`. If the config or the user asks for another agent for a sub, warn the user and ask before launching.
-- **Worker sessions can run any agent.** Not every agent loads the same instruction file. The task specification always names the project's rule files the worker must read.
+- **Worker sessions can run any agent.** Not every agent loads the same instruction file. The task specification always names the project's rule files the worker must read. Small open models served through opencode, such as gpt-oss, may read and report only. Never assign them a worker that writes.
 - **Different agents for the test and code sessions** make the blind tests more independent, because the two readings of the documentation do not share the same model's biases. Suggest it to the user, but do not impose it.
 - Record the agent, tier, model and effort of each session in `state/sessions.md`, and its opening and closing in `reports/sessions-log.md`, which keeps where its transcript is (`references/reports.md`). Using an agent or a model that is not in the config is a decision: ask the user and record it. The one exception is the automatic retry of `launch.sh` with the agent's default model after an unknown-model rejection; the user still fixes the tier afterwards.
+
+## Fallback order
+
+When the chosen agent is low on quota or unavailable, try eligible agents in the order of the `fallback` array in the super's `.orchestrator.json`. The list contains agent ids and defaults to `["claude", "codex"]`. Keep the order in this list only.
 
