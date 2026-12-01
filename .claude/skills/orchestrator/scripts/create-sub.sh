@@ -142,7 +142,7 @@ put_hook agy-hooks.json .agents/hooks.json
 put_hook codex-hooks.json .codex/hooks.json
 put .codex/config.toml < "$t/codex-config.toml"
 for k in state reports memory; do [ -d "$d/$k" ] || put "$k/.keep" < /dev/null; done
-put .gitignore < <(printf '%s\n' views/ state/resume/ state/.launch.lock/ state/launches/ state/continuation/ 'state/.statusline.cache*')
+put .gitignore < <(printf '%s\n' views/ state/resume/ state/.launch.lock/ state/launches/ state/continuation/ 'state/.statusline.cache*' '*.stackdump')
 put .gitattributes < <(printf '* text=auto eol=lf\n')
 icon_pending=''
 if [ -e "$d/icon.png" ] || [ -L "$d/icon.png" ]; then
