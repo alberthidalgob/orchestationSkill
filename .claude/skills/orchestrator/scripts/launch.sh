@@ -164,31 +164,48 @@ parse_independent() {
 
 parse_worker() {
   local i arg
+  local -a words terminal_start=()
+  local kept_terminal=0
   for ((i=0; i<${#start[@]}; i++)); do
     arg=${start[i]}
     case "$arg" in
-      --) default_start+=("${start[@]:i}"); break ;;
+      --)
+        default_start+=("${start[@]:i}")
+        terminal_start+=("${start[@]:i}")
+        break ;;
       --model) model=${start[i+1]:-}; i=$((i + 1)); continue ;;
       --model=*) model=${arg#*=}; continue ;;
       --effort) i=$((i + 1)); continue ;;
       --effort=*) continue ;;
     esac
-    default_start+=("$arg")
+    words=("$arg")
     case "$arg" in
       --agent) agent=${start[i+1]:-} ;;
       --agent=*) agent=${arg#*=} ;;
       --name) name=${start[i+1]:-} ;;
       --name=*) name=${arg#*=} ;;
+      --terminal|--terminal=*) kept_terminal=1 ;;
       --spec-file) [ "${start[i+1]:-}" != - ] || spec_stdin=1 ;;
       --spec-file=-) spec_stdin=1 ;;
     esac
     case "$arg" in
       --spec-file|--spec|--task|--on|--worktree|--agent|--terminal|--task-title|--deps|--parent|\
       --name|--repo|--base-branch|--display-name|--comment|--setup|--retry-of|--timeout-ms|--run|\
-      --from|--retry-request|--item|--for|--environment|--pairing-code)
-        i=$((i + 1)); [ "$i" -ge "${#start[@]}" ] || default_start+=("${start[i]}") ;;
+      --from|--retry-request|--item|--for|--environment|--pairing-code|--surface)
+        i=$((i + 1)); [ "$i" -ge "${#start[@]}" ] || words+=("${start[i]}") ;;
+    esac
+    default_start+=("${words[@]}")
+    case "${arg%%=*}" in
+      --agent|--worktree|--name|--repo|--base-branch|--display-name|--comment|--setup|--surface) ;;
+      *) terminal_start+=("${words[@]}") ;;
     esac
   done
+  if [ "$kept_terminal" = 1 ]; then
+    # The handle already selects the agent, model, and workspace for this dispatch.
+    start=("${terminal_start[@]}")
+    model=
+    name=
+  fi
 }
 
 agent=""; model=""; name=""; spec_stdin=0; default_start=()
@@ -201,6 +218,7 @@ if [ "$independent" = 1 ]; then
   set -- "${launch_args[@]}"
 else
   parse_worker
+  set -- "${start[@]}"
 fi
 prov=${prov:-${agent:-claude}}
 case "$prov" in */*|*\\*) usage ;; esac

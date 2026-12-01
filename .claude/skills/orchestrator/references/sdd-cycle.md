@@ -113,6 +113,6 @@ A review session reads the output of a phase and reports what is wrong or missin
   ```
   bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the worker's term_…}"
   ```
-  For a worker that is not Claude, add `--provider "<its agent>"` before `--spec-file`, or the usage check reads the wrong limit. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the worker's first start receipt. The start gets a new dispatch: record it in `state/sessions.md`.
+  For a worker that is not Claude, add `--provider "<its agent>"` before `--spec-file`, so the usage check reads the right limit. With `--terminal`, `launch.sh` sends the handle and omits the agent, model, effort, worktree and creation options. The worker runs in its terminal's own workspace. The handle is the `terminal` of the worker's first start receipt. Record the new dispatch in `state/sessions.md`.
 - **Never `orchestration send --to dispatch:<id>` for this:** Orca answers `delivery: follow_up` and starts a new session with no context (`communication.md`, Messages to subs; `context.md`, "Giving a sub its next task").
 - A worker that got more than a few small fixes is past the point of reuse: start a new one.
