@@ -96,6 +96,7 @@ It reads `git diff --stat "<base>"...HEAD`, and the folder's `short_path` key.
 A review session reads the output of a phase and reports what is wrong or missing, against the phase's own rules and its acceptance criterion. It is a second opinion from another model, not a second author .
 
 - **When:** after the phases the project's `review` setting lists (`.orchestrator.json`, `"review": { "phases": ["spec", "design", "plan", "tests", "code"] }`; default: `spec` and `code`). The sub reviews the result itself before it asks for a review; the review comes before the phase's approval.
+- **When a worker reports `worker_done`.** Run `bash "{skill folder}/scripts/review.sh" done-claim "{worktree}" "{base}" <the SHAs it gave>` before you review: a SHA reported as `missing`, or uncommitted files, sends the worker back.
 - **Off switch:** `review.sh` before each phase, and how to turn reviews on or off: `review-switch.md`.
 - **Who:** the `review` role of the `agents` block. By default **a provider other than the writer's** (Claude writes, Gemini or Codex reviews): the same model tends to miss the same things. Tier `standard`; `strong` for the spec and the design, where a mistake costs the most.
 - **Read-only:** a worktree from the branch it reviews. Its specification forbids editing, committing and pushing; the sub checks with `git -C "<worktree>" status` that it left nothing.
@@ -113,6 +114,6 @@ A review session reads the output of a phase and reports what is wrong or missin
   ```
   bash "{skill folder}/scripts/launch.sh" "{your folder}" --spec-file "{spec file}" --task-title "{task ID}" --terminal "{the worker's term_…}"
   ```
-  For a worker that is not Claude, add `--provider "<its agent>"` before `--spec-file`, or the usage check reads the wrong limit. Omit `--agent`, `--model`, `--effort` and `--worktree`: it runs where the terminal is. The handle is the `terminal` of the worker's first start receipt. The start gets a new dispatch: record it in `state/sessions.md`.
+  For a worker that is not Claude, add `--provider "<its agent>"` before `--spec-file`, so the usage check reads the right limit. With `--terminal`, `launch.sh` sends the handle and omits the agent, model, effort, worktree and creation options. The worker runs in its terminal's own workspace. The handle is the `terminal` of the worker's first start receipt. Record the new dispatch in `state/sessions.md`.
 - **Never `orchestration send --to dispatch:<id>` for this:** Orca answers `delivery: follow_up` and starts a new session with no context (`communication.md`, Messages to subs; `context.md`, "Giving a sub its next task").
 - A worker that got more than a few small fixes is past the point of reuse: start a new one.

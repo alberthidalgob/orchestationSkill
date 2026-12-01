@@ -5,7 +5,7 @@
 #   orca.sh <folder> [--whole] <orca arguments...>
 #   orca.sh <folder> orchestration worker-start --spec-file s.md --task-title "T-1" ...
 #
-# It adds --json and pins orchestration, automations and agent (not agent hooks) to
+# It adds --json (or --format for orchestration check) and pins orchestration, automations and agent (not agent hooks) to
 # --environment local unless a target is given, so an ORCA_ENVIRONMENT in the shell never reroutes it.
 # It runs orca with MSYS_NO_PATHCONV=1 (Git Bash would turn "/clear" or "/x" into
 # a Windows path, SI-015), saves the whole answer to a file of its own, and prints:
@@ -31,14 +31,21 @@ d=$(printf '%s' "$1" | tr '\\' '/'); shift
 whole=0
 case "$1" in --whole|--full) whole=1; shift ;; esac
 
-args=("$@"); json=0; targeted=0
+args=("$@"); json=0; format=0; targeted=0
 for a in "${args[@]}"; do
   case "$a" in
     --json) json=1 ;;
+    --format) format=1 ;;
     --environment|--environment=*|--on|--on=*) targeted=1 ;;
   esac
 done
-[ "$json" = 1 ] || args+=(--json)
+if [ "$json" = 0 ]; then
+  if [ "${1:-} ${2:-}" = 'orchestration check' ]; then
+    [ "$format" = 1 ] || args+=(--format)
+  else
+    args+=(--json)
+  fi
+fi
 # Every command whose --help lists --environment is pinned to this machine unless the caller
 # names a target: orchestration, automations, and agent (not agent hooks, which has no such flag).
 pin=0
@@ -58,7 +65,72 @@ tmpd="${TMPDIR:-/tmp}/orca-answers"; mkdir -p "$tmpd"
 find "$tmpd" -type f -mmin +1440 -delete 2>/dev/null   # answers are kept for one day
 last=$(mktemp "$tmpd/answer-XXXXXX.json")   # one file per call: parallel calls never overwrite each other
 err=$(mktemp "$tmpd/stderr-XXXXXX.txt")
-MSYS_NO_PATHCONV=1 orca "${args[@]}" > "$last" 2> "$err"; rc=$?
+
+session_terminal() {
+  local pane terminals
+  pane=$(bash "$here/session.sh" pane-for-id "$1") || return 1
+  terminals=$(MSYS_NO_PATHCONV=1 orca terminal list --environment local --json) || return 1
+  printf '%s\n' "$terminals" | awk -f "$here/json-fields.awk" | PANE="$pane" awk -F '\t' '
+    $1 == "/ok" && $2 == "literal" && $3 == "true" { ok = 1 }
+    $1 ~ /^\/result\/terminals\/[0-9]+\/(handle|tabId|leafId|state)$/ && $2 == "string" {
+      split($1, path, "/"); rows[path[4],path[5]] = $3; seen[path[4]] = 1
+    }
+    END {
+      for (i in seen) {
+        if (rows[i,"tabId"] ":" rows[i,"leafId"] != ENVIRON["PANE"] || rows[i,"state"] == "exited") continue
+        handle = rows[i,"handle"]
+        matches++
+      }
+      if (!ok || matches != 1 || handle !~ /^term_[A-Za-z0-9_.-]+$/) exit 1
+      print handle
+    }'
+}
+
+parse_send() {
+  local i
+  for ((i=2; i<${#args[@]}; i++)); do
+    case "${args[i]}" in
+      --) break ;;
+      --to) i=$((i + 1)); send_to=$i; to_prefix= ;;
+      --to=*) send_to=$i; to_prefix=--to= ;;
+      --body-file) i=$((i + 1)); body_file=${args[i]} ;;
+      --body-file=*) body_file=${args[i]#*=} ;;
+      --chat|--item|--file|--on|--on-client|--run|--from|--subject|--body|--type|--priority|\
+      --thread-id|--payload|--task-id|--dispatch-id|--dispatch-capability|--retry-request|--outcome|\
+      --files-modified|--report-path|--phase|--environment|--pairing-code) i=$((i + 1)) ;;
+    esac
+  done
+}
+
+run_orca() {
+  if [ -n "$send_input" ]; then
+    MSYS_NO_PATHCONV=1 orca "$@" < "$send_input" > "$last" 2> "$err"
+  else
+    MSYS_NO_PATHCONV=1 orca "$@" > "$last" 2> "$err"
+  fi
+}
+
+send_to=; to_prefix=; body_file=; session=; send_input=
+if [ "${1:-} ${2:-}" = 'orchestration send' ]; then
+  parse_send
+  [ -z "$send_to" ] || session=${args[send_to]#"$to_prefix"}
+  if [[ "$session" == orca_session_id:?* ]] && [ "$body_file" = - ]; then
+    # Keep the stdin body available if the recipient needs a second attempt.
+    send_input=$(mktemp "$tmpd/body-XXXXXX") || exit 1
+    trap 'rm -f -- "$send_input"' EXIT
+    cat > "$send_input" || exit 1
+  fi
+fi
+
+run_orca "${args[@]}"; rc=$?
+if [ "$rc" != 0 ] && [[ "$session" == orca_session_id:?* ]] &&
+   awk -f "$here/json-fields.awk" "$last" | grep -Fxq $'/error/code\tstring\tsession_caller_terminal_agent' &&
+   handle=$(session_terminal "$session" 2>/dev/null); then
+  retry=("${args[@]}")
+  retry[send_to]="$to_prefix$handle"
+  printf 'orca.sh: retrying the send to terminal %s\n' "$handle" >&2
+  run_orca "${retry[@]}"; rc=$?
+fi
 errs=$(grep -v 'crashpad' "$err")   # a harmless Windows crash-reporter notice
 rm -f "$err"
 
@@ -69,7 +141,27 @@ if [ "$debug" = 1 ] || { [ "$whole" = 0 ] && [ "$rc" = 0 ]; }; then
   [ -n "$fields" ] || fields="exit=$rc $( { cat "$last"; printf ' %s' "$errs"; } | tr '\r\n' '  ' | cut -c1-200)"
 fi
 if [ "$debug" = 1 ]; then
-  bash "$here/record.sh" --queue debug "$d" "orca ${args[*]}" "$fields" >/dev/null 2>&1 || true
+  logged=orca; value_of=
+  for a in "${args[@]}"; do
+    first=${a%%$'\n'*}
+    shown=$a
+    case "$value_of" in
+      --body) shown="<body: ${#a} chars, first line: \"${first:0:80}\">" ;;
+      --body-file|--spec-file) ;;
+      *) [[ "$a" == *$'\n'* ]] && shown="$first …" ;;
+    esac
+    if [ -n "$value_of" ]; then
+      value_of=
+    else
+      case "$a" in --body|--body-file|--spec-file) value_of=$a ;; esac
+    fi
+    logged="$logged $shown"
+  done
+  logged=${logged//$'\t'/ }
+  logged=${logged//$'\r'/ }
+  fields=${fields//$'\t'/ }
+  fields=${fields//$'\r'/ }
+  bash "$here/record.sh" --queue debug "$d" "$logged" "$fields" >/dev/null 2>&1 || true
 fi
 
 [ "$rc" != 0 ] && [ -n "$errs" ] && printf '%s\n' "$errs" >&2

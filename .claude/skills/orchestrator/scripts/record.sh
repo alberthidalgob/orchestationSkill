@@ -194,8 +194,12 @@ flush_all() { # flush_all <folder>: replay stranded .flushing.<dead pid> files, 
     rm -f "$work" "$work.done"; [ "$work.files" = "$touched" ] || rm -f "$work.files"
   done
   rmdir "$mk" 2>/dev/null
+  # Include tracked queue files removed by the flush. A recreated queue with failed rows stays out.
+  while IFS= read -r -d '' f; do
+    printf '%s\n' "$f" >> "$touched"
+  done < <(git -C "$d" ls-files --deleted -z -- state/pending-records state/pending-records.d 2>/dev/null)
   local nocommit=0
-  if [ $((ok + skipped)) -gt 0 ]; then
+  if [ $((ok + skipped)) -gt 0 ] || [ -s "$touched" ]; then
     files=()
     while IFS= read -r f; do f=${f%$'\r'}; [ -n "$f" ] && files+=("$f"); done < <(sort -u "$touched" 2>/dev/null)
     if [ ${#files[@]} -gt 0 ]; then

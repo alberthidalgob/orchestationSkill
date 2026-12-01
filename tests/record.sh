@@ -177,4 +177,17 @@ bash "$rec" flush "$dir" >/dev/null || fail "11c replay failed"
 [ "$(count '| h1 |' "$dir/state/sessions.md")" = 1 ] && [ "$(count 'opened · h1' "$dir/reports/sessions-log.md")" = 1 ] || fail "11c duplicated"
 echo "ok 11 idempotent recovery"
 
+# 12. a task flush commits deletions from a previously committed queue and its body files.
+newdir
+printf 'queued context\n' | bash "$rec" --queue decision "$dir" T-1 "queued decision" me no >/dev/null ||
+  fail "could not queue a decision"
+git -C "$dir" add -- .orchestrator.json state/pending-records state/pending-records.d &&
+  git -C "$dir" commit -q -m "save pending decision" || fail "could not commit the queue fixture"
+bash "$rec" task "$dir" T-1 active "test task" "project" || fail "task write could not flush its queue"
+[ "$(count '^- D-' "$dir/reports/decisions.md")" = 1 ] || fail "queued decision was not flushed"
+[ ! -e "$dir/state/pending-records" ] && [ ! -e "$dir/state/pending-records.d" ] || fail "queue files stayed on disk"
+status=$(git -C "$dir" status --porcelain)
+[ -z "$status" ] || fail "flushed queue left uncommitted changes: $status"
+echo "ok 12 task flush commits the emptied queue"
+
 echo "all record.sh cases passed"

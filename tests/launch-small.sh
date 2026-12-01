@@ -17,7 +17,20 @@ cat > "$scratch/bin/orca" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB/calls"
 case "$1 $2" in
-  'orchestration worker-start') echo '{"ok":true,"result":{"dispatchId":"ctx_small"}}' ;;
+  'orchestration worker-start')
+    printf '%s\n' "$@" > "$STUB/start-argv"
+    if [[ " $* " == *" --terminal "* ]]; then
+      shift 2
+      while [ "$#" -gt 0 ]; do
+        case "${1%%=*}" in
+          --agent|--model|--effort|--worktree|--surface|--name|--repo|--base-branch|--display-name|--comment|--setup)
+            echo '{"ok":false,"error":{"code":"agent_unconfigured"}}'; exit 1 ;;
+          --spec|--task-title|--terminal|--environment) [[ "$1" == *=* ]] || shift ;;
+        esac
+        shift
+      done
+    fi
+    echo '{"ok":true,"result":{"dispatchId":"ctx_small"}}' ;;
   'agent launch')
     echo '{"ok":true,"result":{"outcome":{"kind":"terminal","handle":"term_s","paneKey":"tab:leaf"},"operationId":"op_s"}}' ;;
   'agent list')
@@ -54,6 +67,14 @@ rc=0; out=$(bash "$scripts/launch.sh" "$scratch/missing" --agent claude --spec x
 [ "$rc" = 2 ] && grep -Fxq "launch.sh: no such folder: $scratch/missing" <<< "$out" ||
   fail "a missing folder did not fail clearly (rc $rc): $out"
 [ ! -s "$STUB/calls" ] || fail "a missing folder called Orca: $(cat "$STUB/calls")"
+
+# A kept worker gets the task in its own terminal with no new-agent or creation options.
+out=$(bash "$scripts/launch.sh" "$ws" --provider claude --spec '--agent=literal' --agent claude \
+  --model=retired --effort high --worktree current --surface terminal --terminal term_kept \
+  --name fix --repo=id:repo --base-branch main --display-name 'Fix round' --comment fix --setup skip 2>&1) ||
+  fail "a kept-terminal start failed: $out"
+expected=$(printf '%s\n' orchestration worker-start --spec '--agent=literal' --terminal term_kept --json --environment local)
+[ "$(cat "$STUB/start-argv")" = "$expected" ] || fail "unexpected kept-terminal arguments: $(cat "$STUB/start-argv")"
 
 # N-15: an independent start releases state/.launch.lock before looking up the session id.
 sub="$ws/subs/sub one"
