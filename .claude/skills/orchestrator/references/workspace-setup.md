@@ -69,7 +69,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
    - `.orchestrator.json`: from `templates/orchestrator.example.json`, with the languages, projects, agents and limits chosen. In JSON a Windows path needs forward slashes (`C:/Git/x`) or doubled backslashes (`C:\\Git\\x`); a single backslash makes the file invalid. After writing it, check that it parses (`node -e`, `jq` or PowerShell `ConvertFrom-Json`, whichever is there),
    - `.claude\settings.json`: a copy of `templates/claude-settings.json`, which turns off Claude Code's automatic memory in the workspace and reloads the memory files at every session start and compaction (`memory.md`, "When to read"). The setup renders it with `bash "<skill folder>/scripts/render.sh" templates/claude-settings.json "<out>"`, which writes the absolute paths of bash and of the skill folder wherever it is installed,
    - `.agents\hooks.json`: as for a sub (`create-sub-orchestrator.md`, step 2), so the super can also run on Antigravity,
-   - empty `state\`, `reports\`, `memory\` and `subs\` folders,
+   - empty `state\`, `reports\`, `memory\` and `subs\` folders; each of `state\`, `reports\` and `memory\` gets an empty `.keep` file so git keeps it (as `create-sub.sh` does for a sub); `subs\` stays empty because it is ignored,
    - `.gitignore` with `subs/`, `state/resume/`, `state/.launch.lock/`, `state/launches/` and `state/continuation/` (the usage-limit state, never committed) and `state/.statusline.cache*` (the status line cache),
    - `.gitattributes` with `* text=auto eol=lf`, so commits print no line-ending warnings on Windows,
    - a local git repository: `git init`, with no remote.
