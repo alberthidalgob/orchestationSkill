@@ -105,6 +105,10 @@ for bad in "task" "task id" "task 'a b' A" "task x A,B" "project" "project A B" 
   if bash "$scripts/pile.sh" set-focus "$ws" "$@" 2>/dev/null; then fail "set-focus accepted: $bad"; fi
 done
 if bash "$scripts/pile.sh" set-focus "$ws/subs/sub a" setup 2>/dev/null; then fail "set-focus accepted a sub folder"; fi
+# Free text as the focus: the error names the four forms and where free text goes.
+if err=$(bash "$scripts/pile.sh" set-focus "$ws" "fix the login page" 2>&1); then fail "set-focus accepted free text"; fi
+[ "$err" = "pile.sh: bad focus form: fix the login page. The focus is one of: task <task ID> <project>..., project <project>, setup, clear. Free text goes in the task's spec, not the focus." ] ||
+  fail "wrong message for free text: $err"
 # root: the nearest orchestrator folder, from the folder or a subfolder.
 mkdir -p "$ws/subs/sub a/state/deep"
 [ "$(bash "$scripts/pile.sh" root "$ws/subs/sub a/state/deep")" = "$(cd "$ws/subs/sub a" && pwd -P)" ] || fail "root from a subfolder"

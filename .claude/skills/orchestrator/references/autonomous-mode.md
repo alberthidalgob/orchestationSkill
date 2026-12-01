@@ -2,6 +2,8 @@
 
 In autonomous mode the orchestrators decide without asking the user. To make that safe, every change made in this mode goes to **prime branches**: copies of the branches in use, where the orchestrators can do and undo freely. The original branches are never touched until the user decides, branch by branch, what to keep.
 
+Outside autonomous mode, a push, PR or merge the user approved in the conversation is run by the orchestration, not by the user (`rules.md`, "Decisions").
+
 ## Start and end
 
 - It starts only when the user asks for it explicitly ("autonomous mode", "you decide").

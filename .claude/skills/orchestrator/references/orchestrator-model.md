@@ -22,6 +22,7 @@ Once a sub exists, its folder belongs to it. The super can read it but does not 
 ## An orchestrator is a folder and a session
 
 - **The folder persists.** It holds everything the orchestrator knows and has decided: its config, state, reports and memory.
+- **The config is `.orchestrator.json`.** Change one key in place (an edit of that line); never rewrite the whole file with a script that reformats it: the scripts read it with awk and grep, and a reformat changes what they see and makes the diff unreadable.
 - **The session is temporary.** It can end, crash, be compacted or be closed, and that loses nothing: a new session started in the same folder reloads the folder and carries on (`references/memory.md`).
 - **Closing a sub** closes its session, not its folder. The folder stays, with its project map and lessons, ready for the next session. Deleting a sub's folder throws that knowledge away: it is a destructive action and needs the user's OK.
 - **One active session per folder.** The active session is recorded in `state/lock.md` (identity, kind, time). Before acting, check it: no lock or your own, carry on; another one, check whether that session is alive, and if it is, do nothing in the folder and tell the user. Remove your lock when your session closes cleanly. The super checks a sub's lock the same way before relaunching it. Your identity, the format and every case: `references/session-lock.md`.

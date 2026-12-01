@@ -40,6 +40,8 @@ When two rules disagree, the higher one wins:
 - new dependencies,
 - any destructive action.
 
+**Who runs it.** When the user approves a push, PR or merge in the conversation, the orchestrator runs it (or tells the worker that owns the branch to run it) and records the approval as a decision. Do not ask the user to type git commands. The approval covers that operation only, not later ones. A project rule that forbids pushing (for example "the owner pushes" or "no remote") still wins: then say so and stop.
+
 **You can decide alone:**
 - technical questions with a clear answer in the code or the documentation,
 - the order of tasks inside an approved plan.

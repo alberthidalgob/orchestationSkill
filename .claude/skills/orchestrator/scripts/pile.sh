@@ -190,10 +190,14 @@ case "$cmd" in
     [ $# -ge 3 ] || die "usage: close <workspace> \"<outcome>\" <item ID>..."
     ws=$1; outcome=$2; shift 2
     [ -n "$outcome" ] || die "empty outcome"
+    open=$(open_rows "$ws" | cut -f3)
+    # Called with an item ID first: name the order instead of "<outcome> is not an open item".
+    if printf '%s\n' "$open" | grep -qxF -- "$outcome" && ! printf '%s\n' "$open" | grep -qxF -- "$1"; then
+      die "the outcome comes before the item IDs: close <workspace> \"<outcome>\" <item ID>..."
+    fi
     log="$ws/reports/pile-log.md"
     mkdir -p "$ws/reports"
     [ -f "$log" ] || printf '# Pile log\n\nAppend-only. One line per closed item (references/pile.md).\n\n' > "$log"
-    open=$(open_rows "$ws" | cut -f3)
     for id in "$@"; do
       printf '%s\n' "$open" | grep -qx "$id" || die "$id is not an open item"
     done
@@ -264,7 +268,7 @@ case "$cmd" in
         line="- Project: $1 · $since" ;;
       setup) [ $# -eq 0 ] || die "usage: set-focus <super folder> setup"; line="- Setup: $since" ;;
       clear) [ $# -eq 0 ] || die "usage: set-focus <super folder> clear"; line="" ;;
-      *) die "bad focus form: $form (task, project, setup or clear)" ;;
+      *) die "bad focus form: $form. The focus is one of: task <task ID> <project>..., project <project>, setup, clear. Free text goes in the task's spec, not the focus." ;;
     esac
     file="$super/state/focus.md"
     if [ -z "$line" ] && [ ! -f "$file" ]; then echo "focus: cleared"; exit 0; fi
