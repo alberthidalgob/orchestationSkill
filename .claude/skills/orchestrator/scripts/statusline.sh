@@ -9,10 +9,11 @@
 #   sub:   role · in or out of focus · open tasks · context
 #
 # Can also be run by hand: statusline.sh [<orchestrator folder>]
+# A bot hook can set ORCHESTRATOR_STATUSLINE_FOLDER to use its workspace and still read JSON.
 # Always exits 0 and prints at most one line.
 
 input=""
-[ -t 0 ] || input=$(cat 2>/dev/null || true)
+[ "$#" -ne 0 ] || [ -t 0 ] || input=$(cat 2>/dev/null || true)
 
 flat_input=${input//$'\r'/}
 flat_input=${flat_input//$'\n'/}
@@ -21,7 +22,7 @@ field() { # value of a "key":"value" pair in the JSON input
 }
 unescape() { sed 's#\\\\#/#g; s#\\#/#g; s#//*#/#g'; }
 
-dir=${1:-$(field current_dir | unescape)}
+dir=${1:-${ORCHESTRATOR_STATUSLINE_FOLDER:-$(field current_dir | unescape)}}
 [ -n "$dir" ] || dir=$(field cwd | unescape)
 [ -n "$dir" ] || dir=$(pwd)
 original_dir=$PWD

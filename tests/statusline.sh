@@ -20,7 +20,13 @@ printf '%s\r\n' '- Task: 2026-11-25-first · projects: demo' > "$ws/state/focus.
 printf '%s\n' '{"message":{"usage":{"input_tokens":1000}}}' > "$ws/state/session.jsonl"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-render() { printf '%s\n' "$1" | bash "$script" "$ws"; }
+render() { printf '%s\n' "$1" | ORCHESTRATOR_STATUSLINE_FOLDER="$ws" bash "$script"; }
+
+# The writer keeps stdin open past the deadline without sending any input.
+IFS= read -r -t 5 manual_line < <(bash "$script" "$ws" < <(sleep 30 2>/dev/null)) ||
+  fail "manual status line waited for stdin"
+[[ "$manual_line" == *'● first'*'pile empty'* ]] || fail "wrong manual status line: $manual_line"
+
 can_forward=0
 system_timer=$(command -v timeout || command -v gtimeout || true)
 [ -z "$system_timer" ] || can_forward=1
@@ -144,6 +150,6 @@ echo "status line subfolder and unparsed ok"
 # CLAUDE_CONFIG_DIR moves Claude's folder: the limits are written there (N-12).
 mkdir -p "$scratch/claude config"
 printf '%s\n' '{"rate_limits":{"seven_day":{"used_percentage":55,"resets_at":2000}}}' |
-  CLAUDE_CONFIG_DIR="$scratch/claude config" bash "$script" "$ws" > /dev/null
+  CLAUDE_CONFIG_DIR="$scratch/claude config" ORCHESTRATOR_STATUSLINE_FOLDER="$ws" bash "$script" > /dev/null
 grep -qx 'seven_day 55 2000' "$scratch/claude config/orchestrator-claude-limits" || fail "limits ignored CLAUDE_CONFIG_DIR"
 echo "status line CLAUDE_CONFIG_DIR ok"
