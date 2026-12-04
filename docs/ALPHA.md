@@ -1,6 +1,6 @@
 # Alpha testing guide
 
-Version `0.3.0-alpha.7`: quota checked before every worker choice, done claims checked against git, fix rounds on kept workers, a cleaner debug log, and the fixes from the first live test run (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
+Version `0.3.0-alpha.8`: a status line that never hangs by hand, every Orca call in the debug log, a warning when mail goes to a closed sub, and judgement rules for the super bot from its first live feedback (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
 
 ## Before you start
 

@@ -2,7 +2,7 @@
 
 **One AI session that runs your other AI sessions.** A Claude Code skill that turns an agent into a *super-orchestrator*: it splits your work by project, gives each project its own *sub-orchestrator*, and has them launch, brief and review worker sessions (Claude, Codex, Antigravity, Cursor, opencode...) through the Orca CLI. The orchestrators never touch code; they plan, delegate, check and keep a written record of every decision.
 
-> **Status: alpha (v0.3.0-alpha.7).** It is used daily on real projects by its author, and every release is driven by findings from real runs. Expect rough edges. See [docs/ALPHA.md](docs/ALPHA.md) for a guided test plan and [CHANGELOG.md](CHANGELOG.md) for what changed.
+> **Status: alpha (v0.3.0-alpha.8).** It is used daily on real projects by its author, and every release is driven by findings from real runs. Expect rough edges. See [docs/ALPHA.md](docs/ALPHA.md) for a guided test plan and [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ```
 you

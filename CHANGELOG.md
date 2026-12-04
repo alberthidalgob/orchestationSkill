@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0-alpha.8 · 2026-12-04
+
+### Changed
+- Wave 10, from a super bot's live feedback:
+  - `statusline.sh`: run by hand with a folder, it no longer waits for ever on an open stdin. With a folder it reads the hook's JSON with a 2-second timeout, so bot settings keep working unchanged.
+  - `guard.sh`: in debug mode a raw `orca` call (except `--help`) is refused and the `orca.sh` form is printed, so `debug.log` has every Orca call.
+  - `orca.sh`: after an accepted send to `orca_session_id:<id>`, it warns when Orca no longer lists that session: the message waits in its inbox until the sub is relaunched. The send's exit code is kept.
+  - `super-bot.md`, new "The owner's words and the facts": read a sub's latest decisions before relaying an owner decision on its report; search `reports/` and `memory/` before research; quote the owner verbatim and read non-trivial decisions back once; mark unchecked business facts "unverified"; non-text inputs (a tool install needs the owner's OK and goes in `memory/tools.md`; subs ask through the super).
+  - `context.md`: ask connectors and tools for large output in smaller pages.
+
 ## 0.3.0-alpha.7 · 2026-12-01
 
 ### Changed
