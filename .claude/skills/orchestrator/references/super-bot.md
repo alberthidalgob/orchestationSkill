@@ -30,6 +30,7 @@ Setting it up, its avatar, moving a terminal super to a bot, and a task's own ch
 ## The owner's words and the facts
 
 - **Before relaying an owner decision about a sub's report,** read that sub's latest decisions and reports. A newer one can make the answer stale.
+- **Before launching research,** search `reports/` and `memory/` for it. Reuse what is there and say so.
 
 ## Orca's own features for the super bot
 
