@@ -31,6 +31,7 @@ Setting it up, its avatar, moving a terminal super to a bot, and a task's own ch
 
 - **Before relaying an owner decision about a sub's report,** read that sub's latest decisions and reports. A newer one can make the answer stale.
 - **Before launching research,** search `reports/` and `memory/` for it. Reuse what is there and say so.
+- **Relaying an owner decision to a sub:** quote the owner's words verbatim; translate them only if the files' language needs it, and keep the original too. When the decision is not trivial, read the relayed text back to the owner once.
 
 ## Orca's own features for the super bot
 
