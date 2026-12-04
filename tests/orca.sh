@@ -24,8 +24,10 @@ printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$@" > "$ORCA_ARGS"' \
   '      if [[ " $* " == *" --to term_s "* || " $* " == *" --to=term_s "* ]]; then' \
   '        printf "%s\n" "{\"ok\":true,\"result\":{\"state\":\"sent\"}}"; exit 0' \
   '      fi' \
-  '      cat "$ORCA_RESULT"; echo "session refused" >&2; exit 7 ;;' \
+  '      cat "$ORCA_RESULT"' \
+  '      if [ "$ORCA_RC" -ne 0 ]; then echo "session refused" >&2; fi; exit "$ORCA_RC" ;;' \
   '    "agent list")' \
+  '      if [ -n "$ORCA_INVENTORY" ]; then cat "$ORCA_INVENTORY"; exit 0; fi' \
   '      printf "%s\n" "{\"ok\":true,\"result\":{\"agents\":[{\"orcaSessionId\":\"orca_session_id:s1\",\"paneKey\":\"tab:leaf\"}]}}"; exit 0 ;;' \
   '    "terminal list")' \
   '      printf "%s\n" "{\"ok\":true,\"result\":{\"terminals\":[{\"tabId\":\"tab\",\"leafId\":\"other\",\"handle\":\"term_other\"},{\"tabId\":\"tab\",\"leafId\":\"leaf\",\"handle\":\"term_s\",\"state\":\"running\"}]}}"; exit 0 ;;' \
@@ -138,6 +140,7 @@ grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "session.sh
 unset ORCA_ENVIRONMENT
 
 export ORCA_SEND_LOG="$scratch/send-log"
+export ORCA_RC=7
 printf '{"ok":false,"error":{"code":"session_caller_terminal_agent"}}\n' > "$ORCA_RESULT"
 out=$(wrap orchestration send --to orca_session_id:s1 --subject hello --body '--to=orca_session_id:other' 2> "$scratch/send-err")
 [[ "$out" == *'state="sent"'* ]] || fail "terminal fallback did not return the successful send"
@@ -158,6 +161,37 @@ wrap orchestration send --to=orca_session_id:absent --subject hello > "$scratch/
 [ "$rc" = 7 ] && grep -qx 'session refused' "$scratch/send-err" || fail "missing handle lost the original error"
 grep -Fxq "$(cat "$ORCA_RESULT")" "$scratch/missing-answer" || fail "missing handle lost the original answer"
 [ "$(grep -c '^orchestration send ' "$ORCA_SEND_LOG")" = 1 ] || fail "missing handle triggered a second send"
+
+export ORCA_INVENTORY="$scratch/inventory"
+printf '{"ok":false,"error":{"code":"session_caller_not_live"}}\n' > "$ORCA_RESULT"
+export ORCA_RC=1
+: > "$ORCA_SEND_LOG"
+rc=0
+wrap orchestration send --to orca_session_id:s1 --subject hello > /dev/null 2> "$scratch/send-err" || rc=$?
+[ "$rc" = 1 ] && grep -qx 'session refused' "$scratch/send-err" || fail "closed-session failure was changed"
+[ "$(wc -l < "$ORCA_SEND_LOG")" = 1 ] || fail "rejected send queried the inventory"
+
+export ORCA_RC=0
+printf '{"ok":true,"result":{"state":"sent"}}\n' > "$ORCA_RESULT"
+printf '{"ok":true,"result":{"agents":[]}}\n' > "$ORCA_INVENTORY"
+: > "$ORCA_SEND_LOG"
+out=$(wrap orchestration send --to=orca_session_id:s1 --subject hello 2> "$scratch/send-err")
+[[ "$out" == *'state="sent"'* ]] || fail "closed-session warning changed the successful send"
+[ "$(wc -l < "$scratch/send-err")" = 1 ] &&
+  grep -Eq 'orca_session_id:s1 is not running.*waits in its inbox.*launch.sh' "$scratch/send-err" ||
+  fail "closed-session warning was missing or incomplete"
+[[ "$(sed -n '1p' "$ORCA_SEND_LOG")" == 'orchestration send '* &&
+   "$(sed -n '2p' "$ORCA_SEND_LOG")" == 'agent list '* &&
+   "$(wc -l < "$ORCA_SEND_LOG")" = 2 ]] || fail "expected one inventory lookup after the send"
+
+wrap orchestration send --to orca_session_id:s1 --on paired --subject hello > /dev/null 2> "$scratch/send-err"
+[ ! -s "$scratch/send-err" ] || fail "remote send was checked against local inventory"
+printf '{"ok":true,"result":{"agents":[],"truncated":true}}\n' > "$ORCA_INVENTORY"
+wrap orchestration send --to orca_session_id:s1 --subject hello > /dev/null 2> "$scratch/send-err"
+[ ! -s "$scratch/send-err" ] || fail "incomplete inventory produced a warning"
+unset ORCA_INVENTORY
+wrap orchestration send --to orca_session_id:s1 --subject hello > /dev/null 2> "$scratch/send-err"
+[ ! -s "$scratch/send-err" ] || fail "live session produced a warning"
 unset ORCA_SEND_LOG
 
 printf '{"debug":true}\n' > "$ws/.orchestrator.json"
