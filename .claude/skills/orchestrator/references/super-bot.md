@@ -27,6 +27,10 @@ Checked (Orca 1.4.266, Claude Code 2.1.328) with a bot set up as in `super-bot-s
 
 Setting it up, its avatar, moving a terminal super to a bot, and a task's own chat ("One chat per orchestrated task") are in `super-bot-setup.md`.
 
+## The owner's words and the facts
+
+- **Before relaying an owner decision about a sub's report,** read that sub's latest decisions and reports. A newer one can make the answer stale.
+
 ## Orca's own features for the super bot
 
 - **Needs-you items:** rule 5 above.
