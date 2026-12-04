@@ -215,7 +215,7 @@ TERMINALS_MODE=empty wake terminal-gone >/dev/null
 : > "$STUB/calls"
 hit transient id_sub --spec-file "$spec" >/dev/null
 LIST_MODE=missing-once wake transient >/dev/null
-[ "$(calls 'agent list')" = 2 ] && [ "$(calls 'orchestration send --to orca_session_id:id_sub')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'a single complete miss caused a replacement'
+[ "$(calls 'agent list')" = 3 ] && [ "$(calls 'orchestration send --to orca_session_id:id_sub')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'a single complete miss caused a replacement' # Two checks before the send, one after.
 
 : > "$STUB/calls"
 hit gone id_gone --prompt 'original inline spec' >/dev/null

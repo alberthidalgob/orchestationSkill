@@ -12,7 +12,14 @@
 # Always exits 0 and prints at most one line.
 
 input=""
-[ -t 0 ] || input=$(cat 2>/dev/null || true)
+if [ ! -t 0 ]; then
+  if [ "$#" -eq 0 ]; then
+    input=$(cat 2>/dev/null || true)
+  else
+    # A bot hook passes a folder and JSON. A manual call can leave a pipe open.
+    IFS= read -r -d '' -t 2 input 2>/dev/null || true
+  fi
+fi
 
 flat_input=${input//$'\r'/}
 flat_input=${flat_input//$'\n'/}

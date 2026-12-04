@@ -16,7 +16,8 @@
 # A leading wrapper --full is a deprecated alias for --whole. Later flags go to Orca.
 # A read is known by its command words (the arguments before the first flag), never by a flag's
 # value: "send --type status" is an action. Orca's stderr is kept apart from the answer, and is
-# shown only when the command failed.
+# shown only when the command failed. After a successful local send to a session ID, warn
+# if a complete inventory no longer lists it.
 # In debug mode ("debug": true in the folder's .orchestrator.json) it queues the command and the
 # key fields for record.sh flush to write to reports/debug.log.
 # The exit code is orca's. Never put a secret in a command: it would be logged.
@@ -95,9 +96,15 @@ parse_send() {
       --to=*) send_to=$i; to_prefix=--to= ;;
       --body-file) i=$((i + 1)); body_file=${args[i]} ;;
       --body-file=*) body_file=${args[i]#*=} ;;
-      --chat|--item|--file|--on|--on-client|--run|--from|--subject|--body|--type|--priority|\
+      --on|--on-client|--pairing-code) i=$((i + 1)); local_send=0 ;;
+      --on=*|--on-client=*|--pairing-code=*) local_send=0 ;;
+      --help|--help=*) local_send=0 ;;
+      --environment) i=$((i + 1)); [ "${args[i]}" = local ] || local_send=0 ;;
+      --environment=local) ;;
+      --environment=*) local_send=0 ;;
+      --chat|--item|--file|--run|--from|--subject|--body|--type|--priority|\
       --thread-id|--payload|--task-id|--dispatch-id|--dispatch-capability|--retry-request|--outcome|\
-      --files-modified|--report-path|--phase|--environment|--pairing-code) i=$((i + 1)) ;;
+      --files-modified|--report-path|--phase) i=$((i + 1)) ;;
     esac
   done
 }
@@ -110,7 +117,7 @@ run_orca() {
   fi
 }
 
-send_to=; to_prefix=; body_file=; session=; send_input=
+send_to=; to_prefix=; body_file=; session=; send_input=; local_send=1
 if [ "${1:-} ${2:-}" = 'orchestration send' ]; then
   parse_send
   [ -z "$send_to" ] || session=${args[send_to]#"$to_prefix"}
@@ -131,6 +138,17 @@ if [ "$rc" != 0 ] && [[ "$session" == orca_session_id:?* ]] &&
   printf 'orca.sh: retrying the send to terminal %s\n' "$handle" >&2
   run_orca "${retry[@]}"; rc=$?
 fi
+
+# Failed sends can already report session_caller_not_live. Only an accepted send can be waiting
+# in the inbox, and only the local agent inventory can confirm a local session is absent.
+if [ "$rc" = 0 ] && [ "$local_send" = 1 ] && [[ "$session" == orca_session_id:?* ]]; then
+  alive=0
+  bash "$here/session.sh" alive "$session" </dev/null >/dev/null 2>&1 || alive=$?
+  if [ "$alive" = 1 ]; then
+    printf 'orca.sh: Session %s is not running. The message waits in its inbox. Relaunch the sub with launch.sh to read it (references/create-sub-orchestrator.md).\n' "$session" >&2
+  fi
+fi
+
 errs=$(grep -v 'crashpad' "$err")   # a harmless Windows crash-reporter notice
 rm -f "$err"
 

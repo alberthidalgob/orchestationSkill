@@ -21,6 +21,14 @@ printf '%s\n' '{"message":{"usage":{"input_tokens":1000}}}' > "$ws/state/session
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 render() { printf '%s\n' "$1" | bash "$script" "$ws"; }
+
+# The writer keeps stdin open past the deadline without sending any input.
+IFS= read -r -t 5 manual_line < <(
+  line=$(bash "$script" "$ws" < <(sleep 30 2>/dev/null)) || exit
+  printf '%s\n' "$line"
+) || fail "manual status line waited for stdin"
+[[ "$manual_line" == *'● first'*'pile empty'* ]] || fail "wrong manual status line: $manual_line"
+
 can_forward=0
 system_timer=$(command -v timeout || command -v gtimeout || true)
 [ -z "$system_timer" ] || can_forward=1
