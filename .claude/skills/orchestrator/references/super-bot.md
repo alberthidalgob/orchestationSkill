@@ -33,6 +33,7 @@ Setting it up, its avatar, moving a terminal super to a bot, and a task's own ch
 - **Before launching research,** search `reports/` and `memory/` for it. Reuse what is there and say so.
 - **Relaying an owner decision to a sub:** quote the owner's words verbatim; translate them only if the files' language needs it, and keep the original too. When the decision is not trivial, read the relayed text back to the owner once.
 - **A business fact you have not checked** is marked "unverified" in a handoff, or you ask the owner first.
+- **A non-text input** (video, audio, an image you cannot read): tell the owner what you can and cannot read. Installing a tool to read it needs the owner's OK and is recorded in `memory/tools.md` (`memory.md`). A sub that needs such an input asks through the super.
 
 ## Orca's own features for the super bot
 
