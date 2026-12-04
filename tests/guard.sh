@@ -38,6 +38,13 @@ expect_block() {
   [ "$status" = 2 ] && [[ $output == *"$message"* ]] || fail "expected $message, got exit $status: $output"
 }
 
+expect_allowed() {
+  local input=$1 output
+  shift
+  output=$(printf '%s\n' "$input" | "$BASH" "$scripts/guard.sh" "$@" 2>&1) || fail "expected allow: $output"
+  [ -z "$output" ] || fail "unexpected guard output: $output"
+}
+
 both=$(shell_input Bash 'echo changed > reports/debug.log; cd ..')
 expect_block 'guard-cd.sh): changing directory' "$both" "$scripts/guard.sh"
 expect_block 'guard-cd.sh): changing directory' "$both" "$scripts/codex-hook.sh" guard "$workspace"
@@ -50,5 +57,28 @@ expect_block 'guard-cd.sh): changing directory' "$(shell_input Bash 'c\\\nd ..')
 expect_block 'guard-cd.sh): changing directory' "$(shell_input PowerShell 'sL\t..')" "$scripts/guard.sh"
 expect_block 'guard-records.sh): reports/decisions.md' \
   "$(shell_input Bash 'echo changed > repo\"\"rts/deci\"\"sions.md')" "$scripts/guard.sh"
+
+raw='orca orchestration send --subject \"test message\"'
+printf -v wrapped 'bash %q %q orchestration send --subject %q' "$scripts/orca.sh" "$workspace" 'test message'
+printf '{"debug":true}\r\n' > "$workspace/.orchestrator.json"
+expect_block "$wrapped" "$(shell_input Bash "echo ready; $raw")" "$scripts/guard.sh"
+expect_block "$wrapped" "$(shell_input Bash "MSYS_NO_PATHCONV=1 $raw")" "$scripts/guard.sh"
+expect_block "$wrapped" "$(shell_input Bash 'or\"\"ca orchestration send --subject \"test message\"')" "$scripts/guard.sh"
+expect_allowed "$(shell_input Bash "bash \\\"$scripts/orca.sh\\\" \\\"$workspace\\\" orchestration send > reports/debug.log")"
+expect_allowed "$(shell_input Bash "bash \\\"$scripts/record.sh\\\" debug \\\"$workspace\\\" 'orca orchestration send'")"
+expect_allowed "$(shell_input Bash 'orca orchestration send --help')"
+expect_allowed "$(shell_input Bash 'echo orca orchestration send')"
+
+parent=$workspace
+workspace=$scratch
+expect_block "$wrapped" "$(shell_input Bash "$raw")" "$scripts/guard.sh" "$parent"
+workspace="$parent/child"
+mkdir "$workspace"
+expect_block "$wrapped" "$(shell_input Bash "$raw")" "$scripts/guard.sh"
+printf '{"debug":false}\n' > "$workspace/.orchestrator.json"
+expect_allowed "$(shell_input Bash "$raw")" "$parent"
+workspace=$parent
+printf '{"debug":false}\n' > "$workspace/.orchestrator.json"
+expect_allowed "$(shell_input Bash "$raw")"
 
 echo 'Combined guard tests passed'

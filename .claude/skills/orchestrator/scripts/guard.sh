@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook: guard.sh [<workspace>]. Exit 2 blocks the tool.
 # The raw input screen skips JSON decoding, shell tokenization and filesystem
-# checks when neither a directory change nor a protected record path is possible.
+# checks when there is no possible directory change, protected record path or Orca call.
 # It also looks through shell quotes and continuations that can split trigger
 # words. A possible match always goes through the checks. Input errors fail open.
 
@@ -17,7 +17,7 @@ has_trigger() {
   case "$1" in
     *cd*|*pushd*|*chdir*|*Set-Location*|*sl[[:space:]]*|*'sl\'*|*Push-Location*|\
     *reports/*|*'reports\'*|*state/*|*'state\'*|*debug.log*|*decisions.md*|\
-    *sessions*|*tasks.md*|*index.md*|*pending-records*) return 0 ;;
+    *sessions*|*tasks.md*|*index.md*|*pending-records*|*orca*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -351,6 +351,32 @@ check_content_path() {
   [ -n "$named" ] || check_target "$positional"
 }
 
+check_orca() {
+  local executable workspace skill arg
+  [ "$powershell" = 0 ] || return 0
+  while [[ ${1:-} =~ ^[a-zA-Z_][a-zA-Z_0-9]*= || ${1:-} == '!' ]]; do shift; done
+  executable=${1:-}
+  executable=${executable//\\//}
+  case "${executable##*/}" in orca|orca.exe) ;; *) return 0 ;; esac
+  shift
+  for arg in "$@"; do
+    case "$arg" in --help) return 0 ;; --) break ;; esac
+  done
+
+  workspace=$(owner "$(physical_dir "$cwd")")
+  if [ -z "$workspace" ] && [ "$guard_home" != "$cwd" ]; then
+    workspace=$(owner "$(physical_dir "${guard_home//\\//}")")
+  fi
+  [ -n "$workspace" ] && grep -Eq '"debug"[[:space:]]*:[[:space:]]*true' "$workspace/.orchestrator.json" || return 0
+
+  skill=$(physical_dir "$(dirname -- "${BASH_SOURCE[0]}")/..")
+  printf 'Refused by the orchestrator skill (guard.sh): debug mode logs Orca calls. Run: bash %q %q' \
+    "$skill/scripts/orca.sh" "$workspace" >&2
+  if [ "$#" -gt 0 ]; then printf ' %q' "$@" >&2; fi
+  printf '\n' >&2
+  exit 2
+}
+
 check_segment() {
   local command arg script_token shell_options=1
   while [ "$#" -gt 0 ]; do
@@ -378,6 +404,7 @@ check_segment() {
       ;;
   esac
   case "${script_token//\\//}" in record.sh|*/record.sh|orca.sh|*/orca.sh) return 0 ;; esac
+  check_orca "$@"
 
   for arg in "${redirects[@]}"; do check_target "$arg"; done
   [ "$#" -gt 1 ] || return 0
@@ -409,7 +436,7 @@ check_segment() {
 # Records are formatted and committed by record.sh. Write may create a missing
 # file, and a segment invoking record.sh or orca.sh is exempt.
 guard_records() {
-  local p powershell=0
+  local p powershell=0 guard_home=${1:-${CLAUDE_PROJECT_DIR:-$cwd}}
   case "$tool" in
     Edit|Write|MultiEdit)
       p=$(jstr file_path); [ -n "$p" ] || return 0
@@ -467,7 +494,7 @@ guard() {
       shopt -s nocasematch
     fi
   fi
-  [ "$only" = cd ] || guard_records
+  [ "$only" = cd ] || guard_records "$@"
   return 0
 }
 
