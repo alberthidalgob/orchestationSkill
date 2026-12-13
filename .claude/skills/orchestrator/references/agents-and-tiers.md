@@ -45,6 +45,8 @@ If the agent has no entry for that tier, launch it without `--model` (it uses it
 
 For Antigravity, run the read-only `agy models` once at setup. Use only the model ids it lists in `tiers.antigravity`.
 
+For Codex, run `codex debug models` and keep JSON entries with `visibility` set to `list`. Verify each agent runs in Orca before putting it in the tiers. Before reporting an agent unavailable after a `--version` error, check `orca.sh "{your folder}" agent installed` and its recent sessions for evidence that another launcher works.
+
 **Read cheap, understand strong.** Reading and understanding are two jobs, done by two tiers:
 - **Reading** (`light`): going through files, logs, transcripts or long documents to find what matters. The reader returns **extracts, not conclusions**: each finding with its `path:line` and the decisive lines quoted verbatim, plus what it looked for and did not find.
 - **Understanding** (the tier of the task, usually `strong`): deciding what the extracts mean. Whoever decides opens the original lines for anything a decision rests on, and never decides on a paraphrase alone.

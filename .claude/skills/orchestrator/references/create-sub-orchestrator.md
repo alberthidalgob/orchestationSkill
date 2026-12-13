@@ -58,7 +58,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 
 **Checked:** a Claude Code session started in a sub's folder loads its own `AGENTS.md` and `CLAUDE.md`. The skill is found if it is installed for the user in the agent's skills folder (`agent-support.md`).
 
-**Checked:** `orca repo add --kind folder` accepts a folder nested in another registered folder workspace. Such a folder is a project root for Orca, and its entry cannot be removed from the CLI (`orca worktree rm` answers "Cannot delete the project root workspace"): the user removes it in the Orca app (remove the project), which forgets the entry and keeps the folder. Closing a sub does not need it: the entry stays for the next session.
+**Checked:** `orca repo add --kind folder` accepts a folder nested in another registered folder workspace. Orca treats it as a project root. For a stale registration, follow the setup removal steps in `workspace-setup.md`. Closing a sub keeps the entry for the next session.
 
 ## `.orchestrator.json` template (sub)
 

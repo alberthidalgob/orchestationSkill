@@ -39,6 +39,7 @@ case "${blind:-instructed}" in instructed|enforced|off) ;; *) die "invalid blind
 print_scope() {
   printf '\n### Rules and branch\n'
   printf 'Follow the constraints and ownership in the task section. Ask the sender about ambiguity or conflicts. Read only the receiver project rules supplied for this assignment.\n'
+  printf 'Write only inside your own worktree or folder, including through links and junctions. Keep writes out of other repositories and the skill. An outside default target needs the owner’s OK before use.\n'
   if [ "$kind" != verify ] && [ "$kind" != review ]; then
     printf 'If the task calls for commits, follow its Contributing instructions for commit format, scope, checks, prohibited files and the PR destination or handoff. The blind limits apply to those checks too.\n'
   fi

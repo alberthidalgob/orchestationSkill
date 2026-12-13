@@ -56,6 +56,8 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
    - it exists and is not empty,
    - it is inside a folder synced to the cloud: OneDrive (on Windows it often holds Documents and Desktop), Dropbox, iCloud Drive, Google Drive or similar. The workspace must stay local, and a sync tool copying files while an orchestrator writes them can corrupt its state.
 
+   Before reusing a path, run `orca repo list --environment local --json` and show the owner entries whose folders no longer exist. With the owner's OK, find the matching setup ID in `orca project setups --host local --environment local` and remove the entry with `orca project setup-delete --setup "<setup-id>" --environment local`.
+
 4. **Ask for the two languages:**
    - the **conversation** language: the one the orchestrators use to talk to the user (default: the language the user is writing in now),
    - the **files** language: the one for every file and every message between sessions (reports, notes, issues, specifications, commits). Default: English.
@@ -111,7 +113,7 @@ Done by the super, at setup or later, always with the user's OK (it gives read p
    ```
    bash "{skill folder}/scripts/orca.sh" "{workspace}" project setup-update --setup "{repo id}" --worktree-base-path "{folder outside the projects}"
    ```
-   The repo id is the `id` in `orca.sh "{workspace}" repo show --repo "path:<project>"` (`result.repo.id`). Use one shared folder for every project, for example `C:\Git\orca-worktrees`: Orca puts each worktree in `<folder>\<project>\<name>`. Create the throwaway worktree again to check it, then remove it. Record the change as a decision.
+   The repo id is the `id` in `orca.sh "{workspace}" repo show --repo "path:<project>"` (`result.repo.id`). The envelope's first `id` identifies the request. Use one shared folder for every project, for example `C:\Git\orca-worktrees`: Orca puts each worktree in `<folder>\<project>\<name>`. Create the throwaway worktree again to check it, then remove it. Record the change as a decision.
 4. **No setup script is needed for the orchestrator.** Worktrees of the same repository share Claude Code's automatic memory (verified), so a test session and a code session would share what they remember. The sub turns the memory off itself in every worktree, before starting the worker (`roles/sub.md`, step 4). Earlier alphas used a setup script in Orca for this: it failed on Windows (Orca runs setup scripts with `cmd.exe /c`), and the CLI cannot set it. If a project still has that script from an earlier alpha, ask the user to remove it in the Orca app and set agent startup back to start immediately. A setup script of the project's own (installing dependencies, for example) stays.
 
 ## Creating a new project
