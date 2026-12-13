@@ -77,6 +77,7 @@ case "$1 $2" in
     if [ "${3:-}" = --environment ] && [ "${5:-}" = --worktree ]; then
       case "${PREFLIGHT_MODE:-}" in
         terminal) echo '{"ok":true,"result":{"terminals":[{"handle":"term_idle","state":"idle"}]}}' ;;
+        exited) echo '{"ok":true,"result":{"terminals":[{"handle":"term_gone","state":"exited"}]}}' ;;
         unavailable) exit 7 ;;
         *) echo '{"ok":true,"result":{"terminals":[]}}' ;;
       esac
@@ -84,6 +85,7 @@ case "$1 $2" in
     fi
     case "${TERMINALS_MODE:-}" in
       empty) echo '{"ok":true,"result":{"terminals":[]}}'; exit 0 ;;
+      exited) echo '{"ok":true,"result":{"terminals":[{"handle":"term_gone","state":"exited"}]}}'; exit 0 ;;
       truncated) echo '{"ok":true,"result":{"terminals":[],"truncated":true}}'; exit 0 ;;
       new-handle) echo '{"ok":true,"result":{"terminals":[{"handle":"term_reopened","tabId":"tab","leafId":"leaf"}]}}'; exit 0 ;;
     esac
@@ -134,6 +136,11 @@ for mode in agent terminal truncated unavailable; do
     *) grep -Fq 'could not verify' <<< "$out" || fail "missing inventory error" ;;
   esac
 done
+: > "$STUB/calls"
+out=$(PREFLIGHT_MODE=exited launch --prompt 'exited terminal only')
+grep -Fxq 'session-id: id_sub' <<< "$out" && [ "$(calls 'agent launch')" = 1 ] ||
+  fail 'an exited terminal blocked an independent start'
+
 : > "$STUB/calls"
 out=$(PREFLIGHT_MODE=agent launch --replace-dead --prompt 'confirmed dead')
 grep -Fxq 'session-id: id_sub' <<< "$out" && [ "$(calls 'agent launch')" = 1 ] || fail '--replace-dead did not allow one launch'
@@ -247,10 +254,16 @@ TERMINAL=term_sub PANE=tab:leaf hit reopened id_sub --spec-file "$spec" >/dev/nu
 LIST_MODE=empty TERMINALS_MODE=new-handle wake reopened >/dev/null
 [ "$(calls 'orchestration send --to term_reopened --type status')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'recorded pane did not locate its reopened terminal'
 
-: > "$STUB/calls"
-TERMINAL=term_gone hit terminal-gone id_gone --spec-file "$spec" >/dev/null
-TERMINALS_MODE=empty wake terminal-gone >/dev/null
-[ "$(calls 'terminal list')" = 2 ] && [ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] || fail 'confirmed missing terminal did not cause one replacement'
+for mode in empty exited; do
+  : > "$STUB/calls"
+  task="terminal-$mode"
+  TERMINAL=term_gone hit "$task" id_gone --spec-file "$spec" >/dev/null
+  out=$(TERMINALS_MODE=$mode PREFLIGHT_MODE=$mode wake "$task")
+  grep -Fq 'new independent session' <<< "$out" || fail "confirmed $mode terminal did not resume"
+  [ "$(calls 'terminal list')" = 1 ] && [ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] ||
+    fail "confirmed $mode terminal did not cause one replacement with --replace-dead"
+  [ "$(checkpoint_field "$task" session)" = id_sub ] || fail "replacement session ID was not recorded for $mode terminal"
+done
 
 : > "$STUB/calls"
 hit transient id_sub --spec-file "$spec" >/dev/null

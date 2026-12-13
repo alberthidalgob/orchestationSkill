@@ -241,14 +241,20 @@ check_independent_folder() {
     status=0
     if answer=$(bash "$here/orca.sh" "$dir" --whole "$kind" list --environment local --worktree "$worktree") &&
         fields=$(printf '%s\n' "$answer" | awk -f "$here/json-fields.awk"); then
-      awk -F '\t' -v list="/result/${kind}s" '
+      awk -F '\t' -v kind="$kind" -v list="/result/${kind}s" '
         $1 == "/ok" && $2 == "literal" && $3 == "true" { ok = 1 }
         $1 == list && $2 == "[" { array = 1 }
-        index($1, list "/") == 1 { occupied = 1 }
+        index($1, list "/") == 1 {
+          depth = split($1, path, "/")
+          seen[path[4]] = 1
+          if (depth == 5 && path[5] == "state" && $2 == "string") state[path[4]] = $3
+        }
         $1 == "/result/truncated" && $3 == "true" { truncated = 1 }
         END {
           if (!ok || !array) exit 2
-          if (occupied) exit 1
+          for (i in seen) {
+            if (kind != "terminal" || state[i] != "exited") exit 1
+          }
           if (truncated) exit 2
         }' <<< "$fields" || status=$?
     else
