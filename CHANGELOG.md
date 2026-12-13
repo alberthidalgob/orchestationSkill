@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0-alpha.9 · 2026-12-13
+
+### Added
+- Wave 11, the orchestrator's state in Orca:
+  - `orca-plugin/orchestrator-status`: an optional Orca plugin. A status bar item shows the super's focus, pile counts and subs; its sidebar panel shows the tree with focus, open tasks, context and limits. The user loads and approves it (`orca plugin dev load`, see its README).
+  - `worktree-meta.sh <super workspace>`: copies each registered sub's status line to its Orca worktree comment. Optional; errors never fail the caller.
+- `templates/gallery/`: 203 pixel icons, the role icons (super, sub, worker) and `pick-icon.mjs`, which suggests an icon from `catalog.json` by keyword with no model call. The 8 earlier icons stay, under the theme "classic".
+
+### Changed
+- `super-bot.md` rule 8: Orca's chat view shows no status line. With the plugin loaded its status bar shows the state; without it a Claude bot ends each reply with the short line, as a Codex bot does.
+- Wave 12, from the super bot's improvement log:
+  - Super bot: Orca may allow only a greeting on the first turn; the role comes on the next one. The owner owns `SOUL.md` (new "Owner's scope and instructions" section in the template); setup reads it back whole and checks the bot's hooks and `statusLine`. A chat question left unanswered when another wake arrives moves to one `needs-you` item. `bot new-chat` runs only after the reply is sent.
+  - The focus follows the conversation: on each owner message the super compares the project with `state/focus.md` and sets it first. Mail from another project goes to the pile and is relayed with its source.
+  - `roles/super.md`: "Spec closed, launch?" before a sub's first launch; read-only research workers before a sub exists; parking and resuming a task (`pile.md`); project status from the sub's report, never from the full test suite.
+  - `orca.sh`: `--body-file` and `--spec-file` paths like `/c/...` are passed to Orca as Windows paths on Git Bash. `orca-failures.md`: never filter the output of commands that create something, plus the Needs you nudge, `ENOENT` paths and the reply hint.
+  - `spec.sh --to <receiver>`, and every spec states the write scope: own worktree or folder only, also through links and junctions. `record.sh` checks a decision's body before taking the lock. `guard.sh` ignores `cd` inside heredocs, PowerShell here-strings and `$'...'` quotes.
+  - `launch.sh --independent` refuses a second sub in a folder where Orca still lists a live agent or terminal; `--replace-dead` overrides it, and the automatic resume uses it after confirming the old session is gone.
+  - `create-sub.sh --icon auto` picks the sub's icon with `pick-icon.mjs`; without Node.js it keeps Orca's default and reports the icon as pending.
+  - `quota.sh` and `usage-limits.md`: only a Claude Code terminal with the skill's status line refreshes the Claude limits file; Orca's chat view does not.
+  - Setup: `codex debug models` lists Codex models; stale Orca repo entries are shown and removed with the owner's OK; the repo id is `result.repo.id`, not the envelope's `id`; a new project gets `CONTRIBUTING.md` as its first task by default.
+
 ## 0.3.0-alpha.8 · 2026-12-04
 
 ### Changed
