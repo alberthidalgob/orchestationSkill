@@ -102,6 +102,10 @@ Within each group, the oldest first. The super can take any item out of order wh
 - **Never in the middle of the focus:** while the user and the super work on the focus, the pile only shows its counts in the status line.
 - To handle an item: `pile.sh show`, then act. Answer the sub through Orca: See communication.md, Messages to subs. A decision goes to the user first. Then `pile.sh close` with the outcome in a few words, and record any decision in `decisions.md` as usual. Reports can be closed several at once.
 
+## Parking a task
+
+The sub stops at a clean point and writes the branch or worktree, what is done and the next step in `reports/tasks/<id>/task.md`. It marks the task `parked` with `record.sh task` and adds a `report` with `pile.sh add` naming the parked task and its resume point. The super shows it as parked with its pile ID and leaves it open. When the owner asks to resume, give the sub the same task ID and resume point. The sub reads the record, marks it in progress and continues. Close the pile item with `pile.sh close` once the sub resumes.
+
 ## The super asks the subs at any time
 
 The super can send any sub a task or a question whenever it wants, in or out of focus (`task-spec.md`). Each question gets an ID, `Q-NNN`, and is listed as open in `state/focus.md` (who, what, when, for which task, and whether it interrupts). Remove the question from `focus.md` when its answer is handled. See communication.md, Messages to subs.
