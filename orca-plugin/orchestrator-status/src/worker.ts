@@ -3,6 +3,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { defaultBash, expandHome, openPanel, runScript, runStatusline } from './process'
 import type { Status } from './protocol'
 import { plainLine, shorten, statusTone } from './status'
+import { readTree } from './tree'
 import { deadSubNames, discoverSuper, localPath, readConfig, readSubs } from './workspace'
 
 const EMPTY: Status = {
@@ -107,7 +108,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   orca.commands.register('orchestrator-status.open', (_args, { signal }) => openPanel(signal))
-  orca.panels.handle('status.get', () => running ?? current)
+  orca.panels.handle('status.tree', async () => readTree(await (running ?? current)))
   tick()
 }
 
