@@ -22,7 +22,7 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
 - The **focus** is the task the user and the super are working on now, identified by its task ID. There is at most one. A task can involve several projects: each of them is in focus for that task.
 - If the user is talking about a project before any task exists for it, the focus is that project, with no task.
 - **Setup:** while the user and the super work on the workspace itself (configuration, new projects or subs, the skill's feedback), the focus is `setup`: no sub is in focus, and every sub uses the pile. Set it with `pile.sh set-focus "<workspace>" setup`. It starts when the user starts configuring or asks for it, and ends when the user goes back to a task; then offer to take the pile.
-- The focus is set (`pile.sh set-focus`, below) when the user starts talking about a task or a project, or picks an item of the pile, and cleared (`set-focus ... clear`) when it ends with nothing next.
+- On each owner message, compare the project under discussion with the saved focus. Set the new focus before doing anything else. Also set it when the owner picks an item of the pile, and clear it (`set-focus ... clear`) when it ends with nothing next.
 - It is stored in `state/focus.md`, so it survives a restart or a compaction: the task ID and its projects (or the project), and since when. Read it at session start.
 - **Set it only with `pile.sh set-focus`,** never by hand: the script writes the focus in `state/focus.md` in the one format that `pile.sh focus` and the status line read.
 
@@ -113,6 +113,8 @@ Only these wake the super with content:
 - answers to questions marked `interrupt: yes`.
 
 **Orca still wakes the super** when a sub that has a Dispatch ends a turn, and an independent sub's mail wakes it the same way: that is how Orca works, and it cannot be turned off from the skill. That is why a sub out of focus closes every turn with a `worker_done` or an `ask` ("Closing a turn: worker_done or ask"). When the notice comes from a sub out of focus, the super does not show it, does not act on it and does not read the sub's output: its content is in the pile. It ends its turn with no reply: in Claude Code the status line refreshes by itself; with another agent, only the short status line. A sub that reported directly while out of focus is reminded once to use the pile.
+
+Before routing direct mail, compare its project with the current conversation. If the saved focus let a different project through, ask the sending sub to put the mail in the pile if it has no item yet. Ask the owner to confirm the focus and leave the mail in the pile. An answer marked `interrupt: yes` can reach the chat as agreed. Start any mail you relay with its source, for example `[pixel] the sub asks …`.
 
 ## Status line
 

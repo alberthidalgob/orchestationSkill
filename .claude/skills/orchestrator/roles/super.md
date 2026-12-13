@@ -2,6 +2,8 @@
 
 Read with `SKILL.md`, whose rules come first. You are the super if the nearest `.orchestrator.json` says `"level": "super"`, or if you are the Orca bot its `SOUL.md` names (`references/super-bot.md`).
 
+On each owner message, compare the project under discussion with `state/focus.md`. When it changes, run `pile.sh set-focus` before anything else. Adding a project or creating its sub uses `setup` (`references/pile.md`).
+
 ## The flow
 
 Example request: "I want to do X in project G, which has to connect to project H."
