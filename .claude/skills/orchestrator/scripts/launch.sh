@@ -3,7 +3,7 @@
 # "When the usage limit stops everything").
 #
 #   launch.sh <your folder> [--essential] [--no-resume] [--provider P] <worker-start arguments...>
-#   launch.sh <your folder> --independent [--essential] [--no-resume] [--provider P]
+#   launch.sh <your folder> --independent [--replace-dead] [--essential] [--no-resume] [--provider P]
 #     --agent A --worktree W (--spec-file F | --prompt TEXT) [--model M] [--effort E]
 #
 # Each agent has its own limit and its own reset, so a start is checked only against the
@@ -51,23 +51,25 @@
 # The lock records its owner and is reclaimed when its owner dies.
 
 here=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: launch.sh <your folder> [--independent] [--essential] [--no-resume] [--provider P] <start arguments...> (see the header)" >&2; exit 2; }
+usage() { echo "usage: launch.sh <your folder> [--independent [--replace-dead]] [--essential] [--no-resume] [--provider P] <start arguments...> (see the header)" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 dir=${1//$'\r'/}; dir=${dir//\\//}; shift
 # "." or a relative folder resolves against the current directory.
 resolved=$(CDPATH= cd -P -- "$dir" 2>/dev/null && pwd) || { echo "launch.sh: no such folder: $dir" >&2; exit 2; }
 dir=$resolved
-essential=0; noresume=0; independent=0; prov=""
+essential=0; noresume=0; independent=0; replace_dead=0; prov=""
 while :; do
   case "$1" in
     --essential) essential=1; shift ;;
     --no-resume) noresume=1; shift ;;
     --independent) independent=1; shift ;;
+    --replace-dead) replace_dead=1; shift ;;
     --provider) [ $# -ge 2 ] || usage; prov=$2; shift 2 ;;
     *) break ;;
   esac
 done
 [ $# -ge 1 ] || usage
+[ "$replace_dead" = 0 ] || [ "$independent" = 1 ] || usage
 start=("$@")   # copy the arguments so only the queued command rewrites paths
 
 flat() { tr -d '\r\n' < "$1"; }
@@ -232,6 +234,41 @@ bash "$here/lock.sh" take "$lock" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid $$ ||
 trap 'if [ -n "${retry_tmp:-}" ]; then rm -f -- "$retry_tmp/spec" "$retry_tmp/stderr"; rmdir -- "$retry_tmp"; fi
       bash "$here/lock.sh" drop "$lock" --pid $$' EXIT
 trap 'exit 1' HUP INT TERM
+
+check_independent_folder() {
+  local kind answer fields status
+  for kind in agent terminal; do
+    status=0
+    if answer=$(bash "$here/orca.sh" "$dir" --whole "$kind" list --environment local --worktree "$worktree") &&
+        fields=$(printf '%s\n' "$answer" | awk -f "$here/json-fields.awk"); then
+      awk -F '\t' -v list="/result/${kind}s" '
+        $1 == "/ok" && $2 == "literal" && $3 == "true" { ok = 1 }
+        $1 == list && $2 == "[" { array = 1 }
+        index($1, list "/") == 1 { occupied = 1 }
+        $1 == "/result/truncated" && $3 == "true" { truncated = 1 }
+        END {
+          if (!ok || !array) exit 2
+          if (occupied) exit 1
+          if (truncated) exit 2
+        }' <<< "$fields" || status=$?
+    else
+      status=2
+    fi
+    case "$status" in
+      0) ;;
+      1)
+        printf 'launch.sh: refusing a second independent sub in %s: Orca still lists an existing %s session. Use --replace-dead only after checking that the old session cannot resume.\n' "$worktree" "$kind" >&2
+        return 1 ;;
+      *)
+        printf 'launch.sh: could not verify the Orca %s inventory for %s.\n' "$kind" "$worktree" >&2
+        return 1 ;;
+    esac
+  done
+}
+
+if [ "$independent" = 1 ] && [ "$replace_dead" = 0 ]; then
+  check_independent_folder || exit 1
+fi
 
 verdict() { # verdict <what> <percent> <kind>: 0 go, 3 refused
   local what=$1 p=$2 kind=$3

@@ -34,8 +34,10 @@ case "$1 $2" in
   'agent launch')
     echo '{"ok":true,"result":{"outcome":{"kind":"terminal","handle":"term_s","paneKey":"tab:leaf"},"operationId":"op_s"}}' ;;
   'agent list')
+    if [ "$3" = --environment ]; then echo '{"ok":true,"result":{"agents":[]}}'; exit 0; fi
     if [ -e "$LOCK" ]; then echo held >> "$STUB/lock-during-list"; fi
     echo '{"ok":true,"result":{"agents":[{"paneKey":"tab:leaf","orcaSessionId":"id_s"}]}}' ;;
+  'terminal list') echo '{"ok":true,"result":{"terminals":[]}}' ;;
   'automations list') echo '{"ok":true,"result":{"automations":[]}}' ;;
   'automations create')
     echo '{"ok":true,"result":{"automation":{"id":"cccccccc-cccc-cccc-cccc-cccccccccccc"}}}' ;;
