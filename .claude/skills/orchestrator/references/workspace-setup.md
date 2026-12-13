@@ -88,7 +88,7 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
     Tell the user that this new session is the super-orchestrator, and that the current session is not: its role comes from where it was started. If Orca is not available, tell the user to open Claude Code in the workspace by hand.
 
-    - For a super bot, the user can load the plugin from the skill repository to see the state in Orca's chat views. [Orchestrator Status setup](../../../../orca-plugin/orchestrator-status/README.md)
+    - For a super bot, the user can load the plugin to see the state in Orca's chat views. The skill repository's `orca-plugin/orchestrator-status/` folder has the plugin and a README with the load commands.
 
 ## Adding a project
 
