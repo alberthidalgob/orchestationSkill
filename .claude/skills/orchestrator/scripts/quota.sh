@@ -61,7 +61,7 @@ claude_limits() {
   done < "$file"
 
   if [ "$printed" = 0 ] && [ "$age" -gt 18000 ]; then
-    echo "quota.sh: claude limits file is stale (written $(iso_utc "$mtime"))" >&2
+    echo "quota.sh: claude limits file is stale (written $(iso_utc "$mtime")). A Claude Code terminal with the skill's status line refreshes it." >&2
     return 1
   fi
   [ "$read_window" = 1 ] || { echo "quota.sh: no Claude usage readings in $file" >&2; return 1; }

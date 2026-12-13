@@ -17,6 +17,8 @@ A usage limit can stop every session of the agent at once. Claude Code prints "l
 
    Claude's quota comes from the status-line file. Codex's comes only from its newest rollout in the last 5 hours, so it is `unknown` before the first run of the day when there is no recent rollout. Antigravity has no quota source. `unknown` means the quota is unmeasured. Launch and watch the first answer for a limit message. Handle a stop mid-work as below. For exit 3, see [Resuming on its own](#resuming-on-its-own).
 
+   Claude Code refreshes `orchestrator-claude-limits` when it runs the skill's status line with rate-limit data. Orca chat view leaves this file untouched.
+
 2. **When a session reports the limit**, stop new starts on that provider. A start refused by `launch.sh` reports whether it was queued. For a task stopped mid-work, the orchestrator that sees the stop writes the checkpoint in its own folder (the owner folder below) and requests one wake: the super for a sub it dispatched, a sub for its workers, and a sub for its own task when it runs as an independent session. A stopped worker writes nothing; it reports the stop and its orchestrator runs `hit`.
 
    ```bash
