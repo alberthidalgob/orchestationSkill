@@ -11,6 +11,7 @@ The user creates the bot in Orca (it cannot be created from a terminal: `orca bo
 3. Start its Home Chat again so it reads both: `bash "{skill folder}/scripts/orca.sh" "{workspace}" bot new-chat --bot "<name>"`.
 4. Add `"bot": "<name>"` (the bot's name in Orca) to the workspace's `.orchestrator.json` and commit it: `scripts/resume.sh` reads it to schedule the usage-limit wake in the bot's chat. A terminal super has no such field. The user tells it, in its chat, to take the super role. It checks the lock, takes it if it is free or gone, and records the decision.
 5. It turns every question to the user that `state/focus.md` lists as open into a `needs-you` item, and writes the item number next to it: a question asked in a terminal super's conversation does not reach the bot's chat.
+6. Offer the `orchestrator-status` plugin, unless a recorded decision already settles it (`workspace-setup.md`, "Offer the status plugin"). The user approves it.
 
 **Its avatar.** The default is `templates/avatar-orca-pixel.png` (pixel art: an orca conducting Claude, Codex and Gemini from a podium; `.svg` next to it), chosen by the user. `templates/avatar-euler.png` is an alternative, and so is any picture of the user's. A new bot starts with one of Orca's mascots (`bot.json`: `"avatar": "mascot:…"`), and no `orca bot` command sets an avatar. Verified with the user (Orca 1.4.266):
 

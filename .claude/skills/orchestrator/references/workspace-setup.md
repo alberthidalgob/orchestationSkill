@@ -90,7 +90,13 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
     Tell the user that this new session is the super-orchestrator, and that the current session is not: its role comes from where it was started. If Orca is not available, tell the user to open Claude Code in the workspace by hand.
 
-    - For a super bot, the user can load the plugin to see the state in Orca's chat views. The skill repository's `orca-plugin/orchestrator-status/` folder has the plugin and a README with the load commands.
+    - **Offer the status plugin** for a super bot. Orca's chat views show no status line. The optional `orchestrator-status` plugin shows the state in Orca's status bar and in a panel. Find the skill's checkout with `git -C "{skill folder}" rev-parse --show-toplevel`. The plugin is in its `orca-plugin/orchestrator-status/` folder. Without a checkout, point the user to that folder in the skill's repository and its README, and skip the steps below.
+      1. Show the user what it asks for: `bash "{skill folder}/scripts/orca.sh" "{workspace}" plugin inspect "<checkout>/orca-plugin/orchestrator-status" --json`. Explain its execution and capabilities in plain words.
+      2. With the user's OK, load it: `bash "{skill folder}/scripts/orca.sh" "{workspace}" plugin dev load "<checkout>/orca-plugin/orchestrator-status" --json`. Orca adds the folder to its development plugins and answers `approval_required` (exit 3) with the approval command and its fingerprint. Exit 3 is the expected answer here. Nothing in the plugin runs before approval.
+      3. Give the user that approval command to run. Never run `--approve` yourself: the approval is the user's own check of the plugin's access.
+      4. Check that `orca.sh "{workspace}" plugin list --json` lists `local.orchestrator-status` with `needsReconsent` false. Orca reloads it when the checkout's files change. New access asks for approval again.
+
+      Record the user's choice as a decision. Without the plugin, a Claude bot in chat ends each reply with the short line (`pile.md`).
 
 ## Adding a project
 
