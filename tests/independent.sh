@@ -35,6 +35,14 @@ case "$1 $2" in
     printf '%s' "$2" > "$STUB/prompt"
     echo '{"ok":true,"result":{"outcome":{"kind":"terminal","handle":"term_sub","paneKey":"tab:leaf"},"worktreeId":"folder_1","receipt":{"mode":"terminal","preferred":"terminal"},"prompt":{"delivery":"submit","outcome":"handed-to-terminal"},"placement":{"groupId":"group_1"},"operationId":"op_sub"}}' ;;
   'agent list')
+    if [ "$3" = --environment ]; then
+      case "${PREFLIGHT_MODE:-}" in
+        agent) echo '{"ok":true,"result":{"agents":[{"orcaSessionId":"id_paneless","state":"done"}]}}' ;;
+        truncated) echo '{"ok":true,"result":{"agents":[],"truncated":true}}' ;;
+        *) echo '{"ok":true,"result":{"agents":[]}}' ;;
+      esac
+      exit 0
+    fi
     case "${LIST_MODE:-}" in
       unavailable) echo '{"ok":true,"result":{"agents":[],"truncated":true}}'; exit 0 ;;
       empty) echo '{"ok":true,"result":{"agents":[]}}'; exit 0 ;;
@@ -66,8 +74,18 @@ case "$1 $2" in
   'orchestration worker-show')
     echo '{"ok":true,"result":{"dispatchId":"ctx_legacy","terminal":"term_legacy","liveness":"live"}}' ;;
   'terminal list')
+    if [ "${3:-}" = --environment ] && [ "${5:-}" = --worktree ]; then
+      case "${PREFLIGHT_MODE:-}" in
+        terminal) echo '{"ok":true,"result":{"terminals":[{"handle":"term_idle","state":"idle"}]}}' ;;
+        exited) echo '{"ok":true,"result":{"terminals":[{"handle":"term_gone","state":"exited"}]}}' ;;
+        unavailable) exit 7 ;;
+        *) echo '{"ok":true,"result":{"terminals":[]}}' ;;
+      esac
+      exit 0
+    fi
     case "${TERMINALS_MODE:-}" in
       empty) echo '{"ok":true,"result":{"terminals":[]}}'; exit 0 ;;
+      exited) echo '{"ok":true,"result":{"terminals":[{"handle":"term_gone","state":"exited"}]}}'; exit 0 ;;
       truncated) echo '{"ok":true,"result":{"terminals":[],"truncated":true}}'; exit 0 ;;
       new-handle) echo '{"ok":true,"result":{"terminals":[{"handle":"term_reopened","tabId":"tab","leafId":"leaf"}]}}'; exit 0 ;;
     esac
@@ -90,7 +108,11 @@ mkdir -p "$sub/state" "$ws/state"
 printf '%s\n' '{"level":"super","bot":"stub"}' > "$ws/.orchestrator.json"
 spec="$ws/task with spaces.md"
 printf 'a "quoted" line\r\n--keep-open is prompt text\r\n\r\n' > "$spec"
-launch() { bash "$scripts/launch.sh" "$ws" --independent --agent claude --worktree "path:$sub" "$@"; }
+launch() {
+  local -a options=()
+  if [ "${1:-}" = --replace-dead ]; then options+=("$1"); shift; fi
+  bash "$scripts/launch.sh" "$ws" --independent "${options[@]}" --agent claude --worktree "path:$sub" "$@"
+}
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 calls() { grep -c -F -- "$1" "$STUB/calls" || true; }
 
@@ -100,11 +122,33 @@ grep -Fxq 'session-id: id_sub' <<< "$out" || fail 'session was not matched by pa
 [ "$(calls 'agent launch')" = 1 ] && [ "$(calls "agent list --json --worktree path:$sub")" = 2 ] || fail 'expected one launch and two scoped polls'
 tr -d '\r' < "$spec" | cmp - "$STUB/prompt" || fail 'spec text changed'
 grep -Fq -- '--model example --effort high' "$STUB/calls" || fail 'model or effort missing'
+for kind in agent terminal; do
+  grep -Fxq "$kind list --environment local --worktree path:$sub --json" "$STUB/calls" ||
+    fail "$kind inventory was not scoped to the sub folder and local host"
+done
+
+for mode in agent terminal truncated unavailable; do
+  : > "$STUB/calls"
+  if out=$(PREFLIGHT_MODE=$mode launch --prompt 'duplicate sub' 2>&1); then fail "launched with $mode inventory"; fi
+  [ "$(calls 'agent launch')" = 0 ] || fail "a refused start reached Orca"
+  case "$mode" in
+    agent|terminal) grep -Fq "still lists an existing $mode session" <<< "$out" || fail "missing occupied-folder error" ;;
+    *) grep -Fq 'could not verify' <<< "$out" || fail "missing inventory error" ;;
+  esac
+done
+: > "$STUB/calls"
+out=$(PREFLIGHT_MODE=exited launch --prompt 'exited terminal only')
+grep -Fxq 'session-id: id_sub' <<< "$out" && [ "$(calls 'agent launch')" = 1 ] ||
+  fail 'an exited terminal blocked an independent start'
+
+: > "$STUB/calls"
+out=$(PREFLIGHT_MODE=agent launch --replace-dead --prompt 'confirmed dead')
+grep -Fxq 'session-id: id_sub' <<< "$out" && [ "$(calls 'agent launch')" = 1 ] || fail '--replace-dead did not allow one launch'
 
 : > "$STUB/calls"
 out=$(LIST_MODE=pending launch --prompt 'still starting')
 grep -Fxq "session-id: pending (orca agent list --worktree path:$sub)" <<< "$out" || fail 'missing pending ID'
-[ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'agent list')" = 5 ] || fail 'pending launched again or did not poll'
+[ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'agent list --json')" = 5 ] || fail 'pending launched again or did not poll'
 
 : > "$STUB/calls"
 out=$(launch --prompt local-only --environment local)
@@ -127,7 +171,7 @@ out=$(LAUNCH_MODE=lost launch --prompt /clear --model example) || rc=$?
 grep -Fq -- 'Retry from the same directory and host: MSYS_NO_PATHCONV=1 orca agent launch' <<< "$out" || fail 'missing retry command'
 grep -Fq -- '--prompt /clear' <<< "$out" || fail 'retry changed the prompt'
 grep -Fq -- '--retry-launch op_lost' <<< "$out" || fail 'retry needs the original operation'
-[ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'agent list')" = 0 ] || fail 'lost reply retried or queried'
+[ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'agent list --json')" = 0 ] || fail 'lost reply retried or queried'
 
 : > "$STUB/calls"
 out=$(LAUNCH_MODE=unknown launch --prompt 'same task' --model stale --effort high)
@@ -143,6 +187,9 @@ replay() { bash "$scripts/resume.sh" "$ws" --run claude; }
 
 : > "$STUB/calls"
 refuse
+if out=$(PREFLIGHT_MODE=agent launch --prompt 'occupied under quota' 2>&1); then fail 'occupied folder launched under quota'; fi
+grep -Fq 'still lists an existing agent session' <<< "$out" && [ ! -e "$queue" ] ||
+  fail 'occupied folder queued a launch under quota'
 rc=0
 out=$(cd "$ws" && launch --spec-file "$(basename "$spec")") || rc=$?
 [ "$rc" = 3 ] && grep -q '^resume-at: ' <<< "$out" || fail 'refusal did not queue a wake'
@@ -207,10 +254,16 @@ TERMINAL=term_sub PANE=tab:leaf hit reopened id_sub --spec-file "$spec" >/dev/nu
 LIST_MODE=empty TERMINALS_MODE=new-handle wake reopened >/dev/null
 [ "$(calls 'orchestration send --to term_reopened --type status')" = 1 ] && [ "$(calls 'agent launch')" = 0 ] || fail 'recorded pane did not locate its reopened terminal'
 
-: > "$STUB/calls"
-TERMINAL=term_gone hit terminal-gone id_gone --spec-file "$spec" >/dev/null
-TERMINALS_MODE=empty wake terminal-gone >/dev/null
-[ "$(calls 'terminal list')" = 1 ] && [ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] || fail 'confirmed missing terminal did not cause one replacement'
+for mode in empty exited; do
+  : > "$STUB/calls"
+  task="terminal-$mode"
+  TERMINAL=term_gone hit "$task" id_gone --spec-file "$spec" >/dev/null
+  out=$(TERMINALS_MODE=$mode PREFLIGHT_MODE=$mode wake "$task")
+  grep -Fq 'new independent session' <<< "$out" || fail "confirmed $mode terminal did not resume"
+  [ "$(calls 'terminal list')" = 1 ] && [ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] ||
+    fail "confirmed $mode terminal did not cause one replacement with --replace-dead"
+  [ "$(checkpoint_field "$task" session)" = id_sub ] || fail "replacement session ID was not recorded for $mode terminal"
+done
 
 : > "$STUB/calls"
 hit transient id_sub --spec-file "$spec" >/dev/null
@@ -222,7 +275,7 @@ hit gone id_gone --prompt 'original inline spec' >/dev/null
 out=$(wake gone)
 grep -Fq 'new independent session' <<< "$out" || fail 'missing session was not replaced'
 [ "$(calls 'agent launch')" = 1 ] && [ "$(calls 'orchestration send')" = 0 ] && [ "$(calls 'worker-start')" = 0 ] || fail 'replacement routed incorrectly'
-[ "$(calls 'agent list')" = 3 ] || fail 'untracked terminal was replaced without two complete misses and a launch lookup'
+[ "$(calls 'agent list --json')" = 3 ] || fail 'untracked terminal was replaced without two complete misses and a launch lookup'
 grep -Fq $'previous_session\tid_gone' "$(checkpoint gone)" && grep -Fxq $'session\tid_sub' "$(checkpoint gone)" || fail 'replacement ID was not saved'
 grep -Fxq 'original inline spec' "$STUB/prompt" && grep -Fq -- '- next: mail the checkpoint' "$STUB/prompt" || fail 'replacement prompt lost the original or continuation'
 

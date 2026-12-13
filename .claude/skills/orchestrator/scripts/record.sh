@@ -214,6 +214,17 @@ flush_all() { # flush_all <folder>: replay stranded .flushing.<dead pid> files, 
   [ "$bad" = 0 ] && [ "$nocommit" = 0 ]
 }
 
+# Check decision input before taking the lock or flushing earlier records.
+if [ "$cmd" = decision ]; then
+  [ $# -eq 5 ] || die "usage: record.sh decision <folder> <task ID> \"<title>\" \"<decided by>\" <yes|no>  (body on stdin)"
+  case "$5" in yes|no) ;; *) die "correction must be yes or no, not '$5'" ;; esac
+  taskid "$2"
+  [ -t 0 ] && die "write the decision's fields on stdin (Context, Proposed, User chose, Decision, Reason...)"
+  body=$(tr -d '\r') || die "cannot read decision body"
+  [[ "$body" == *[![:space:]]* ]] || die "empty decision body"
+  printf '%s\n' "$body" | grep -q '^- Correction:' && die "do not put '- Correction:' in the body: it comes from the argument"
+fi
+
 # Everything that writes runs inside the lock; the flush's own replays (RECORD_LOCK_HELD) run
 # inside their parent's. A direct write flushes the queue first, so rows land in order.
 lfa=
@@ -243,12 +254,6 @@ if [ "$queue" = 1 ]; then
   d=$(folder "$fa"); mkdir -p "$d/state" || die "cannot create $d/state"
   q="$d/state/pending-records"; id="q$(date +%s)-$$-$RANDOM"   # every row has a stable id
   if [ "$cmd" = decision ]; then
-    [ $# -eq 5 ] || die "usage: record.sh --queue decision <folder> <task ID> \"<title>\" \"<decided by>\" <yes|no>  (body on stdin)"
-    case "$5" in yes|no) ;; *) die "correction must be yes or no, not '$5'" ;; esac
-    taskid "$2"
-    [ -t 0 ] && die "write the decision's fields on stdin (Context, Proposed, User chose, Decision, Reason...)"
-    body=$(cat | tr -d '\r'); [ -n "$body" ] || die "empty decision body"
-    printf '%s\n' "$body" | grep -q '^- Correction:' && die "do not put '- Correction:' in the body: it comes from the argument"
     id=$(next_id "$d"); mkdir -p "$d/state/pending-records.d" || die "cannot create $d/state/pending-records.d"
     printf '%s\n' "$body" > "$d/state/pending-records.d/$id.body" || die "cannot write the decision body"
   fi
@@ -283,14 +288,7 @@ case "$cmd" in
     ;;
 
   decision)
-    [ $# -eq 5 ] || die "usage: record.sh decision <folder> <task ID> \"<title>\" \"<decided by>\" <yes|no>  (body on stdin)"
     d=$(folder "$1"); task=$2; title=$3; by=$4; corr=$5
-    case "$corr" in yes|no) ;; *) die "correction must be yes or no, not '$corr'" ;; esac
-    taskid "$task"
-    [ -t 0 ] && die "write the decision's fields on stdin (Context, Proposed, User chose, Decision, Reason...)"
-    body=$(cat | tr -d '\r')
-    [ -n "$body" ] || die "empty decision body"
-    printf '%s\n' "$body" | grep -q '^- Correction:' && die "do not put '- Correction:' in the body: it comes from the argument"
     # Only entry headers count: a citation such as super/D-015 in a text is not this folder's number.
     id=${RECORD_ID:-$(next_id "$d")}
     t=$(now)

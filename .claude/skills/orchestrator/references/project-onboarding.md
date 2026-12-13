@@ -112,7 +112,8 @@ A new repository has no rules, docs or tests to map:
 - Set `status: none` in the `tests` and `promotion` blocks (checked, nothing there yet), with `null` for every command and empty lists. `{}` would read as "onboarding not done".
 - Each absence that matters (no tests, no CI, no rule files) is a known issue of the project, not a gap of the map.
 - The fingerprints have only the tree line (`memory.md`).
-- The first change defines the stack, the test framework and the docs layout in its design phase. After it, rebuild the map, set the blocks to `onboarded`, and the user approves the classification again.
+- By default, propose writing `CONTRIBUTING.md` as the first task through the super. The owner can decline.
+- The first implementation change defines the stack, the test framework and the docs layout in its design phase. After it, rebuild the map, set the blocks to `onboarded`, and the user approves the classification again.
 
 ## Approval and upkeep
 

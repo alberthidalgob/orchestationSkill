@@ -68,6 +68,21 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 grep -A1 -x -- '--environment' "$ORCA_ARGS" | grep -qx local || fail "missing local environment"
 
+file="$scratch/path with spaces.md"
+expected_file=$file
+case "$OSTYPE" in msys*|cygwin*) expected_file=$(cygpath -m -- "$file") ;; esac
+for flag in --body-file --spec-file; do
+  command=(orchestration send)
+  [ "$flag" != --spec-file ] || command=(orchestration worker-start)
+  wrap "${command[@]}" "$flag" "$file" > /dev/null
+  grep -A1 -Fx -- "$flag" "$ORCA_ARGS" | grep -Fxq -- "$expected_file" || fail "$flag path was not forwarded"
+  wrap "${command[@]}" "$flag=$file" > /dev/null
+  grep -Fxq -- "$flag=$expected_file" "$ORCA_ARGS" || fail "$flag equals-form path was not forwarded"
+done
+wrap orchestration send --body "--body-file=$file" --body-file 'relative name.md' > /dev/null
+grep -Fxq -- "--body-file=$file" "$ORCA_ARGS" || fail "body text was treated as a file argument"
+grep -Fxq 'relative name.md' "$ORCA_ARGS" || fail "relative path changed"
+
 printf '{"ok":true,"message":"before \\"quote\\" %s tail","state":"ready"}\n' "$long" > "$ORCA_RESULT"
 out=$(wrap orchestration send --type status)
 [[ "$out" == *'message="before \"quote\" '*...*'state="ready"'* ]] || fail "long message was not truncated"

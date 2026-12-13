@@ -18,7 +18,11 @@ printf '\t{\t\n/name\tstring\tBOM input\n/nested\t[\t\n/nested/0\tliteral\ttrue\
 cmp -s "$scratch/fields" "$scratch/expected" || fail "BOM input did not produce the expected fields"
 
 printf '%s\n' '{"name":"sender","blind":"instructed","tests":{"test_paths":["tests/check.sh"],"test_docs":[{"path":"private.md"}]}}' > "$ws/.orchestrator.json"
-spec() { bash "$scripts/spec.sh" "$1" "$ws" demo; }
+spec() { local kind=$1; shift; bash "$scripts/spec.sh" "$kind" "$ws" demo "$@"; }
+spec generic | grep -Fxq '**To** generic worker' || fail "default spec receiver changed"
+spec generic --to 'sub savings' --out "$scratch/sub spec.md"
+grep -Fxq '**To** sub savings' "$scratch/sub spec.md" || fail "custom spec receiver was not written"
+if spec generic --to >/dev/null 2>&1; then fail "spec accepted --to without a receiver"; fi
 code=$(spec review-code)
 tests=$(spec review-tests)
 neutral=$(spec review)

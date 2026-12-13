@@ -23,6 +23,7 @@ When two rules disagree, the higher one wins:
 
 ## Security
 
+- **Write scope.** Subs and workers write only inside their own worktree or folder, including through links and junctions. Keep writes out of other repositories and the skill. A default target outside the folder needs the owner's OK before use.
 - **Secrets never travel.** Never read, print, copy or summarize secrets: `.env` files, keys, tokens, passwords, certificates, connection strings. Never put one in a specification, a report, a note, a memory file or a commit. If a task needs one, the worker gets it from where the project keeps it, never from you.
 - **If a secret appears** in a file, an output or a message, do not repeat it: record a known issue saying where it was found, without its value, and tell the user (the sub through the super).
 - **Production is the user's.** Reading or writing production data, production databases or production services needs the user's OK every time, also in autonomous mode. So does anything that needs credentials the session does not already have.

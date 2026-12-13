@@ -15,6 +15,21 @@ newdir() { n=$((n + 1)); dir="$scratch/o $n"; mkdir -p "$dir"; echo '{}' > "$dir
 decide() { printf 'ctx %s\n' "$2" | bash "$rec" "${@:3}" decision "$dir" "$1" "title $2" me no; }
 count() { grep -c -- "$1" "$2" 2>/dev/null || true; }
 
+newdir
+bad_body() {
+  local err
+  if err=$(bash "$rec" "$@" decision "$dir" T-1 "empty" me no 2>&1); then fail "accepted an empty decision body"; fi
+  [[ "$err" == *'empty decision body'* ]] || fail "missing empty-body error: $err"
+}
+bad_body --queue </dev/null
+[ ! -e "$dir/state" ] || fail "empty queued decision created state"
+bash "$rec" --queue task "$dir" T-1 open "queued task" demo || fail "could not queue a task"
+printf ' \r\n\t' | bad_body || fail "blank direct decision did not fail before writing"
+[ "$(bash "$rec" pending "$dir")" = 1 ] && [ ! -e "$dir/state/tasks.md" ] && [ ! -e "$dir/reports" ] ||
+  fail "empty direct decision flushed queued status"
+err=$(bash "$rec" decision "$dir" </dev/null 2>&1) && fail "accepted an incomplete decision"
+[[ "$err" == *'body on stdin'* ]] || fail "decision usage omitted stdin"
+
 # 1. two records in parallel, four times: distinct IDs, no commit failure, every row present
 newdir
 for i in 1 2 3 4; do

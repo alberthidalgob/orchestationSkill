@@ -87,15 +87,29 @@ session_terminal() {
     }'
 }
 
-parse_send() {
-  local i
+parse_args() {
+  local i arg value prefix
   for ((i=2; i<${#args[@]}; i++)); do
-    case "${args[i]}" in
+    arg=${args[i]}
+    case "$arg" in
       --) break ;;
       --to) i=$((i + 1)); send_to=$i; to_prefix= ;;
       --to=*) send_to=$i; to_prefix=--to= ;;
-      --body-file) i=$((i + 1)); body_file=${args[i]} ;;
-      --body-file=*) body_file=${args[i]#*=} ;;
+      --body-file|--body-file=*|--spec-file|--spec-file=*)
+        prefix=
+        if [[ "$arg" == *=* ]]; then
+          prefix=${arg%%=*}=
+          value=${arg#*=}
+        else
+          i=$((i + 1))
+          [ "$i" -lt "${#args[@]}" ] || break
+          value=${args[i]}
+        fi
+        if [[ "$value" == /* && ( "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ) ]]; then
+          value=$(cygpath -m -- "${value//$'\r'/}") || return 1
+        fi
+        args[i]="$prefix$value"
+        case "$arg" in --body-file|--body-file=*) body_file=$value ;; esac ;;
       --on|--on-client|--pairing-code) i=$((i + 1)); local_send=0 ;;
       --on=*|--on-client=*|--pairing-code=*) local_send=0 ;;
       --help|--help=*) local_send=0 ;;
@@ -104,7 +118,9 @@ parse_send() {
       --environment=*) local_send=0 ;;
       --chat|--item|--file|--run|--from|--subject|--body|--type|--priority|\
       --thread-id|--payload|--task-id|--dispatch-id|--dispatch-capability|--retry-request|--outcome|\
-      --files-modified|--report-path|--phase) i=$((i + 1)) ;;
+      --files-modified|--report-path|--phase|--id|--delivery|--for|--spec|--task|--agent|--worktree|\
+      --terminal|--model|--effort|--task-title|--deps|--parent|--name|--repo|--base-branch|\
+      --display-name|--comment|--setup|--retry-of|--timeout-ms|--surface|--prompt) i=$((i + 1)) ;;
     esac
   done
 }
@@ -118,8 +134,8 @@ run_orca() {
 }
 
 send_to=; to_prefix=; body_file=; session=; send_input=; local_send=1
+parse_args || exit 1
 if [ "${1:-} ${2:-}" = 'orchestration send' ]; then
-  parse_send
   [ -z "$send_to" ] || session=${args[send_to]#"$to_prefix"}
   if [[ "$session" == orca_session_id:?* ]] && [ "$body_file" = - ]; then
     # Keep the stdin body available if the recipient needs a second attempt.

@@ -81,7 +81,7 @@ check claude "$weekly"$'\n'"$other"
 mtime=$((now - 691200))
 set_mtime "$mtime" "$limits"
 written=$(date -u -d "@$mtime" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$mtime" +%Y-%m-%dT%H:%M:%SZ)
-check_error 1 "quota.sh: claude limits file is stale (written $written)" claude
+check_error 1 "quota.sh: claude limits file is stale (written $written). A Claude Code terminal with the skill's status line refreshes it." claude
 
 if grep -qw xargs "$quota"; then fail 'quota.sh uses xargs'; fi
 check_error 1 'quota.sh: antigravity quota not readable without a model turn' antigravity --model claude-x

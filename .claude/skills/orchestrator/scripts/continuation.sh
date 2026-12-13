@@ -763,7 +763,7 @@ new_independent_session() {
   if ! read_argv "$(value "$file" argv)"; then
     before_start_failed "$file" "$task" 'missing or invalid independent launch arguments'
   fi
-  start=(--independent "${start[@]}")
+  start=(--independent --replace-dead "${start[@]}")
   append_checkpoint "$file" "$task" || before_start_failed "$file" "$task" 'could not prepare the resume spec'
   start_from_checkpoint "$file" "$task"; rc=$?
   id=$(printf '%s\n' "$out" | sed -n 's/^session-id: \([^ ]*\).*$/\1/p')

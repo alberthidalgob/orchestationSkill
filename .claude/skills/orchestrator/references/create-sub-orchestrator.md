@@ -15,6 +15,8 @@ Only the super-orchestrator does this.
    ```
    bash "{skill folder}/scripts/create-sub.sh" "{workspace}" "{sub name}" "{project path}" ["{project name}"] --icon "{absolute PNG path}"
    ```
+   In autonomous mode or with the owner's approval for automatic icons, use `--icon auto`. In other cases, show the picker suggestion and confirm it with the owner. Automatic selection uses the sub name and project name and prints its choice. If Node.js is unavailable or the picker fails, the script uses Orca's default and reports why the icon is pending.
+
    Pass `--no-icon` when the user explicitly chooses the default or defers selection. A supplied PNG must be a real PNG of at most 256 KiB. An already staged `icon.png` is kept: if a different PNG is supplied, the script keeps the existing artwork and marks the icon selection as pending. Use `--no-register` if registration must wait, and complete step 4 before launch. The script writes missing skeleton files, commits only the skeleton paths it newly wrote (a rerun leaves unrelated staged changes alone) and lists what it wrote and kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, adjust the inherited `agents` block. For a manual setup, create the same files in `<workspace>\subs\<name>\`:
    - `.orchestrator.json` (template below). Write Windows paths with forward slashes or doubled backslashes, and check that the file parses after writing it (`workspace-setup.md`, step 7),
    - `CONTEXT.md` (template below),
@@ -56,7 +58,7 @@ After the skeleton is created, the folder belongs to the sub. The super no longe
 
 **Checked:** a Claude Code session started in a sub's folder loads its own `AGENTS.md` and `CLAUDE.md`. The skill is found if it is installed for the user in the agent's skills folder (`agent-support.md`).
 
-**Checked:** `orca repo add --kind folder` accepts a folder nested in another registered folder workspace. Such a folder is a project root for Orca, and its entry cannot be removed from the CLI (`orca worktree rm` answers "Cannot delete the project root workspace"): the user removes it in the Orca app (remove the project), which forgets the entry and keeps the folder. Closing a sub does not need it: the entry stays for the next session.
+**Checked:** `orca repo add --kind folder` accepts a folder nested in another registered folder workspace. Orca treats it as a project root. For a stale registration, follow the setup removal steps in `workspace-setup.md`. Closing a sub keeps the entry for the next session.
 
 ## `.orchestrator.json` template (sub)
 
