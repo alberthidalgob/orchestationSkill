@@ -1,0 +1,71 @@
+{
+  "manifestVersion": 2,
+  "id": "orchestrator-status",
+  "name": "Orchestrator Status",
+  "version": "0.1.0",
+  "description": "See the orchestrator's focus, pile and tasks in Orca.",
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "statusBarItems": [
+      {
+        "id": "status",
+        "text": "Orchestrator",
+        "icon": "activity",
+        "alignment": "left",
+        "command": "orchestrator-status.open"
+      }
+    ],
+    "commands": [
+      { "id": "orchestrator-status.open", "title": "Open Orchestrator Status" }
+    ],
+    "settings": [
+      {
+        "key": "workspacePath",
+        "title": "Super workspace path",
+        "description": "Folder containing the super's .orchestrator.json. Leave empty to discover it in Orca.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "bashPath",
+        "title": "Bash path",
+        "description": "Defaults to Git Bash on Windows and bash on Linux and macOS.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "pollSeconds",
+        "title": "Poll interval (seconds)",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 300,
+        "default": 5
+      },
+      {
+        "key": "skillPath",
+        "title": "Orchestrator skill folder",
+        "type": "string",
+        "default": "~/.claude/skills/orchestrator"
+      }
+    ],
+    "panels": [
+      {
+        "id": "orchestrator-status",
+        "title": "Orchestrator Status",
+        "icon": "activity",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "settings:own" },
+    { "kind": "workspace:read" },
+    { "kind": "agent:read" }
+  ]
+}

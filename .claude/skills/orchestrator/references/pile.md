@@ -116,7 +116,9 @@ Only these wake the super with content:
 
 ## Status line
 
-**In Claude Code, the status line is not written in replies**, a Claude bot in Orca's chat included (Orca shows it as a box under the replies; `super-bot.md`, rule 8). `scripts/statusline.sh` draws it under the prompt, in color, from the orchestrator's files: Claude Code runs it (`statusLine` in `.claude/settings.json`, from `templates/claude-settings.json`), so it costs no tokens and is always current. It reads the focus that `pile.sh set-focus` wrote in `state/focus.md`:
+Claude Code draws `statusLine` under the prompt in a terminal view. When it draws the line, never write it by hand. Orca's chat view has no `statusLine`, for a bot or for a session shown as chat. Keep the bot's setting for terminal views and Orca's rate limits (`super-bot.md`, rule 8). When the user has loaded the `orchestrator-status` plugin, its Orca status bar item and panel show the state in chat. Without the plugin, a Claude bot in chat ends each reply with the short line below.
+
+`scripts/statusline.sh` reads the focus that `pile.sh set-focus` wrote in `state/focus.md`.
 
 ```
 super │ ● login-sso (A, B) │ pile: 1 answer · 2 questions (1 waiting) │ off: C, D │ ctx 84k
@@ -125,13 +127,15 @@ sub A │ ● in focus │ tasks: 2 │ ctx 61k
 
 One color per item: the role (red super, orange sub, like their Orca badges), the focus green, the pile cyan (yellow when a sub is waiting), out of focus magenta, the tasks blue, and the session's context grey, yellow past `limits.context.reset` and red past `limits.context.hard` (`context.md`).
 
-**With an agent that has no status line** (Antigravity, Codex), end every reply with one short line in the user's language, and nothing more (no list of the subs out of focus, no explanations): tasks by the short name of their ID (without the date), their projects in brackets.
+**With an agent that has no status line** (Antigravity, Codex, or Claude in chat without the plugin), end every reply with one short line in the user's language, and nothing more (no list of the subs out of focus, no explanations): tasks by the short name of their ID (without the date), their projects in brackets.
 
 ```
 ── login-sso (A, B) · pile: 1 answer · 2 questions (1 waiting) ──
 ```
 
 Empty pile: `── login-sso (A, B) · pile empty ──`. No focus: `── no focus · pile: ... ──`. Focus on a project with no task: `── A (no task) · ... ──`.
+
+When the pile changes, the super may also run `bash "{skill folder}/scripts/worktree-meta.sh" "{workspace}"`. The user then sees each registered sub's short state as its comment in Orca's worktree list.
 
 ## When the focus ends
 

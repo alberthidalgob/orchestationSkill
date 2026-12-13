@@ -9,8 +9,10 @@
 #   sub:   role · in or out of focus · open tasks · context
 #
 # Can also be run by hand: statusline.sh [<orchestrator folder>]
+# Set ORCHESTRATOR_STATUSLINE_READ_ONLY=1 to skip the cache, rate-limit writes and Orca hook.
 # Always exits 0 and prints at most one line.
 
+read_only=${ORCHESTRATOR_STATUSLINE_READ_ONLY:-0}
 input=""
 if [ ! -t 0 ]; then
   if [ "$#" -eq 0 ]; then
@@ -38,7 +40,7 @@ here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 # forwards the rate limits to Orca and prints nothing. Pass it the same input, so both work.
 orca_sl="${USERPROFILE:-$HOME}/.orca/agent-hooks/claude-statusline.cmd"
 forward=0
-if [ -n "$input" ] && [ -n "${ORCA_PANE_KEY:-}" ] && [ -f "$orca_sl" ] && command -v cmd.exe >/dev/null 2>&1; then
+if [ "$read_only" != 1 ] && [ -n "$input" ] && [ -n "${ORCA_PANE_KEY:-}" ] && [ -f "$orca_sl" ] && command -v cmd.exe >/dev/null 2>&1; then
   if command -v timeout >/dev/null 2>&1; then timer=timeout; forward=1
   elif command -v gtimeout >/dev/null 2>&1; then timer=gtimeout; forward=1; fi
 fi
@@ -80,7 +82,7 @@ root=$(bash "$here/pile.sh" root "$dir" 2>/dev/null) || root=""
 if [ -n "$root" ] && CDPATH= cd -- "$root" 2>/dev/null; then
   workspace=1
   transcript=$(field transcript_path | unescape)
-  key=$(cache_key) || key=""
+  if [ "$read_only" != 1 ]; then key=$(cache_key) || key=""; fi
   if [ -n "$key" ] && [ -f "$cache" ] && read_cache 2>/dev/null < "$cache"; then
     printf '%s\n' "$cached_line"
     exit 0
@@ -97,7 +99,7 @@ fi
 
 # Claude's real usage limits, account-wide, for launch.sh: one line per window,
 # "<window> <used %> <resets_at>", in ${CLAUDE_CONFIG_DIR:-~/.claude}/orchestrator-claude-limits.
-if [[ "$flat_input" == *'"rate_limits"'* ]]; then
+if [ "$read_only" != 1 ] && [[ "$flat_input" == *'"rate_limits"'* ]]; then
   flatin=${flat_input// /}
   rl=""
   for w in five_hour seven_day; do
