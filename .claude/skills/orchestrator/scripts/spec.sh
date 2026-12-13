@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
 # spec.sh: fill the fixed parts of a worker specification (references/task-spec.md).
 #
-#   spec.sh <spec|tests|code|verify|review-tests|review-code|review|generic> <folder> <task ID> [--out <file>]
+#   spec.sh <spec|tests|code|verify|review-tests|review-code|review|generic> <folder> <task ID> [--out <file>] [--to <receiver>]
 #
 # Prints the specification unless --out is given. Edit only the marked task section.
 
 set -eu
 die() { printf 'spec.sh: %s\n' "$*" >&2; exit 1; }
-[ "$#" -eq 3 ] || { [ "$#" -eq 5 ] && [ "$4" = --out ]; } ||
-  die "usage: spec.sh <kind> <folder> <task ID> [--out <file>]"
+usage() { die "usage: spec.sh <kind> <folder> <task ID> [--out <file>] [--to <receiver>]"; }
+[ "$#" -ge 3 ] || usage
 kind=$1; folder=$2; task=$3
+shift 3
+out=; receiver=
+while [ "$#" -gt 0 ]; do
+  [ "$#" -ge 2 ] && [ -n "$2" ] || usage
+  case "$1" in
+    --out) [ -z "$out" ] || usage; out=$2 ;;
+    --to) [ -z "$receiver" ] || usage; receiver=$2 ;;
+    *) usage ;;
+  esac
+  shift 2
+done
 review_phase=
 case "$kind" in
   review-tests|review-code) review_phase=${kind#review-}; kind=review ;;
@@ -70,7 +81,7 @@ print_blind_limits() {
 }
 
 write_spec() {
-  printf '## Task %s\n\n**From** %s\n**To** %s\n' "$task" "${sender:-The sending orchestrator}" "$kind worker"
+  printf '## Task %s\n\n**From** %s\n**To** %s\n' "$task" "${sender:-The sending orchestrator}" "${receiver:-$kind worker}"
   print_scope
   print_blind_limits
   printf '\n### How to report\n\nStart messages up with \x60[%s]\x60, then the status. Send one closing report with a three-sentence summary, evidence, modified files and any blockers or open questions. Send questions and escalations to the sender.\n' "$task"
@@ -83,8 +94,8 @@ write_spec() {
   printf '\n<!-- END TASK SECTION -->\n'
 }
 
-if [ "$#" -eq 5 ]; then
-  (set -o noclobber; write_spec > "$5")
+if [ -n "$out" ]; then
+  (set -o noclobber; write_spec > "$out")
 else
   write_spec
 fi

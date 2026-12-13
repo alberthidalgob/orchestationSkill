@@ -105,5 +105,13 @@ expect 0 'echo "literal \n; cd .."'
 mkdir -p "$workspace/own/with;space & punctuation"
 expect 0 'cd "own/with;space & punctuation"'
 expect 0 $'cat <<EOF\ncd ..\nEOF'
+expect 0 $'cat <<EOF \\\nEOF\ncd ..\nEOF'
+expect 2 $'cat <<EOF \\\nEOF\ncd ..\nEOF\ncd subs/a'
+expect 2 $'cat <<\\EOF\ncd ..\nEOF\ncd subs/a'
+expect 2 $'cat <<\'EOF\' <<-TWO\ncd ..\nEOF\n\tcd ..\n\tTWO\ncd subs/a'
+expect 0 "printf '%s' \$'It\\'s text; cd ..; #'"
+expect 2 "printf '%s' \$'It\\'s text; cd ..; #'; cd subs/a"
+expect 0 $'Write-Output @\'\n\'; cd ..; #\n\'@' PowerShell
+expect 2 $'Write-Output @"\n"; cd ..; #\n"@; cd subs/a' PowerShell
 
 echo 'Directory guard tests passed'

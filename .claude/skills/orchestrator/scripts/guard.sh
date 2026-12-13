@@ -86,10 +86,15 @@ shell_tokens() {
     }
     {
       sub(/\r$/, "")
-      if (first_doc <= last_doc) {
+      if (reading_docs) {
         if (strip_tabs[first_doc]) sub(/^\t+/, "")
-        if ($0 == delimiter[first_doc]) first_doc++
+        if ($0 == delimiter[first_doc]) reading_docs = ++first_doc <= last_doc
         next
+      }
+      if (here_string != "") {
+        if (substr($0, 1, 2) != here_string "@") next
+        $0 = substr($0, 3)
+        here_string = ""
       }
       continued = 0
       for (i = 1; i <= length($0); i++) {
@@ -99,9 +104,13 @@ shell_tokens() {
             ((powershell && c == backtick) || (!powershell && c == "\\"))) {
           continued = 1
           break
+        } else if (ansi_quote && c == "\\" && next_char != "") {
+          value = value next_char
+          i++
         } else if ((powershell && c == backtick && quote != single) ||
             (!powershell && c == "\\" && quote == "\"" && next_char == "\"") ||
-            (!powershell && c == "\\" && quote == "" && next_char ~ /[ \t;&|()<>"\047#]/)) {
+            (!powershell && c == "\\" && quote == "" &&
+              (next_char ~ /[ \t;&|()<>"\047#]/ || (heredoc && next_char != "")))) {
           started = 1
           value = value next_char
           i++
@@ -110,7 +119,21 @@ shell_tokens() {
           else if (powershell && next_char == quote) {
             value = value c
             i++
-          } else quote = ""
+          } else {
+            quote = ""
+            ansi_quote = 0
+          }
+        } else if (!powershell && c == "$" && next_char == single) {
+          started = 1
+          quote = single
+          ansi_quote = 1
+          i++
+        } else if (powershell && c == "@" && (next_char == single || next_char == "\"") &&
+            substr($0, i + 2) ~ /^[ \t]*$/) {
+          started = 1
+          value = value c next_char
+          here_string = next_char
+          break
         } else if (c == "\"" || c == single) {
           started = 1
           quote = c
@@ -152,9 +175,12 @@ shell_tokens() {
           value = value c
         }
       }
-      if (continued) next
+      if (continued || here_string != "") next
       if (quote != "") value = value "\n"
-      else boundary()
+      else {
+        boundary()
+        reading_docs = first_doc <= last_doc
+      }
     }
     BEGIN {
       single = sprintf("%c", 39)
