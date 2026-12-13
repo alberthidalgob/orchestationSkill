@@ -8,7 +8,7 @@ Only the super-orchestrator does this.
    - the project it manages and its path (one sub per project),
    - the sub's name: the project's name in kebab-case,
    - read permission for that project,
-   - the sub folder's own icon from `templates/gallery/` or a PNG the user chose, following [Icons at registration](workspace-setup.md#icons-at-registration).
+   - the sub folder's own icon from `templates/gallery/` or a PNG the user chose, following [Icons at registration](workspace-setup.md#icons-at-registration). The gallery's `pick-icon.mjs --role sub` gives the sub role icon as a suggestion.
 
    In autonomous mode you may create a sub without asking **only if its project is already in your `projects` list**. Reading a project that is not in the list always needs the user's OK (critical rule 5), even in autonomous mode.
 2. **Create the sub's folder** with one call, which also does step 4:

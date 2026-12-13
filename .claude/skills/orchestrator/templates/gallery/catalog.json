@@ -1,0 +1,3461 @@
+{
+  "icons": [
+    {
+      "name": "bank-building",
+      "theme": "money-finance",
+      "subject": "classical building with columns",
+      "keywords": [
+        "bank",
+        "institution",
+        "finance",
+        "savings",
+        "secure",
+        "deposit",
+        "legacy"
+      ],
+      "png": "bank-building.png",
+      "svg": "bank-building.svg",
+      "role": "none"
+    },
+    {
+      "name": "bitcoin-symbol",
+      "theme": "money-finance",
+      "subject": "stylized B with two vertical lines",
+      "keywords": [
+        "bitcoin",
+        "crypto",
+        "digital",
+        "currency",
+        "blockchain",
+        "decentral",
+        "token"
+      ],
+      "png": "bitcoin-symbol.png",
+      "svg": "bitcoin-symbol.svg",
+      "role": "none"
+    },
+    {
+      "name": "calculator",
+      "theme": "money-finance",
+      "subject": "handheld calculator with keys",
+      "keywords": [
+        "calculator",
+        "budget",
+        "compute",
+        "finance",
+        "tool",
+        "numeric",
+        "analysis"
+      ],
+      "png": "calculator.png",
+      "svg": "calculator.svg",
+      "role": "none"
+    },
+    {
+      "name": "cash-register",
+      "theme": "money-finance",
+      "subject": "cash register with display",
+      "keywords": [
+        "retail",
+        "register",
+        "sales",
+        "transaction",
+        "point",
+        "sale",
+        "cash"
+      ],
+      "png": "cash-register.png",
+      "svg": "cash-register.svg",
+      "role": "none"
+    },
+    {
+      "name": "coin-stack",
+      "theme": "money-finance",
+      "subject": "stack of round coins",
+      "keywords": [
+        "finance",
+        "currency",
+        "stack",
+        "coins",
+        "collect",
+        "savings",
+        "mobile"
+      ],
+      "png": "coin-stack.png",
+      "svg": "coin-stack.svg",
+      "role": "none"
+    },
+    {
+      "name": "credit-card",
+      "theme": "money-finance",
+      "subject": "plastic rectangle with chip",
+      "keywords": [
+        "payment",
+        "card",
+        "digital",
+        "secure",
+        "transaction",
+        "bank",
+        "online"
+      ],
+      "png": "credit-card.png",
+      "svg": "credit-card.svg",
+      "role": "none"
+    },
+    {
+      "name": "dividend-pie",
+      "theme": "money-finance",
+      "subject": "pie chart slice with cut segment",
+      "keywords": [
+        "dividend",
+        "pie",
+        "share",
+        "allocation",
+        "percentage",
+        "portfolio",
+        "finance"
+      ],
+      "png": "dividend-pie.png",
+      "svg": "dividend-pie.svg",
+      "role": "none"
+    },
+    {
+      "name": "dollar-bill",
+      "theme": "money-finance",
+      "subject": "folded dollar bill silhouette",
+      "keywords": [
+        "dollar",
+        "bill",
+        "currency",
+        "cash",
+        "money",
+        "american",
+        "payment"
+      ],
+      "png": "dollar-bill.png",
+      "svg": "dollar-bill.svg",
+      "role": "none"
+    },
+    {
+      "name": "euro-note",
+      "theme": "money-finance",
+      "subject": "euro banknote shape",
+      "keywords": [
+        "euro",
+        "currency",
+        "europe",
+        "note",
+        "finance",
+        "payment",
+        "bank"
+      ],
+      "png": "euro-note.png",
+      "svg": "euro-note.svg",
+      "role": "none"
+    },
+    {
+      "name": "gold-bar",
+      "theme": "money-finance",
+      "subject": "rectangular gold bar",
+      "keywords": [
+        "wealth",
+        "investment",
+        "gold",
+        "asset",
+        "precious",
+        "store",
+        "value"
+      ],
+      "png": "gold-bar.png",
+      "svg": "gold-bar.svg",
+      "role": "none"
+    },
+    {
+      "name": "ledger-book",
+      "theme": "money-finance",
+      "subject": "open ledger book with pages",
+      "keywords": [
+        "ledger",
+        "accounting",
+        "record",
+        "book",
+        "audit",
+        "balance",
+        "history"
+      ],
+      "png": "ledger-book.png",
+      "svg": "ledger-book.svg",
+      "role": "none"
+    },
+    {
+      "name": "money-bag",
+      "theme": "money-finance",
+      "subject": "cloth bag overflowing with coins",
+      "keywords": [
+        "bag",
+        "coins",
+        "savings",
+        "wealth",
+        "cash",
+        "storage",
+        "portable"
+      ],
+      "png": "money-bag.png",
+      "svg": "money-bag.svg",
+      "role": "none"
+    },
+    {
+      "name": "piggy",
+      "theme": "money-finance",
+      "subject": "piggy bank with a coin going in",
+      "keywords": [
+        "piggy",
+        "bank",
+        "savings",
+        "coin",
+        "money",
+        "budget"
+      ],
+      "png": "piggy.png",
+      "svg": "piggy.svg",
+      "role": "none"
+    },
+    {
+      "name": "receipt",
+      "theme": "money-finance",
+      "subject": "paper receipt with lines",
+      "keywords": [
+        "receipt",
+        "record",
+        "transaction",
+        "audit",
+        "paper",
+        "proof",
+        "expense"
+      ],
+      "png": "receipt.png",
+      "svg": "receipt.svg",
+      "role": "none"
+    },
+    {
+      "name": "safe-box",
+      "theme": "money-finance",
+      "subject": "square safe with dial",
+      "keywords": [
+        "security",
+        "vault",
+        "safe",
+        "protect",
+        "assets",
+        "lock",
+        "storage"
+      ],
+      "png": "safe-box.png",
+      "svg": "safe-box.svg",
+      "role": "none"
+    },
+    {
+      "name": "stock-chart",
+      "theme": "money-finance",
+      "subject": "line chart with upward arrow",
+      "keywords": [
+        "stock",
+        "chart",
+        "graph",
+        "investment",
+        "trend",
+        "market",
+        "analytics"
+      ],
+      "png": "stock-chart.png",
+      "svg": "stock-chart.svg",
+      "role": "none"
+    },
+    {
+      "name": "treasure-chest",
+      "theme": "money-finance",
+      "subject": "treasure chest, half open with gold inside",
+      "keywords": [
+        "chest",
+        "treasure",
+        "gold",
+        "savings",
+        "money",
+        "loot"
+      ],
+      "png": "treasure-chest.png",
+      "svg": "treasure-chest.svg",
+      "role": "none"
+    },
+    {
+      "name": "vault-door",
+      "theme": "money-finance",
+      "subject": "large arched vault door",
+      "keywords": [
+        "vault",
+        "security",
+        "bank",
+        "door",
+        "protect",
+        "heavy",
+        "metal"
+      ],
+      "png": "vault-door.png",
+      "svg": "vault-door.svg",
+      "role": "none"
+    },
+    {
+      "name": "wallet",
+      "theme": "money-finance",
+      "subject": "wallet with a green note",
+      "keywords": [
+        "wallet",
+        "money",
+        "cash",
+        "payment",
+        "expenses",
+        "finance"
+      ],
+      "png": "wallet.png",
+      "svg": "wallet.svg",
+      "role": "none"
+    },
+    {
+      "name": "yen-coin",
+      "theme": "money-finance",
+      "subject": "circular yen coin with notch",
+      "keywords": [
+        "yen",
+        "japan",
+        "coin",
+        "currency",
+        "asia",
+        "money",
+        "exchange"
+      ],
+      "png": "yen-coin.png",
+      "svg": "yen-coin.svg",
+      "role": "none"
+    },
+    {
+      "name": "atom-model",
+      "theme": "science-data",
+      "subject": "central nucleus with orbiting electron circles",
+      "keywords": [
+        "atom",
+        "model",
+        "physics",
+        "electron",
+        "nucleus",
+        "science"
+      ],
+      "png": "atom-model.png",
+      "svg": "atom-model.svg",
+      "role": "none"
+    },
+    {
+      "name": "binary-code",
+      "theme": "science-data",
+      "subject": "stack of ones and zeros forming a compact block",
+      "keywords": [
+        "binary",
+        "code",
+        "digital",
+        "data",
+        "bits",
+        "computing"
+      ],
+      "png": "binary-code.png",
+      "svg": "binary-code.svg",
+      "role": "none"
+    },
+    {
+      "name": "brain-wave",
+      "theme": "science-data",
+      "subject": "curved waveform line above a simple brain outline",
+      "keywords": [
+        "brain",
+        "wave",
+        "eeg",
+        "signal",
+        "neuroscience",
+        "analysis"
+      ],
+      "png": "brain-wave.png",
+      "svg": "brain-wave.svg",
+      "role": "none"
+    },
+    {
+      "name": "chart-flask",
+      "theme": "science-data",
+      "subject": "flask with a rising chart line",
+      "keywords": [
+        "flask",
+        "chart",
+        "lab",
+        "experiment",
+        "analysis",
+        "research"
+      ],
+      "png": "chart-flask.png",
+      "svg": "chart-flask.svg",
+      "role": "none"
+    },
+    {
+      "name": "circuit-board",
+      "theme": "science-data",
+      "subject": "rectangular board with trace lines and a chip",
+      "keywords": [
+        "circuit",
+        "board",
+        "electronics",
+        "chip",
+        "design",
+        "layout"
+      ],
+      "png": "circuit-board.png",
+      "svg": "circuit-board.svg",
+      "role": "none"
+    },
+    {
+      "name": "data-server",
+      "theme": "science-data",
+      "subject": "stacked rack unit with blinking indicator lights",
+      "keywords": [
+        "server",
+        "data",
+        "storage",
+        "network",
+        "hardware",
+        "cloud"
+      ],
+      "png": "data-server.png",
+      "svg": "data-server.svg",
+      "role": "none"
+    },
+    {
+      "name": "dna-helix",
+      "theme": "science-data",
+      "subject": "twisted double helix shape representing DNA strand",
+      "keywords": [
+        "dna",
+        "helix",
+        "genetics",
+        "biology",
+        "molecule",
+        "sequence"
+      ],
+      "png": "dna-helix.png",
+      "svg": "dna-helix.svg",
+      "role": "none"
+    },
+    {
+      "name": "graph-node",
+      "theme": "science-data",
+      "subject": "circular node with connecting lines radiating outward",
+      "keywords": [
+        "graph",
+        "node",
+        "network",
+        "visual",
+        "connection",
+        "diagram"
+      ],
+      "png": "graph-node.png",
+      "svg": "graph-node.svg",
+      "role": "none"
+    },
+    {
+      "name": "lab-gear",
+      "theme": "science-data",
+      "subject": "pair of tweezers crossing a beaker",
+      "keywords": [
+        "lab",
+        "gear",
+        "equipment",
+        "science",
+        "research",
+        "tools"
+      ],
+      "png": "lab-gear.png",
+      "svg": "lab-gear.svg",
+      "role": "none"
+    },
+    {
+      "name": "laser-beam",
+      "theme": "science-data",
+      "subject": "straight line with a small lens at one end",
+      "keywords": [
+        "laser",
+        "beam",
+        "optics",
+        "precision",
+        "light",
+        "instrument"
+      ],
+      "png": "laser-beam.png",
+      "svg": "laser-beam.svg",
+      "role": "none"
+    },
+    {
+      "name": "microscope",
+      "theme": "science-data",
+      "subject": "simple microscope silhouette with barrel and eyepiece",
+      "keywords": [
+        "microscope",
+        "science",
+        "lab",
+        "research",
+        "magnify",
+        "optics"
+      ],
+      "png": "microscope.png",
+      "svg": "microscope.svg",
+      "role": "none"
+    },
+    {
+      "name": "neuron",
+      "theme": "science-data",
+      "subject": "cell body with branching dendrites and an axon",
+      "keywords": [
+        "neuron",
+        "brain",
+        "neural",
+        "biology",
+        "signal",
+        "network"
+      ],
+      "png": "neuron.png",
+      "svg": "neuron.svg",
+      "role": "none"
+    },
+    {
+      "name": "particle-accelerator",
+      "theme": "science-data",
+      "subject": "circular tunnel with a stylised particle burst",
+      "keywords": [
+        "particle",
+        "accelerator",
+        "physics",
+        "experiment",
+        "highenergy",
+        "lab"
+      ],
+      "png": "particle-accelerator.png",
+      "svg": "particle-accelerator.svg",
+      "role": "none"
+    },
+    {
+      "name": "quantum-dot",
+      "theme": "science-data",
+      "subject": "tiny sphere with a glow halo around it",
+      "keywords": [
+        "quantum",
+        "dot",
+        "nanotech",
+        "particle",
+        "science",
+        "physics"
+      ],
+      "png": "quantum-dot.png",
+      "svg": "quantum-dot.svg",
+      "role": "none"
+    },
+    {
+      "name": "satellite",
+      "theme": "science-data",
+      "subject": "small box with solar panels and an antenna dish",
+      "keywords": [
+        "satellite",
+        "orbit",
+        "space",
+        "communication",
+        "data",
+        "receiver"
+      ],
+      "png": "satellite.png",
+      "svg": "satellite.svg",
+      "role": "none"
+    },
+    {
+      "name": "solar-panel",
+      "theme": "science-data",
+      "subject": "grid of small rectangles representing photovoltaic cells",
+      "keywords": [
+        "solar",
+        "panel",
+        "energy",
+        "renewable",
+        "photovoltaic",
+        "green"
+      ],
+      "png": "solar-panel.png",
+      "svg": "solar-panel.svg",
+      "role": "none"
+    },
+    {
+      "name": "spectrometer",
+      "theme": "science-data",
+      "subject": "prism shape with a light spectrum emerging",
+      "keywords": [
+        "spectrometer",
+        "optics",
+        "spectrum",
+        "analysis",
+        "instrument",
+        "light"
+      ],
+      "png": "spectrometer.png",
+      "svg": "spectrometer.svg",
+      "role": "none"
+    },
+    {
+      "name": "telescope",
+      "theme": "science-data",
+      "subject": "long tube with a circular eyepiece at one end",
+      "keywords": [
+        "telescope",
+        "astronomy",
+        "observation",
+        "space",
+        "lens",
+        "view"
+      ],
+      "png": "telescope.png",
+      "svg": "telescope.svg",
+      "role": "none"
+    },
+    {
+      "name": "test-tube",
+      "theme": "science-data",
+      "subject": "upright test tube with a small amount of liquid",
+      "keywords": [
+        "test",
+        "tube",
+        "lab",
+        "chemistry",
+        "experiment",
+        "container"
+      ],
+      "png": "test-tube.png",
+      "svg": "test-tube.svg",
+      "role": "none"
+    },
+    {
+      "name": "weather-station",
+      "theme": "science-data",
+      "subject": "small pole with a wind vane and sensor box",
+      "keywords": [
+        "weather",
+        "station",
+        "climate",
+        "monitor",
+        "sensor",
+        "data"
+      ],
+      "png": "weather-station.png",
+      "svg": "weather-station.svg",
+      "role": "none"
+    },
+    {
+      "name": "antenna",
+      "theme": "web-network",
+      "subject": "vertical rod with a dome top",
+      "keywords": [
+        "antenna",
+        "signal",
+        "radio",
+        "transmission",
+        "receiver",
+        "tower",
+        "wireless"
+      ],
+      "png": "antenna.png",
+      "svg": "antenna.svg",
+      "role": "none"
+    },
+    {
+      "name": "binary-tree",
+      "theme": "web-network",
+      "subject": "root node with two child branches",
+      "keywords": [
+        "binary",
+        "tree",
+        "data",
+        "structure",
+        "algorithm",
+        "search",
+        "hierarchy"
+      ],
+      "png": "binary-tree.png",
+      "svg": "binary-tree.svg",
+      "role": "none"
+    },
+    {
+      "name": "cable-tie",
+      "theme": "web-network",
+      "subject": "looped strap with a tail end",
+      "keywords": [
+        "cable",
+        "tie",
+        "fastener",
+        "organize",
+        "bundle",
+        "strap",
+        "management"
+      ],
+      "png": "cable-tie.png",
+      "svg": "cable-tie.svg",
+      "role": "none"
+    },
+    {
+      "name": "cloud",
+      "theme": "web-network",
+      "subject": "fluffy rounded cloud shape",
+      "keywords": [
+        "cloud",
+        "storage",
+        "online",
+        "sync",
+        "service",
+        "virtual",
+        "network"
+      ],
+      "png": "cloud.png",
+      "svg": "cloud.svg",
+      "role": "none"
+    },
+    {
+      "name": "code-branch",
+      "theme": "web-network",
+      "subject": "forked line representing a git branch",
+      "keywords": [
+        "code",
+        "branch",
+        "git",
+        "version",
+        "control",
+        "merge",
+        "repository"
+      ],
+      "png": "code-branch.png",
+      "svg": "code-branch.svg",
+      "role": "none"
+    },
+    {
+      "name": "data-pipe",
+      "theme": "web-network",
+      "subject": "horizontal pipe with flowing arrows inside",
+      "keywords": [
+        "pipeline",
+        "data",
+        "stream",
+        "flow",
+        "integration",
+        "etl",
+        "process"
+      ],
+      "png": "data-pipe.png",
+      "svg": "data-pipe.svg",
+      "role": "none"
+    },
+    {
+      "name": "debugger",
+      "theme": "web-network",
+      "subject": "bug silhouette with a magnifying glass",
+      "keywords": [
+        "debugger",
+        "bug",
+        "inspect",
+        "trace",
+        "error",
+        "fix",
+        "development"
+      ],
+      "png": "debugger.png",
+      "svg": "debugger.svg",
+      "role": "none"
+    },
+    {
+      "name": "encryption-chip",
+      "theme": "web-network",
+      "subject": "microchip with a lock overlay",
+      "keywords": [
+        "encryption",
+        "chip",
+        "crypto",
+        "hardware",
+        "secure",
+        "module",
+        "processor"
+      ],
+      "png": "encryption-chip.png",
+      "svg": "encryption-chip.svg",
+      "role": "none"
+    },
+    {
+      "name": "ethernet-cable",
+      "theme": "web-network",
+      "subject": "RJ45 plug with twisted pair lines",
+      "keywords": [
+        "ethernet",
+        "cable",
+        "network",
+        "wired",
+        "connector",
+        "data",
+        "link"
+      ],
+      "png": "ethernet-cable.png",
+      "svg": "ethernet-cable.svg",
+      "role": "none"
+    },
+    {
+      "name": "firewall",
+      "theme": "web-network",
+      "subject": "brick wall with stylized flame icons",
+      "keywords": [
+        "security",
+        "firewall",
+        "protection",
+        "network",
+        "barrier",
+        "threat",
+        "defense"
+      ],
+      "png": "firewall.png",
+      "svg": "firewall.svg",
+      "role": "none"
+    },
+    {
+      "name": "globe",
+      "theme": "web-network",
+      "subject": "globe with meridians",
+      "keywords": [
+        "globe",
+        "web",
+        "world",
+        "internet",
+        "network",
+        "site"
+      ],
+      "png": "globe.png",
+      "svg": "globe.svg",
+      "role": "none"
+    },
+    {
+      "name": "key",
+      "theme": "web-network",
+      "subject": "skeleton key with teeth and bow",
+      "keywords": [
+        "key",
+        "unlock",
+        "access",
+        "security",
+        "credential",
+        "auth",
+        "door"
+      ],
+      "png": "key.png",
+      "svg": "key.svg",
+      "role": "none"
+    },
+    {
+      "name": "modem",
+      "theme": "web-network",
+      "subject": "box with a small external antenna and dial lights",
+      "keywords": [
+        "modem",
+        "broadband",
+        "dial",
+        "connection",
+        "internet",
+        "gateway",
+        "device"
+      ],
+      "png": "modem.png",
+      "svg": "modem.svg",
+      "role": "none"
+    },
+    {
+      "name": "network-hub",
+      "theme": "web-network",
+      "subject": "circular hub with multiple connecting lines",
+      "keywords": [
+        "hub",
+        "network",
+        "central",
+        "node",
+        "connect",
+        "distribution",
+        "topology"
+      ],
+      "png": "network-hub.png",
+      "svg": "network-hub.svg",
+      "role": "none"
+    },
+    {
+      "name": "padlock",
+      "theme": "web-network",
+      "subject": "shackled lock with a U-shaped shackle",
+      "keywords": [
+        "lock",
+        "security",
+        "padlock",
+        "access",
+        "protect",
+        "encryption",
+        "safety"
+      ],
+      "png": "padlock.png",
+      "svg": "padlock.svg",
+      "role": "none"
+    },
+    {
+      "name": "router",
+      "theme": "web-network",
+      "subject": "small box with four antennae and LED indicators",
+      "keywords": [
+        "network",
+        "router",
+        "wireless",
+        "lan",
+        "gateway",
+        "device"
+      ],
+      "png": "router.png",
+      "svg": "router.svg",
+      "role": "none"
+    },
+    {
+      "name": "satellite-dish",
+      "theme": "web-network",
+      "subject": "parabolic dish with a line to a satellite",
+      "keywords": [
+        "satellite",
+        "dish",
+        "communication",
+        "uplink",
+        "downlink",
+        "orbit",
+        "receiver"
+      ],
+      "png": "satellite-dish.png",
+      "svg": "satellite-dish.svg",
+      "role": "none"
+    },
+    {
+      "name": "server-rack",
+      "theme": "web-network",
+      "subject": "tall stack of thin rectangular units with front panels",
+      "keywords": [
+        "server",
+        "rack",
+        "datacenter",
+        "hardware",
+        "hosting",
+        "compute",
+        "infra"
+      ],
+      "png": "server-rack.png",
+      "svg": "server-rack.svg",
+      "role": "none"
+    },
+    {
+      "name": "switch",
+      "theme": "web-network",
+      "subject": "rectangular device with multiple port slots",
+      "keywords": [
+        "network",
+        "switch",
+        "ports",
+        "layer2",
+        "hub",
+        "device",
+        "traffic"
+      ],
+      "png": "switch.png",
+      "svg": "switch.svg",
+      "role": "none"
+    },
+    {
+      "name": "wifi-signal",
+      "theme": "web-network",
+      "subject": "three curved arcs radiating from a point",
+      "keywords": [
+        "wireless",
+        "wifi",
+        "signal",
+        "radio",
+        "connectivity",
+        "strength"
+      ],
+      "png": "wifi-signal.png",
+      "svg": "wifi-signal.svg",
+      "role": "none"
+    },
+    {
+      "name": "book",
+      "theme": "media",
+      "subject": "closed book with spine",
+      "keywords": [
+        "reading",
+        "literature",
+        "pages",
+        "library",
+        "education",
+        "media"
+      ],
+      "png": "book.png",
+      "svg": "book.svg",
+      "role": "none"
+    },
+    {
+      "name": "camera-photo",
+      "theme": "media",
+      "subject": "camera",
+      "keywords": [
+        "camera",
+        "photo",
+        "picture",
+        "image",
+        "snapshot",
+        "photography"
+      ],
+      "png": "camera-photo.png",
+      "svg": "camera-photo.svg",
+      "role": "none"
+    },
+    {
+      "name": "cassette-tape",
+      "theme": "media",
+      "subject": "rectangular cassette with reels visible",
+      "keywords": [
+        "audio",
+        "tape",
+        "retro",
+        "music",
+        "playback",
+        "cassette"
+      ],
+      "png": "cassette-tape.png",
+      "svg": "cassette-tape.svg",
+      "role": "none"
+    },
+    {
+      "name": "cd-disc",
+      "theme": "media",
+      "subject": "shiny disc with reflective surface",
+      "keywords": [
+        "digital",
+        "audio",
+        "media",
+        "disc",
+        "compact",
+        "storage"
+      ],
+      "png": "cd-disc.png",
+      "svg": "cd-disc.svg",
+      "role": "none"
+    },
+    {
+      "name": "clapperboard",
+      "theme": "media",
+      "subject": "film clapper with hinged top",
+      "keywords": [
+        "film",
+        "director",
+        "shooting",
+        "scene",
+        "production",
+        "media"
+      ],
+      "png": "clapperboard.png",
+      "svg": "clapperboard.svg",
+      "role": "none"
+    },
+    {
+      "name": "conductor-hand",
+      "theme": "media",
+      "subject": "conductor's hand with a baton over a score, music note",
+      "keywords": [
+        "conductor",
+        "baton",
+        "music",
+        "score",
+        "orchestra",
+        "orchestrator"
+      ],
+      "png": "conductor-hand.png",
+      "svg": "conductor-hand.svg",
+      "role": "none"
+    },
+    {
+      "name": "director-chair",
+      "theme": "media",
+      "subject": "foldable director's chair with footrest",
+      "keywords": [
+        "film",
+        "set",
+        "director",
+        "seat",
+        "production",
+        "media"
+      ],
+      "png": "director-chair.png",
+      "svg": "director-chair.svg",
+      "role": "none"
+    },
+    {
+      "name": "dvd-disc",
+      "theme": "media",
+      "subject": "dual-layer disc with small hole",
+      "keywords": [
+        "video",
+        "media",
+        "disc",
+        "digital",
+        "movie",
+        "storage"
+      ],
+      "png": "dvd-disc.png",
+      "svg": "dvd-disc.svg",
+      "role": "none"
+    },
+    {
+      "name": "film-reel",
+      "theme": "media",
+      "subject": "circular reel with two holes and sprocket teeth",
+      "keywords": [
+        "film",
+        "reel",
+        "cinema",
+        "movie",
+        "spool",
+        "animation"
+      ],
+      "png": "film-reel.png",
+      "svg": "film-reel.svg",
+      "role": "none"
+    },
+    {
+      "name": "headphones",
+      "theme": "media",
+      "subject": "over-ear headphones with headband",
+      "keywords": [
+        "audio",
+        "music",
+        "listening",
+        "sound",
+        "stereo",
+        "headset"
+      ],
+      "png": "headphones.png",
+      "svg": "headphones.svg",
+      "role": "none"
+    },
+    {
+      "name": "instant-photos",
+      "theme": "media",
+      "subject": "two instant photos, one tilted behind the other",
+      "keywords": [
+        "polaroid",
+        "photos",
+        "pictures",
+        "album",
+        "memories",
+        "gallery"
+      ],
+      "png": "instant-photos.png",
+      "svg": "instant-photos.svg",
+      "role": "none"
+    },
+    {
+      "name": "megaphone",
+      "theme": "media",
+      "subject": "cone megaphone with handle",
+      "keywords": [
+        "announcement",
+        "voice",
+        "amplify",
+        "public",
+        "speaker",
+        "media"
+      ],
+      "png": "megaphone.png",
+      "svg": "megaphone.svg",
+      "role": "none"
+    },
+    {
+      "name": "newspaper",
+      "theme": "media",
+      "subject": "folded paper with headline lines",
+      "keywords": [
+        "press",
+        "journalism",
+        "print",
+        "news",
+        "article",
+        "media"
+      ],
+      "png": "newspaper.png",
+      "svg": "newspaper.svg",
+      "role": "none"
+    },
+    {
+      "name": "paint-palette",
+      "theme": "media",
+      "subject": "oval palette with paint dabs",
+      "keywords": [
+        "art",
+        "color",
+        "creative",
+        "painting",
+        "artist",
+        "media"
+      ],
+      "png": "paint-palette.png",
+      "svg": "paint-palette.svg",
+      "role": "none"
+    },
+    {
+      "name": "popcorn-bucket",
+      "theme": "media",
+      "subject": "paper bucket filled with popcorn",
+      "keywords": [
+        "snack",
+        "cinema",
+        "movie",
+        "theater",
+        "food",
+        "media"
+      ],
+      "png": "popcorn-bucket.png",
+      "svg": "popcorn-bucket.svg",
+      "role": "none"
+    },
+    {
+      "name": "projector",
+      "theme": "media",
+      "subject": "boxy projector with lens and stand",
+      "keywords": [
+        "presentation",
+        "slide",
+        "film",
+        "cinema",
+        "beam",
+        "display"
+      ],
+      "png": "projector.png",
+      "svg": "projector.svg",
+      "role": "none"
+    },
+    {
+      "name": "speaker",
+      "theme": "media",
+      "subject": "cone-shaped speaker with grill",
+      "keywords": [
+        "audio",
+        "output",
+        "bass",
+        "sound",
+        "amplifier",
+        "loudspeaker"
+      ],
+      "png": "speaker.png",
+      "svg": "speaker.svg",
+      "role": "none"
+    },
+    {
+      "name": "sub",
+      "theme": "media",
+      "subject": "music stand holding one score",
+      "keywords": [
+        "music",
+        "stand",
+        "score",
+        "sheet",
+        "practice",
+        "sub"
+      ],
+      "png": "sub.png",
+      "svg": "sub.svg",
+      "role": "none"
+    },
+    {
+      "name": "tv-set",
+      "theme": "media",
+      "subject": "retro rectangle TV with antenna",
+      "keywords": [
+        "television",
+        "broadcast",
+        "screen",
+        "entertainment",
+        "media",
+        "display"
+      ],
+      "png": "tv-set.png",
+      "svg": "tv-set.svg",
+      "role": "none"
+    },
+    {
+      "name": "vinyl-record",
+      "theme": "media",
+      "subject": "large circle with concentric grooves",
+      "keywords": [
+        "music",
+        "analog",
+        "record",
+        "turntable",
+        "dj",
+        "audio"
+      ],
+      "png": "vinyl-record.png",
+      "svg": "vinyl-record.svg",
+      "role": "none"
+    },
+    {
+      "name": "arcade-cabinet",
+      "theme": "games-fun",
+      "subject": "upright arcade machine with joystick and buttons",
+      "keywords": [
+        "arcade",
+        "cabinet",
+        "machine",
+        "retro",
+        "gaming",
+        "stand",
+        "play"
+      ],
+      "png": "arcade-cabinet.png",
+      "svg": "arcade-cabinet.svg",
+      "role": "none"
+    },
+    {
+      "name": "arcade-stick",
+      "theme": "games-fun",
+      "subject": "vertical stick with a trigger button",
+      "keywords": [
+        "arcade",
+        "stick",
+        "fight",
+        "fighter",
+        "control",
+        "input",
+        "gaming"
+      ],
+      "png": "arcade-stick.png",
+      "svg": "arcade-stick.svg",
+      "role": "none"
+    },
+    {
+      "name": "arcade-token",
+      "theme": "games-fun",
+      "subject": "circular token with a central hole",
+      "keywords": [
+        "token",
+        "arcade",
+        "coin",
+        "credit",
+        "game",
+        "pay",
+        "machine"
+      ],
+      "png": "arcade-token.png",
+      "svg": "arcade-token.svg",
+      "role": "none"
+    },
+    {
+      "name": "chess-king",
+      "theme": "games-fun",
+      "subject": "stylised crown topped king piece",
+      "keywords": [
+        "chess",
+        "king",
+        "strategy",
+        "board",
+        "game",
+        "piece",
+        "royal"
+      ],
+      "png": "chess-king.png",
+      "svg": "chess-king.svg",
+      "role": "none"
+    },
+    {
+      "name": "chess-knight",
+      "theme": "games-fun",
+      "subject": "horse head knight silhouette",
+      "keywords": [
+        "chess",
+        "knight",
+        "horse",
+        "strategy",
+        "board",
+        "game",
+        "piece"
+      ],
+      "png": "chess-knight.png",
+      "svg": "chess-knight.svg",
+      "role": "none"
+    },
+    {
+      "name": "chess-queen",
+      "theme": "games-fun",
+      "subject": "stylised queen piece with flowing crown",
+      "keywords": [
+        "chess",
+        "queen",
+        "strategy",
+        "board",
+        "game",
+        "piece",
+        "royal"
+      ],
+      "png": "chess-queen.png",
+      "svg": "chess-queen.svg",
+      "role": "none"
+    },
+    {
+      "name": "crown",
+      "theme": "games-fun",
+      "subject": "simple crown with five points",
+      "keywords": [
+        "crown",
+        "royal",
+        "leader",
+        "win",
+        "title",
+        "badge",
+        "icon"
+      ],
+      "png": "crown.png",
+      "svg": "crown.svg",
+      "role": "none"
+    },
+    {
+      "name": "dice",
+      "theme": "games-fun",
+      "subject": "single six sided die with pips",
+      "keywords": [
+        "game",
+        "dice",
+        "random",
+        "roll",
+        "rpg",
+        "utility",
+        "chance"
+      ],
+      "png": "dice.png",
+      "svg": "dice.svg",
+      "role": "none"
+    },
+    {
+      "name": "game-controller",
+      "theme": "games-fun",
+      "subject": "classic handheld gamepad silhouette",
+      "keywords": [
+        "controller",
+        "input",
+        "gaming",
+        "buttons",
+        "joystick",
+        "ui",
+        "device"
+      ],
+      "png": "game-controller.png",
+      "svg": "game-controller.svg",
+      "role": "none"
+    },
+    {
+      "name": "joker-card",
+      "theme": "games-fun",
+      "subject": "joker with jester hat and exaggerated smile",
+      "keywords": [
+        "joker",
+        "wild",
+        "card",
+        "deck",
+        "fun",
+        "game",
+        "trick"
+      ],
+      "png": "joker-card.png",
+      "svg": "joker-card.svg",
+      "role": "none"
+    },
+    {
+      "name": "joystick",
+      "theme": "games-fun",
+      "subject": "stick with a ball top and base",
+      "keywords": [
+        "joystick",
+        "input",
+        "arcade",
+        "control",
+        "axis",
+        "player",
+        "device"
+      ],
+      "png": "joystick.png",
+      "svg": "joystick.svg",
+      "role": "none"
+    },
+    {
+      "name": "medal",
+      "theme": "games-fun",
+      "subject": "round medal with ribbon loop",
+      "keywords": [
+        "medal",
+        "award",
+        "gold",
+        "silver",
+        "rank",
+        "score",
+        "recognition"
+      ],
+      "png": "medal.png",
+      "svg": "medal.svg",
+      "role": "none"
+    },
+    {
+      "name": "pixel-heart",
+      "theme": "games-fun",
+      "subject": "small solid heart shape",
+      "keywords": [
+        "heart",
+        "life",
+        "health",
+        "love",
+        "pixel",
+        "icon",
+        "status"
+      ],
+      "png": "pixel-heart.png",
+      "svg": "pixel-heart.svg",
+      "role": "none"
+    },
+    {
+      "name": "playing-card",
+      "theme": "games-fun",
+      "subject": "generic playing card front with suit symbols",
+      "keywords": [
+        "card",
+        "deck",
+        "poker",
+        "game",
+        "hand",
+        "strategy",
+        "luck"
+      ],
+      "png": "playing-card.png",
+      "svg": "playing-card.svg",
+      "role": "none"
+    },
+    {
+      "name": "puzzle-piece",
+      "theme": "games-fun",
+      "subject": "jigsaw puzzle tab and socket shape",
+      "keywords": [
+        "puzzle",
+        "piece",
+        "fit",
+        "logic",
+        "game",
+        "brain",
+        "challenge"
+      ],
+      "png": "puzzle-piece.png",
+      "svg": "puzzle-piece.svg",
+      "role": "none"
+    },
+    {
+      "name": "retro-console",
+      "theme": "games-fun",
+      "subject": "old school console with two knobs and a cartridge slot",
+      "keywords": [
+        "retro",
+        "console",
+        "classic",
+        "gaming",
+        "nostalgia",
+        "controller",
+        "system"
+      ],
+      "png": "retro-console.png",
+      "svg": "retro-console.svg",
+      "role": "none"
+    },
+    {
+      "name": "tetris-block-i",
+      "theme": "games-fun",
+      "subject": "straight four unit line",
+      "keywords": [
+        "tetris",
+        "block",
+        "i",
+        "line",
+        "puzzle",
+        "shape",
+        "fit"
+      ],
+      "png": "tetris-block-i.png",
+      "svg": "tetris-block-i.svg",
+      "role": "none"
+    },
+    {
+      "name": "tetris-block-o",
+      "theme": "games-fun",
+      "subject": "square four unit block",
+      "keywords": [
+        "tetris",
+        "block",
+        "o",
+        "square",
+        "puzzle",
+        "shape",
+        "fit"
+      ],
+      "png": "tetris-block-o.png",
+      "svg": "tetris-block-o.svg",
+      "role": "none"
+    },
+    {
+      "name": "trophy",
+      "theme": "games-fun",
+      "subject": "cup shaped trophy on a stand",
+      "keywords": [
+        "trophy",
+        "award",
+        "win",
+        "victory",
+        "score",
+        "achievement",
+        "prize"
+      ],
+      "png": "trophy.png",
+      "svg": "trophy.svg",
+      "role": "none"
+    },
+    {
+      "name": "vr-headset",
+      "theme": "games-fun",
+      "subject": "over the head virtual reality goggles",
+      "keywords": [
+        "vr",
+        "headset",
+        "virtual",
+        "reality",
+        "immersive",
+        "gaming",
+        "3d"
+      ],
+      "png": "vr-headset.png",
+      "svg": "vr-headset.svg",
+      "role": "none"
+    },
+    {
+      "name": "bush-shrub",
+      "theme": "nature",
+      "subject": "a low, rounded mass of leaves",
+      "keywords": [
+        "dense",
+        "underbrush",
+        "green",
+        "growth",
+        "hedge",
+        "low"
+      ],
+      "png": "bush-shrub.png",
+      "svg": "bush-shrub.svg",
+      "role": "none"
+    },
+    {
+      "name": "crescent-moon",
+      "theme": "nature",
+      "subject": "a thin crescent shape pointing upward",
+      "keywords": [
+        "night",
+        "orbit",
+        "lunar",
+        "phase",
+        "calm",
+        "silhouette"
+      ],
+      "png": "crescent-moon.png",
+      "svg": "crescent-moon.svg",
+      "role": "none"
+    },
+    {
+      "name": "desert-cactus",
+      "theme": "nature",
+      "subject": "a columnar cactus with two side arms",
+      "keywords": [
+        "arid",
+        "survival",
+        "spike",
+        "sahara",
+        "resilience",
+        "dry"
+      ],
+      "png": "desert-cactus.png",
+      "svg": "desert-cactus.svg",
+      "role": "none"
+    },
+    {
+      "name": "evergreen-tree",
+      "theme": "nature",
+      "subject": "a tall conical tree with dense foliage",
+      "keywords": [
+        "forest",
+        "growth",
+        "sustainability",
+        "shade",
+        "nature",
+        "ecosystem"
+      ],
+      "png": "evergreen-tree.png",
+      "svg": "evergreen-tree.svg",
+      "role": "none"
+    },
+    {
+      "name": "flowing-river",
+      "theme": "nature",
+      "subject": "a winding blue line with gentle curves",
+      "keywords": [
+        "water",
+        "current",
+        "stream",
+        "hydro",
+        "journey",
+        "path"
+      ],
+      "png": "flowing-river.png",
+      "svg": "flowing-river.svg",
+      "role": "none"
+    },
+    {
+      "name": "maple-leaf",
+      "theme": "nature",
+      "subject": "a single five lobed leaf with a central vein",
+      "keywords": [
+        "autumn",
+        "color",
+        "season",
+        "foliage",
+        "texture",
+        "design"
+      ],
+      "png": "maple-leaf.png",
+      "svg": "maple-leaf.svg",
+      "role": "none"
+    },
+    {
+      "name": "mountain-peak",
+      "theme": "nature",
+      "subject": "a sharp triangular peak with a snow cap",
+      "keywords": [
+        "terrain",
+        "explorer",
+        "climb",
+        "altitude",
+        "summit",
+        "map"
+      ],
+      "png": "mountain-peak.png",
+      "svg": "mountain-peak.svg",
+      "role": "none"
+    },
+    {
+      "name": "oak-acorn",
+      "theme": "nature",
+      "subject": "an acorn with a cap and a small stem",
+      "keywords": [
+        "nut",
+        "seedling",
+        "oak",
+        "growth",
+        "potential",
+        "forest"
+      ],
+      "png": "oak-acorn.png",
+      "svg": "oak-acorn.svg",
+      "role": "none"
+    },
+    {
+      "name": "orca",
+      "theme": "nature",
+      "subject": "small orca with a baton",
+      "keywords": [
+        "orca",
+        "whale",
+        "ocean",
+        "sea",
+        "animal",
+        "baton"
+      ],
+      "png": "orca.png",
+      "svg": "orca.svg",
+      "role": "none"
+    },
+    {
+      "name": "pine-cone",
+      "theme": "nature",
+      "subject": "a closed cone with overlapping scales",
+      "keywords": [
+        "seed",
+        "forest",
+        "cone",
+        "reproduction",
+        "pine",
+        "texture"
+      ],
+      "png": "pine-cone.png",
+      "svg": "pine-cone.svg",
+      "role": "none"
+    },
+    {
+      "name": "potted-plant",
+      "theme": "nature",
+      "subject": "plant in a terracotta pot",
+      "keywords": [
+        "plant",
+        "pot",
+        "garden",
+        "leaf",
+        "growth",
+        "green"
+      ],
+      "png": "potted-plant.png",
+      "svg": "potted-plant.svg",
+      "role": "none"
+    },
+    {
+      "name": "sand-dune",
+      "theme": "nature",
+      "subject": "a smooth curved hill shape",
+      "keywords": [
+        "desert",
+        "wave",
+        "grain",
+        "shape",
+        "wind",
+        "shift"
+      ],
+      "png": "sand-dune.png",
+      "svg": "sand-dune.svg",
+      "role": "none"
+    },
+    {
+      "name": "shooting-star",
+      "theme": "nature",
+      "subject": "a short diagonal line with a trailing tail",
+      "keywords": [
+        "meteor",
+        "wish",
+        "flash",
+        "sky",
+        "speed",
+        "trajectory"
+      ],
+      "png": "shooting-star.png",
+      "svg": "shooting-star.svg",
+      "role": "none"
+    },
+    {
+      "name": "snowflake-icicle",
+      "theme": "nature",
+      "subject": "a six pointed snowflake attached to a vertical icicle",
+      "keywords": [
+        "winter",
+        "crystal",
+        "freeze",
+        "cold",
+        "pattern",
+        "detail"
+      ],
+      "png": "snowflake-icicle.png",
+      "svg": "snowflake-icicle.svg",
+      "role": "none"
+    },
+    {
+      "name": "stone-rock",
+      "theme": "nature",
+      "subject": "an irregular rounded rock silhouette",
+      "keywords": [
+        "solid",
+        "ground",
+        "boulder",
+        "weight",
+        "foundation",
+        "durable"
+      ],
+      "png": "stone-rock.png",
+      "svg": "stone-rock.svg",
+      "role": "none"
+    },
+    {
+      "name": "sunrise-sun",
+      "theme": "nature",
+      "subject": "a half circle sun with radiating rays",
+      "keywords": [
+        "dawn",
+        "light",
+        "energy",
+        "daybreak",
+        "bright",
+        "warmth"
+      ],
+      "png": "sunrise-sun.png",
+      "svg": "sunrise-sun.svg",
+      "role": "none"
+    },
+    {
+      "name": "toadstool-mushroom",
+      "theme": "nature",
+      "subject": "a round cap atop a short stalk",
+      "keywords": [
+        "fungus",
+        "spore",
+        "shade",
+        "forest",
+        "mushroom",
+        "organic"
+      ],
+      "png": "toadstool-mushroom.png",
+      "svg": "toadstool-mushroom.svg",
+      "role": "none"
+    },
+    {
+      "name": "volcanic-eruption",
+      "theme": "nature",
+      "subject": "a conical mountain with a plume of smoke",
+      "keywords": [
+        "lava",
+        "explosion",
+        "heat",
+        "mountain",
+        "power",
+        "geology"
+      ],
+      "png": "volcanic-eruption.png",
+      "svg": "volcanic-eruption.svg",
+      "role": "none"
+    },
+    {
+      "name": "water-drop",
+      "theme": "nature",
+      "subject": "a teardrop shape with a small highlight",
+      "keywords": [
+        "liquid",
+        "precision",
+        "droplet",
+        "fluid",
+        "spill",
+        "measure"
+      ],
+      "png": "water-drop.png",
+      "svg": "water-drop.svg",
+      "role": "none"
+    },
+    {
+      "name": "wildflower",
+      "theme": "nature",
+      "subject": "a simple five petal flower on a stem",
+      "keywords": [
+        "bloom",
+        "colorful",
+        "meadow",
+        "pollination",
+        "beauty",
+        "diverse"
+      ],
+      "png": "wildflower.png",
+      "svg": "wildflower.svg",
+      "role": "none"
+    },
+    {
+      "name": "airplane",
+      "theme": "travel-maps-transport",
+      "subject": "side silhouette of a small jet with wings and tail",
+      "keywords": [
+        "flight",
+        "air",
+        "travel",
+        "sky",
+        "transport",
+        "jet"
+      ],
+      "png": "airplane.png",
+      "svg": "airplane.svg",
+      "role": "none"
+    },
+    {
+      "name": "bicycle",
+      "theme": "travel-maps-transport",
+      "subject": "side view of a bike with handlebars and wheels",
+      "keywords": [
+        "bike",
+        "pedal",
+        "cycle",
+        "urban",
+        "commute",
+        "travel"
+      ],
+      "png": "bicycle.png",
+      "svg": "bicycle.svg",
+      "role": "none"
+    },
+    {
+      "name": "caravan",
+      "theme": "travel-maps-transport",
+      "subject": "small travel trailer shape with wheels",
+      "keywords": [
+        "rv",
+        "roadtrip",
+        "mobile",
+        "home",
+        "travel",
+        "vacation"
+      ],
+      "png": "caravan.png",
+      "svg": "caravan.svg",
+      "role": "none"
+    },
+    {
+      "name": "compass",
+      "theme": "travel-maps-transport",
+      "subject": "circular compass rose with N arrow",
+      "keywords": [
+        "direction",
+        "navigation",
+        "north",
+        "orientation",
+        "map",
+        "explore"
+      ],
+      "png": "compass.png",
+      "svg": "compass.svg",
+      "role": "none"
+    },
+    {
+      "name": "ferry",
+      "theme": "travel-maps-transport",
+      "subject": "side view of a boat with multiple decks",
+      "keywords": [
+        "water",
+        "transport",
+        "crossing",
+        "ship",
+        "passenger",
+        "voyage"
+      ],
+      "png": "ferry.png",
+      "svg": "ferry.svg",
+      "role": "none"
+    },
+    {
+      "name": "gondola-cable",
+      "theme": "travel-maps-transport",
+      "subject": "suspended cable car cabin with cable",
+      "keywords": [
+        "mountain",
+        "lift",
+        "cable",
+        "tour",
+        "scenic",
+        "travel"
+      ],
+      "png": "gondola-cable.png",
+      "svg": "gondola-cable.svg",
+      "role": "none"
+    },
+    {
+      "name": "hiking-boot",
+      "theme": "travel-maps-transport",
+      "subject": "boot silhouette with laces",
+      "keywords": [
+        "trail",
+        "footwear",
+        "adventure",
+        "outdoor",
+        "walk",
+        "explore"
+      ],
+      "png": "hiking-boot.png",
+      "svg": "hiking-boot.svg",
+      "role": "none"
+    },
+    {
+      "name": "hot-air-balloon",
+      "theme": "travel-maps-transport",
+      "subject": "round balloon basket with a large envelope",
+      "keywords": [
+        "balloon",
+        "air",
+        "adventure",
+        "sky",
+        "tourist",
+        "travel"
+      ],
+      "png": "hot-air-balloon.png",
+      "svg": "hot-air-balloon.svg",
+      "role": "none"
+    },
+    {
+      "name": "lighthouse",
+      "theme": "travel-maps-transport",
+      "subject": "tall tower with lantern on top",
+      "keywords": [
+        "coast",
+        "beacon",
+        "light",
+        "navigation",
+        "sea",
+        "guide"
+      ],
+      "png": "lighthouse.png",
+      "svg": "lighthouse.svg",
+      "role": "none"
+    },
+    {
+      "name": "locomotive",
+      "theme": "travel-maps-transport",
+      "subject": "classic steam engine front view with chimney",
+      "keywords": [
+        "train",
+        "rail",
+        "journey",
+        "steam",
+        "track",
+        "transport"
+      ],
+      "png": "locomotive.png",
+      "svg": "locomotive.svg",
+      "role": "none"
+    },
+    {
+      "name": "map-pin",
+      "theme": "travel-maps-transport",
+      "subject": "map pin with a leaf",
+      "keywords": [
+        "map",
+        "pin",
+        "location",
+        "place",
+        "marker",
+        "geography"
+      ],
+      "png": "map-pin.png",
+      "svg": "map-pin.svg",
+      "role": "none"
+    },
+    {
+      "name": "map",
+      "theme": "travel-maps-transport",
+      "subject": "folded map with visible road lines",
+      "keywords": [
+        "atlas",
+        "guide",
+        "route",
+        "navigation",
+        "travel",
+        "plan"
+      ],
+      "png": "map.png",
+      "svg": "map.svg",
+      "role": "none"
+    },
+    {
+      "name": "passport",
+      "theme": "travel-maps-transport",
+      "subject": "rectangular booklet with a small photo placeholder",
+      "keywords": [
+        "document",
+        "identity",
+        "visa",
+        "border",
+        "travel",
+        "entry"
+      ],
+      "png": "passport.png",
+      "svg": "passport.svg",
+      "role": "none"
+    },
+    {
+      "name": "red-car",
+      "theme": "travel-maps-transport",
+      "subject": "little red car, side view",
+      "keywords": [
+        "car",
+        "vehicle",
+        "drive",
+        "road",
+        "transport",
+        "auto"
+      ],
+      "png": "red-car.png",
+      "svg": "red-car.svg",
+      "role": "none"
+    },
+    {
+      "name": "road-sign",
+      "theme": "travel-maps-transport",
+      "subject": "octagonal stop sign shape",
+      "keywords": [
+        "traffic",
+        "sign",
+        "warning",
+        "road",
+        "guide",
+        "direction"
+      ],
+      "png": "road-sign.png",
+      "svg": "road-sign.svg",
+      "role": "none"
+    },
+    {
+      "name": "sailing-boat",
+      "theme": "travel-maps-transport",
+      "subject": "simple hull with a single mast and sail",
+      "keywords": [
+        "sea",
+        "sail",
+        "water",
+        "voyage",
+        "coast",
+        "transport"
+      ],
+      "png": "sailing-boat.png",
+      "svg": "sailing-boat.svg",
+      "role": "none"
+    },
+    {
+      "name": "scooter",
+      "theme": "travel-maps-transport",
+      "subject": "small standing scooter with handle and deck",
+      "keywords": [
+        "kick",
+        "scooter",
+        "urban",
+        "mobility",
+        "short",
+        "travel"
+      ],
+      "png": "scooter.png",
+      "svg": "scooter.svg",
+      "role": "none"
+    },
+    {
+      "name": "suitcase",
+      "theme": "travel-maps-transport",
+      "subject": "rectangular box with handle on top",
+      "keywords": [
+        "luggage",
+        "travel",
+        "bag",
+        "carry",
+        "trip",
+        "portable"
+      ],
+      "png": "suitcase.png",
+      "svg": "suitcase.svg",
+      "role": "none"
+    },
+    {
+      "name": "tent",
+      "theme": "travel-maps-transport",
+      "subject": "triangular camping tent with pole",
+      "keywords": [
+        "camp",
+        "shelter",
+        "outdoor",
+        "travel",
+        "camping",
+        "night"
+      ],
+      "png": "tent.png",
+      "svg": "tent.svg",
+      "role": "none"
+    },
+    {
+      "name": "train-ticket",
+      "theme": "travel-maps-transport",
+      "subject": "small rectangular ticket with perforated edge",
+      "keywords": [
+        "fare",
+        "rail",
+        "ticket",
+        "travel",
+        "proof",
+        "journey"
+      ],
+      "png": "train-ticket.png",
+      "svg": "train-ticket.svg",
+      "role": "none"
+    },
+    {
+      "name": "calendar",
+      "theme": "office-productivity",
+      "subject": "a grid of squares with a highlighted date square",
+      "keywords": [
+        "schedule",
+        "date",
+        "planning",
+        "office",
+        "timeline",
+        "event",
+        "organize"
+      ],
+      "png": "calendar.png",
+      "svg": "calendar.svg",
+      "role": "none"
+    },
+    {
+      "name": "clipboard",
+      "theme": "office-productivity",
+      "subject": "a board with a metal clip at the top holding loose papers",
+      "keywords": [
+        "notes",
+        "presentation",
+        "office",
+        "task",
+        "paper",
+        "clip",
+        "mobile"
+      ],
+      "png": "clipboard.png",
+      "svg": "clipboard.svg",
+      "role": "none"
+    },
+    {
+      "name": "clock",
+      "theme": "office-productivity",
+      "subject": "a round face with hour and minute hands pointing",
+      "keywords": [
+        "time",
+        "deadline",
+        "office",
+        "timer",
+        "schedule",
+        "monitor",
+        "track"
+      ],
+      "png": "clock.png",
+      "svg": "clock.svg",
+      "role": "none"
+    },
+    {
+      "name": "coffee-mug",
+      "theme": "office-productivity",
+      "subject": "a cylindrical cup with a handle and a steaming surface",
+      "keywords": [
+        "break",
+        "caffeine",
+        "office",
+        "drink",
+        "energy",
+        "breakroom",
+        "morning"
+      ],
+      "png": "coffee-mug.png",
+      "svg": "coffee-mug.svg",
+      "role": "none"
+    },
+    {
+      "name": "collar-tie",
+      "theme": "office-productivity",
+      "subject": "tie with shirt collar",
+      "keywords": [
+        "tie",
+        "shirt",
+        "business",
+        "work",
+        "job",
+        "formal"
+      ],
+      "png": "collar-tie.png",
+      "svg": "collar-tie.svg",
+      "role": "none"
+    },
+    {
+      "name": "desk-lamp",
+      "theme": "office-productivity",
+      "subject": "a small stand with a conical shade and a bulb",
+      "keywords": [
+        "light",
+        "focus",
+        "office",
+        "illumination",
+        "workstation",
+        "bright",
+        "adjustable"
+      ],
+      "png": "desk-lamp.png",
+      "svg": "desk-lamp.svg",
+      "role": "none"
+    },
+    {
+      "name": "fax-machine",
+      "theme": "office-productivity",
+      "subject": "a rectangular unit with a paper tray and a small screen",
+      "keywords": [
+        "transmit",
+        "document",
+        "office",
+        "communication",
+        "legacy",
+        "paper",
+        "receive"
+      ],
+      "png": "fax-machine.png",
+      "svg": "fax-machine.svg",
+      "role": "none"
+    },
+    {
+      "name": "folder",
+      "theme": "office-productivity",
+      "subject": "a rectangular tabbed container with a flap cover",
+      "keywords": [
+        "documents",
+        "archive",
+        "office",
+        "file",
+        "organization",
+        "storage",
+        "tab"
+      ],
+      "png": "folder.png",
+      "svg": "folder.svg",
+      "role": "none"
+    },
+    {
+      "name": "highlighter",
+      "theme": "office-productivity",
+      "subject": "a thick marker with a broad tip and a bright colored barrel",
+      "keywords": [
+        "mark",
+        "review",
+        "text",
+        "office",
+        "highlight",
+        "annotation",
+        "color"
+      ],
+      "png": "highlighter.png",
+      "svg": "highlighter.svg",
+      "role": "none"
+    },
+    {
+      "name": "inbox-tray",
+      "theme": "office-productivity",
+      "subject": "a shallow rectangular tray with an inward arrow symbol",
+      "keywords": [
+        "receive",
+        "mail",
+        "office",
+        "incoming",
+        "tasks",
+        "queue",
+        "notification"
+      ],
+      "png": "inbox-tray.png",
+      "svg": "inbox-tray.svg",
+      "role": "none"
+    },
+    {
+      "name": "open-folder",
+      "theme": "office-productivity",
+      "subject": "a folder displayed with its flap open, showing inner pages",
+      "keywords": [
+        "browse",
+        "documents",
+        "office",
+        "file",
+        "access",
+        "folder",
+        "view"
+      ],
+      "png": "open-folder.png",
+      "svg": "open-folder.svg",
+      "role": "none"
+    },
+    {
+      "name": "outbox-tray",
+      "theme": "office-productivity",
+      "subject": "a shallow rectangular tray with an outward arrow symbol",
+      "keywords": [
+        "send",
+        "mail",
+        "office",
+        "outgoing",
+        "tasks",
+        "dispatch",
+        "workflow"
+      ],
+      "png": "outbox-tray.png",
+      "svg": "outbox-tray.svg",
+      "role": "none"
+    },
+    {
+      "name": "paperclip",
+      "theme": "office-productivity",
+      "subject": "a bent wire loop shaped like an oval with a small tail",
+      "keywords": [
+        "attachment",
+        "documents",
+        "organization",
+        "office",
+        "clip",
+        "stationery",
+        "paper"
+      ],
+      "png": "paperclip.png",
+      "svg": "paperclip.svg",
+      "role": "none"
+    },
+    {
+      "name": "pen",
+      "theme": "office-productivity",
+      "subject": "a slender barrel with a pointed tip and a cap on top",
+      "keywords": [
+        "writing",
+        "ink",
+        "note",
+        "office",
+        "tool",
+        "signature",
+        "draft"
+      ],
+      "png": "pen.png",
+      "svg": "pen.svg",
+      "role": "none"
+    },
+    {
+      "name": "pencil",
+      "theme": "office-productivity",
+      "subject": "a wooden cylinder ending in a sharpened graphite tip and an eraser top",
+      "keywords": [
+        "sketch",
+        "draft",
+        "drawing",
+        "office",
+        "writing",
+        "graphite",
+        "drafting"
+      ],
+      "png": "pencil.png",
+      "svg": "pencil.svg",
+      "role": "none"
+    },
+    {
+      "name": "printer",
+      "theme": "office-productivity",
+      "subject": "a box with a paper feed slot and a small output tray",
+      "keywords": [
+        "output",
+        "document",
+        "office",
+        "print",
+        "hardware",
+        "queue",
+        "paper"
+      ],
+      "png": "printer.png",
+      "svg": "printer.svg",
+      "role": "none"
+    },
+    {
+      "name": "ruler",
+      "theme": "office-productivity",
+      "subject": "a flat rectangular strip with measurement markings along its edge",
+      "keywords": [
+        "measure",
+        "layout",
+        "design",
+        "office",
+        "scale",
+        "precision",
+        "drafting"
+      ],
+      "png": "ruler.png",
+      "svg": "ruler.svg",
+      "role": "none"
+    },
+    {
+      "name": "scanner",
+      "theme": "office-productivity",
+      "subject": "a flatbed device with a glass surface and a scanning head",
+      "keywords": [
+        "digitize",
+        "document",
+        "office",
+        "image",
+        "capture",
+        "hardware",
+        "ocr"
+      ],
+      "png": "scanner.png",
+      "svg": "scanner.svg",
+      "role": "none"
+    },
+    {
+      "name": "stapler",
+      "theme": "office-productivity",
+      "subject": "a compact metal box with a hinged top and a staple exit slot",
+      "keywords": [
+        "document",
+        "binding",
+        "office",
+        "tool",
+        "paper",
+        "staple",
+        "workflow"
+      ],
+      "png": "stapler.png",
+      "svg": "stapler.svg",
+      "role": "none"
+    },
+    {
+      "name": "sticky-note",
+      "theme": "office-productivity",
+      "subject": "a small square of paper with a peeled edge corner",
+      "keywords": [
+        "reminder",
+        "note",
+        "office",
+        "quick",
+        "adhesive",
+        "task",
+        "colorful"
+      ],
+      "png": "sticky-note.png",
+      "svg": "sticky-note.svg",
+      "role": "none"
+    },
+    {
+      "name": "baseball-bat",
+      "theme": "health-sport",
+      "subject": "long wooden bat with a tapered end and knob",
+      "keywords": [
+        "baseball",
+        "bat",
+        "hit",
+        "diamond",
+        "sport",
+        "league"
+      ],
+      "png": "baseball-bat.png",
+      "svg": "baseball-bat.svg",
+      "role": "none"
+    },
+    {
+      "name": "basketball",
+      "theme": "health-sport",
+      "subject": "round ball with the classic black ribbing pattern",
+      "keywords": [
+        "basketball",
+        "court",
+        "dribble",
+        "shoot",
+        "team",
+        "sport"
+      ],
+      "png": "basketball.png",
+      "svg": "basketball.svg",
+      "role": "none"
+    },
+    {
+      "name": "bike-helmet",
+      "theme": "health-sport",
+      "subject": "rounded helmet shape with a front visor and vent slits",
+      "keywords": [
+        "helmet",
+        "bike",
+        "safety",
+        "cycling",
+        "protect",
+        "gear"
+      ],
+      "png": "bike-helmet.png",
+      "svg": "bike-helmet.svg",
+      "role": "none"
+    },
+    {
+      "name": "dumbbell",
+      "theme": "health-sport",
+      "subject": "silhouette of a classic dumbbell with two rounded weights on a short bar",
+      "keywords": [
+        "fitness",
+        "strength",
+        "gym",
+        "weightlifting",
+        "exercise",
+        "workout"
+      ],
+      "png": "dumbbell.png",
+      "svg": "dumbbell.svg",
+      "role": "none"
+    },
+    {
+      "name": "foam-roller",
+      "theme": "health-sport",
+      "subject": "cylindrical roller with a few surface ridges",
+      "keywords": [
+        "foam",
+        "roller",
+        "recovery",
+        "muscle",
+        "stretch",
+        "massage"
+      ],
+      "png": "foam-roller.png",
+      "svg": "foam-roller.svg",
+      "role": "none"
+    },
+    {
+      "name": "heart-rate-line",
+      "theme": "health-sport",
+      "subject": "simple line graph with a single peak forming a heart shape",
+      "keywords": [
+        "monitoring",
+        "cardio",
+        "pulse",
+        "health",
+        "tracking",
+        "vitals"
+      ],
+      "png": "heart-rate-line.png",
+      "svg": "heart-rate-line.svg",
+      "role": "none"
+    },
+    {
+      "name": "jump-rope",
+      "theme": "health-sport",
+      "subject": "two handles connected by a thin curved line",
+      "keywords": [
+        "jump",
+        "rope",
+        "cardio",
+        "skip",
+        "endurance",
+        "fitness"
+      ],
+      "png": "jump-rope.png",
+      "svg": "jump-rope.svg",
+      "role": "none"
+    },
+    {
+      "name": "kettlebell",
+      "theme": "health-sport",
+      "subject": "rounded weight with a short handle on top",
+      "keywords": [
+        "kettlebell",
+        "strength",
+        "swing",
+        "core",
+        "fitness",
+        "gym"
+      ],
+      "png": "kettlebell.png",
+      "svg": "kettlebell.svg",
+      "role": "none"
+    },
+    {
+      "name": "medicine-ball",
+      "theme": "health-sport",
+      "subject": "solid sphere with a small grip ring around its middle",
+      "keywords": [
+        "medicine",
+        "ball",
+        "core",
+        "strength",
+        "training",
+        "exercise"
+      ],
+      "png": "medicine-ball.png",
+      "svg": "medicine-ball.svg",
+      "role": "none"
+    },
+    {
+      "name": "protein-shake",
+      "theme": "health-sport",
+      "subject": "tall shaker cup with a straw and a lid top",
+      "keywords": [
+        "protein",
+        "shake",
+        "supplement",
+        "nutrition",
+        "post workout",
+        "drink"
+      ],
+      "png": "protein-shake.png",
+      "svg": "protein-shake.svg",
+      "role": "none"
+    },
+    {
+      "name": "purple-shorts",
+      "theme": "health-sport",
+      "subject": "a pair of purple shorts",
+      "keywords": [
+        "shorts",
+        "purple",
+        "sport",
+        "clothing",
+        "running",
+        "gym"
+      ],
+      "png": "purple-shorts.png",
+      "svg": "purple-shorts.svg",
+      "role": "none"
+    },
+    {
+      "name": "running-shoe",
+      "theme": "health-sport",
+      "subject": "side view of a sleek running sneaker with a swooping sole",
+      "keywords": [
+        "running",
+        "cardio",
+        "endurance",
+        "athletics",
+        "footwear",
+        "training"
+      ],
+      "png": "running-shoe.png",
+      "svg": "running-shoe.svg",
+      "role": "none"
+    },
+    {
+      "name": "soccer-ball",
+      "theme": "health-sport",
+      "subject": "hexagonal pentagonal pattern ball, classic black white design",
+      "keywords": [
+        "soccer",
+        "football",
+        "kick",
+        "goal",
+        "team",
+        "match"
+      ],
+      "png": "soccer-ball.png",
+      "svg": "soccer-ball.svg",
+      "role": "none"
+    },
+    {
+      "name": "stopwatch",
+      "theme": "health-sport",
+      "subject": "circular timer with two small side buttons and a central hand",
+      "keywords": [
+        "timing",
+        "interval",
+        "training",
+        "performance",
+        "measure",
+        "seconds"
+      ],
+      "png": "stopwatch.png",
+      "svg": "stopwatch.svg",
+      "role": "none"
+    },
+    {
+      "name": "swimming-goggles",
+      "theme": "health-sport",
+      "subject": "pair of goggles with a strap loop and lens outlines",
+      "keywords": [
+        "swim",
+        "goggles",
+        "pool",
+        "stroke",
+        "aquatics",
+        "training"
+      ],
+      "png": "swimming-goggles.png",
+      "svg": "swimming-goggles.svg",
+      "role": "none"
+    },
+    {
+      "name": "tennis-racket",
+      "theme": "health-sport",
+      "subject": "outline of a tennis racket with a round head and long handle",
+      "keywords": [
+        "tennis",
+        "racket",
+        "court",
+        "sport",
+        "game",
+        "stroke"
+      ],
+      "png": "tennis-racket.png",
+      "svg": "tennis-racket.svg",
+      "role": "none"
+    },
+    {
+      "name": "treadmill",
+      "theme": "health-sport",
+      "subject": "flat platform with side rails and a small console box",
+      "keywords": [
+        "treadmill",
+        "running",
+        "cardio",
+        "indoor",
+        "fitness",
+        "machine"
+      ],
+      "png": "treadmill.png",
+      "svg": "treadmill.svg",
+      "role": "none"
+    },
+    {
+      "name": "water-bottle",
+      "theme": "health-sport",
+      "subject": "tall cylindrical bottle with a screw cap and a small splash line",
+      "keywords": [
+        "hydration",
+        "recovery",
+        "nutrition",
+        "sports",
+        "health",
+        "drink"
+      ],
+      "png": "water-bottle.png",
+      "svg": "water-bottle.svg",
+      "role": "none"
+    },
+    {
+      "name": "yoga-mat",
+      "theme": "health-sport",
+      "subject": "rectangular padded mat with a subtle rolled edge",
+      "keywords": [
+        "yoga",
+        "wellness",
+        "stretching",
+        "mindfulness",
+        "flexibility",
+        "fitness"
+      ],
+      "png": "yoga-mat.png",
+      "svg": "yoga-mat.svg",
+      "role": "none"
+    },
+    {
+      "name": "yoga-pose-silhouette",
+      "theme": "health-sport",
+      "subject": "side view of a person in a seated forward bend position",
+      "keywords": [
+        "yoga",
+        "pose",
+        "stretch",
+        "mindfulness",
+        "flexibility",
+        "wellness"
+      ],
+      "png": "yoga-pose-silhouette.png",
+      "svg": "yoga-pose-silhouette.svg",
+      "role": "none"
+    },
+    {
+      "name": "brackets",
+      "theme": "code-devtools",
+      "subject": "pair of curly brackets",
+      "keywords": [
+        "code",
+        "syntax",
+        "block",
+        "function",
+        "scope",
+        "language"
+      ],
+      "png": "brackets.png",
+      "svg": "brackets.svg",
+      "role": "none"
+    },
+    {
+      "name": "bug",
+      "theme": "code-devtools",
+      "subject": "a cartoonish insect with antennae",
+      "keywords": [
+        "issue",
+        "defect",
+        "tracker",
+        "debug",
+        "error",
+        "report"
+      ],
+      "png": "bug.png",
+      "svg": "bug.svg",
+      "role": "none"
+    },
+    {
+      "name": "circuit-path",
+      "theme": "code-devtools",
+      "subject": "a simple traced line with a node",
+      "keywords": [
+        "electrical",
+        "trace",
+        "layout",
+        "board",
+        "signal",
+        "design"
+      ],
+      "png": "circuit-path.png",
+      "svg": "circuit-path.svg",
+      "role": "none"
+    },
+    {
+      "name": "cloud-download",
+      "theme": "code-devtools",
+      "subject": "a cloud with a downward arrow",
+      "keywords": [
+        "sync",
+        "storage",
+        "fetch",
+        "remote",
+        "pull",
+        "transfer"
+      ],
+      "png": "cloud-download.png",
+      "svg": "cloud-download.svg",
+      "role": "none"
+    },
+    {
+      "name": "cloud-upload",
+      "theme": "code-devtools",
+      "subject": "a cloud with an upward arrow",
+      "keywords": [
+        "sync",
+        "storage",
+        "backup",
+        "remote",
+        "push",
+        "transfer"
+      ],
+      "png": "cloud-upload.png",
+      "svg": "cloud-upload.svg",
+      "role": "none"
+    },
+    {
+      "name": "cursor-pointer",
+      "theme": "code-devtools",
+      "subject": "a classic arrow mouse cursor",
+      "keywords": [
+        "ui",
+        "interaction",
+        "select",
+        "hover",
+        "click",
+        "pointer"
+      ],
+      "png": "cursor-pointer.png",
+      "svg": "cursor-pointer.svg",
+      "role": "none"
+    },
+    {
+      "name": "gear",
+      "theme": "code-devtools",
+      "subject": "a single toothed gear",
+      "keywords": [
+        "settings",
+        "configuration",
+        "automation",
+        "process",
+        "system",
+        "engine"
+      ],
+      "png": "gear.png",
+      "svg": "gear.svg",
+      "role": "none"
+    },
+    {
+      "name": "hammer",
+      "theme": "code-devtools",
+      "subject": "a claw hammer with a wooden handle",
+      "keywords": [
+        "tool",
+        "build",
+        "forge",
+        "compile",
+        "construction",
+        "utility"
+      ],
+      "png": "hammer.png",
+      "svg": "hammer.svg",
+      "role": "none"
+    },
+    {
+      "name": "keyboard",
+      "theme": "code-devtools",
+      "subject": "a compact keyboard with key rows",
+      "keywords": [
+        "typing",
+        "input",
+        "shortcut",
+        "command",
+        "text",
+        "editor"
+      ],
+      "png": "keyboard.png",
+      "svg": "keyboard.svg",
+      "role": "none"
+    },
+    {
+      "name": "lightbulb-idea",
+      "theme": "code-devtools",
+      "subject": "a classic incandescent bulb",
+      "keywords": [
+        "idea",
+        "concept",
+        "inspiration",
+        "innovation",
+        "brainstorm",
+        "design"
+      ],
+      "png": "lightbulb-idea.png",
+      "svg": "lightbulb-idea.svg",
+      "role": "none"
+    },
+    {
+      "name": "magnifier",
+      "theme": "code-devtools",
+      "subject": "a circular magnifying glass",
+      "keywords": [
+        "search",
+        "inspect",
+        "debug",
+        "explore",
+        "zoom",
+        "filter"
+      ],
+      "png": "magnifier.png",
+      "svg": "magnifier.svg",
+      "role": "none"
+    },
+    {
+      "name": "microchip",
+      "theme": "code-devtools",
+      "subject": "a square chip with pins on sides",
+      "keywords": [
+        "processor",
+        "silicon",
+        "hardware",
+        "embedded",
+        "iot",
+        "integrated"
+      ],
+      "png": "microchip.png",
+      "svg": "microchip.svg",
+      "role": "none"
+    },
+    {
+      "name": "mouse",
+      "theme": "code-devtools",
+      "subject": "a side view of a computer mouse",
+      "keywords": [
+        "input",
+        "hardware",
+        "navigation",
+        "ui",
+        "control",
+        "device"
+      ],
+      "png": "mouse.png",
+      "svg": "mouse.svg",
+      "role": "none"
+    },
+    {
+      "name": "paintbrush",
+      "theme": "code-devtools",
+      "subject": "a brush with bristles and a wooden handle",
+      "keywords": [
+        "theme",
+        "design",
+        "style",
+        "ui",
+        "editor",
+        "customize"
+      ],
+      "png": "paintbrush.png",
+      "svg": "paintbrush.svg",
+      "role": "none"
+    },
+    {
+      "name": "rocket-launch",
+      "theme": "code-devtools",
+      "subject": "a rocket pointed upward with flame",
+      "keywords": [
+        "deploy",
+        "release",
+        "launch",
+        "ci",
+        "cd",
+        "speed"
+      ],
+      "png": "rocket-launch.png",
+      "svg": "rocket-launch.svg",
+      "role": "none"
+    },
+    {
+      "name": "screwdriver",
+      "theme": "code-devtools",
+      "subject": "a flat head screwdriver with a handle",
+      "keywords": [
+        "tool",
+        "fasten",
+        "debug",
+        "hardware",
+        "assembly",
+        "utility"
+      ],
+      "png": "screwdriver.png",
+      "svg": "screwdriver.svg",
+      "role": "none"
+    },
+    {
+      "name": "stack-layers",
+      "theme": "code-devtools",
+      "subject": "three stacked rectangles",
+      "keywords": [
+        "stack",
+        "layers",
+        "hierarchy",
+        "call",
+        "trace",
+        "execution"
+      ],
+      "png": "stack-layers.png",
+      "svg": "stack-layers.svg",
+      "role": "none"
+    },
+    {
+      "name": "terminal-window",
+      "theme": "code-devtools",
+      "subject": "a small computer screen with a prompt cursor",
+      "keywords": [
+        "cli",
+        "shell",
+        "command",
+        "console",
+        "script",
+        "automation"
+      ],
+      "png": "terminal-window.png",
+      "svg": "terminal-window.svg",
+      "role": "none"
+    },
+    {
+      "name": "wrench",
+      "theme": "code-devtools",
+      "subject": "a simple open ended wrench silhouette",
+      "keywords": [
+        "tool",
+        "maintenance",
+        "adjust",
+        "devops",
+        "infrastructure",
+        "utility"
+      ],
+      "png": "wrench.png",
+      "svg": "wrench.svg",
+      "role": "none"
+    },
+    {
+      "name": "zip-archive",
+      "theme": "code-devtools",
+      "subject": "a folder with a zipper across it",
+      "keywords": [
+        "compress",
+        "bundle",
+        "package",
+        "distribution",
+        "release",
+        "archive"
+      ],
+      "png": "zip-archive.png",
+      "svg": "zip-archive.svg",
+      "role": "none"
+    },
+    {
+      "name": "herring-worker",
+      "theme": "roles",
+      "subject": "a herring, a silver fish seen from the side with a forked tail",
+      "keywords": [
+        "herring",
+        "fish",
+        "worker",
+        "marine",
+        "animal",
+        "agent"
+      ],
+      "png": "herring-worker.png",
+      "svg": "herring-worker.svg",
+      "role": "worker"
+    },
+    {
+      "name": "orca-super",
+      "theme": "roles",
+      "subject": "an orca ALONE holding a conductor's baton; no performers and no other figures",
+      "keywords": [
+        "orca",
+        "conductor",
+        "baton",
+        "super",
+        "orchestrator",
+        "lead"
+      ],
+      "png": "orca-super.png",
+      "svg": "orca-super.svg",
+      "role": "super"
+    },
+    {
+      "name": "seal-sub",
+      "theme": "roles",
+      "subject": "a seal (the sea animal) with a round head, whiskers and flippers",
+      "keywords": [
+        "seal",
+        "sub",
+        "orchestrator",
+        "marine",
+        "animal",
+        "coordinator"
+      ],
+      "png": "seal-sub.png",
+      "svg": "seal-sub.svg",
+      "role": "sub"
+    },
+    {
+      "name": "camera",
+      "theme": "classic",
+      "subject": "photo camera",
+      "keywords": [
+        "camera",
+        "photo",
+        "photography",
+        "image",
+        "picture",
+        "media",
+        "capture"
+      ],
+      "png": "camera.png",
+      "svg": "camera.svg",
+      "role": "none"
+    },
+    {
+      "name": "car",
+      "theme": "classic",
+      "subject": "car seen from the side",
+      "keywords": [
+        "car",
+        "vehicle",
+        "auto",
+        "drive",
+        "transport",
+        "road",
+        "travel"
+      ],
+      "png": "car.png",
+      "svg": "car.svg",
+      "role": "none"
+    },
+    {
+      "name": "chest",
+      "theme": "classic",
+      "subject": "treasure chest",
+      "keywords": [
+        "chest",
+        "treasure",
+        "storage",
+        "vault",
+        "box",
+        "savings",
+        "loot"
+      ],
+      "png": "chest.png",
+      "svg": "chest.svg",
+      "role": "none"
+    },
+    {
+      "name": "flask",
+      "theme": "classic",
+      "subject": "laboratory flask",
+      "keywords": [
+        "flask",
+        "lab",
+        "science",
+        "chemistry",
+        "experiment",
+        "research",
+        "test"
+      ],
+      "png": "flask.png",
+      "svg": "flask.svg",
+      "role": "none"
+    },
+    {
+      "name": "orchestrator",
+      "theme": "classic",
+      "subject": "conductor baton with a music note",
+      "keywords": [
+        "orchestrator",
+        "conductor",
+        "baton",
+        "music",
+        "coordination",
+        "orchestra",
+        "lead"
+      ],
+      "png": "orchestrator.png",
+      "svg": "orchestrator.svg",
+      "role": "none"
+    },
+    {
+      "name": "plant",
+      "theme": "classic",
+      "subject": "potted plant",
+      "keywords": [
+        "plant",
+        "leaf",
+        "growth",
+        "garden",
+        "nature",
+        "green",
+        "grow"
+      ],
+      "png": "plant.png",
+      "svg": "plant.svg",
+      "role": "none"
+    },
+    {
+      "name": "polaroids",
+      "theme": "classic",
+      "subject": "stack of instant photos",
+      "keywords": [
+        "polaroids",
+        "photos",
+        "gallery",
+        "memories",
+        "album",
+        "snapshot",
+        "images"
+      ],
+      "png": "polaroids.png",
+      "svg": "polaroids.svg",
+      "role": "none"
+    },
+    {
+      "name": "tie",
+      "theme": "classic",
+      "subject": "necktie",
+      "keywords": [
+        "tie",
+        "necktie",
+        "business",
+        "office",
+        "formal",
+        "work",
+        "corporate"
+      ],
+      "png": "tie.png",
+      "svg": "tie.svg",
+      "role": "none"
+    }
+  ]
+}
