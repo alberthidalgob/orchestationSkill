@@ -10,7 +10,7 @@ missing="$workspace/subs/no worktree"
 export ORCA_LOG="$scratch/calls" ORCA_COMMENT="$scratch/comment" TMPDIR="$scratch/tmp"
 export PATH="$scratch/bin:$PATH"
 mkdir -p "$scratch/bin" "$TMPDIR" "$workspace/state" "$sub/state" "$missing"
-printf '%s\r\n' '{"level":"super","debug":true}' > "$workspace/.orchestrator.json"
+printf '%s\r\n' '{"level":"super"}' > "$workspace/.orchestrator.json"
 printf '%s\r\n' '{' '  "level": "sub",' '  "name": "auth",' '  "projects": [{"name": "Auth"}]' '}' > "$sub/.orchestrator.json"
 printf '%s\n' '{"level":"sub","name":"unregistered"}' > "$missing/.orchestrator.json"
 printf '%s\r\n' '- Task: 2026-11-25-login · projects: Auth · since noon' > "$workspace/state/focus.md"
@@ -49,8 +49,14 @@ grep -q '^show.*no worktree' "$ORCA_LOG" || fail 'missing sub did not get looked
 : > "$ORCA_LOG"
 run || fail 'second run failed the caller'
 ! grep -q '^set' "$ORCA_LOG" || fail 'unchanged comment was set again'
-[ ! -e "$workspace/state/pending-records" ] || fail 'lookups wrote debug records to the workspace'
 [ ! -s "$scratch/stderr" ] || fail "unexpected warning: $(cat "$scratch/stderr")"
+
+printf '%s\r\n' '{"level":"super","debug":true}' > "$workspace/.orchestrator.json"
+printf '%s\n' 'different comment' > "$ORCA_COMMENT"
+run || fail 'debug run failed the caller'
+bash "$scripts/record.sh" --no-commit flush "$workspace" >/dev/null || fail 'could not flush debug records'
+grep -Fq 'orca worktree show --worktree path:' "$workspace/reports/debug.log" || fail 'worktree lookup was not logged'
+grep -Fq -- '--comment sub auth │ ● in focus │ tasks: 1' "$workspace/reports/debug.log" || fail 'worktree comment update was not logged'
 
 bash "$scripts/worktree-meta.sh" "$missing" 2> "$scratch/stderr" || fail 'bad workspace failed the caller'
 grep -q 'not a super workspace' "$scratch/stderr" || fail 'bad workspace had no warning'

@@ -19,17 +19,12 @@ workspace=${1//$'\r'/}
 workspace=${workspace//\\//}
 if ! has_level "$workspace" super; then warn "not a super workspace: $workspace"; exit 0; fi
 
-# Use a temporary wrapper folder so a debug-enabled workspace does not log the lookups.
-stand=$(mktemp -d) || { warn 'cannot create a temporary folder'; exit 0; }
-trap 'rm -f -- "$stand/.orchestrator.json"; rmdir -- "$stand"' EXIT
-printf '{}\n' > "$stand/.orchestrator.json" || { warn 'cannot prepare the temporary folder'; exit 0; }
-
 for sub in "$workspace"/subs/*; do
   has_level "$sub" sub || continue
   path=$(CDPATH= cd -- "$sub" && (pwd -W 2>/dev/null || pwd -P)) || { warn "cannot resolve $sub"; continue; }
   selector="path:$path"
 
-  answer=$(bash "$here/orca.sh" "$stand" --whole worktree show --worktree "$selector" --environment local 2>/dev/null)
+  answer=$(bash "$here/orca.sh" "$workspace" --whole worktree show --worktree "$selector" --environment local 2>/dev/null)
   shown=$?
   fields=$(printf '%s\n' "$answer" | awk -f "$here/json-fields.awk" 2>/dev/null) || fields=''
   if [ "$shown" -ne 0 ]; then
@@ -64,7 +59,7 @@ for sub in "$workspace"/subs/*; do
     2) warn "could not read the comment for $path"; continue ;;
   esac
 
-  if ! bash "$here/orca.sh" "$stand" worktree set --worktree "$selector" --comment "$line" --environment local >/dev/null 2>&1; then
+  if ! bash "$here/orca.sh" "$workspace" worktree set --worktree "$selector" --comment "$line" --environment local >/dev/null 2>&1; then
     warn "could not set the comment for $path"
   fi
 done
