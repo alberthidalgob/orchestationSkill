@@ -2,7 +2,7 @@
 # create-sub.sh: build a sub-orchestrator's skeleton (references/create-sub-orchestrator.md, step 2 and 4).
 #
 #   create-sub.sh <workspace> <sub name> <project path> [<project name>]
-#     [--icon <png path> | --no-icon] [--no-register]
+#     [--icon <png path|auto> | --no-icon] [--no-register]
 #
 # Re-runnable: it writes only what is missing, never overwrites a file, and says what it did.
 # Writes in <workspace>/subs/<sub name>/: .orchestrator.json (language, debug, limits, tiers, agents, review and short_path
@@ -24,14 +24,14 @@ while [ "$#" -gt 0 ]; do
     --no-icon) no_icon=1 ;;
     --icon)
       shift
-      [ -n "${1:-}" ] && [ -z "$icon" ] || die "--icon needs one PNG path"
+      [ -n "${1:-}" ] && [ -z "$icon" ] || die "--icon needs one PNG path or auto"
       icon=$1
       ;;
     *) args+=("$1") ;;
   esac
   shift
 done
-[ ${#args[@]} -ge 3 ] && [ ${#args[@]} -le 4 ] || die "usage: create-sub.sh <workspace> <sub name> <project path> [<project name>] [--icon <png path> | --no-icon] [--no-register]"
+[ ${#args[@]} -ge 3 ] && [ ${#args[@]} -le 4 ] || die "usage: create-sub.sh <workspace> <sub name> <project path> [<project name>] [--icon <png path|auto> | --no-icon] [--no-register]"
 [ -z "$icon" ] || [ "$no_icon" = 0 ] || die "choose either --icon or --no-icon"
 ws=${args[0]}; name=${args[1]}; proj=$(printf '%s' "${args[2]}" | tr '\\' '/'); pname=${args[3]:-$(basename "$proj")}
 here=$(cd "$(dirname "$0")" && pwd); t="$here/../templates"
@@ -41,12 +41,36 @@ printf '%s' "$name" | grep -q -E '^[a-z0-9]+(-[a-z0-9]+)*$' || die "the sub's na
 proj=$(cd "$proj" && (pwd -W 2>/dev/null || pwd))
 d="$ws/subs/$name"
 if [ "$register" = 1 ] && [ -z "$icon" ] && [ "$no_icon" = 0 ] && [ ! -f "$d/icon.png" ]; then
-  die "choose --icon <png path> or explicitly pass --no-icon before registration"
+  die "choose --icon <png path|auto> or explicitly pass --no-icon before registration"
 fi
-if [ -n "$icon" ]; then
-  [ -f "$icon" ] && [ "$(wc -c < "$icon")" -le 262144 ] &&
-    [ "$(od -An -tx1 -N8 < "$icon" | tr -d ' \n')" = 89504e470d0a1a0a ] ||
-    die "--icon must be a PNG of at most 256 KiB"
+valid_icon() {
+  [ -f "$1" ] && [ "$(wc -c < "$1")" -le 262144 ] &&
+    [ "$(od -An -tx1 -N8 < "$1" | tr -d ' \n')" = 89504e470d0a1a0a ]
+}
+icon_pending=
+if [ "$icon" = auto ]; then
+  icon=
+  if [ -e "$d/icon.png" ] || [ -L "$d/icon.png" ]; then
+    :
+  elif ! command -v node >/dev/null 2>&1; then
+    icon_pending='automatic selection needs Node.js on PATH'
+  elif icon=$(node "$t/gallery/pick-icon.mjs" -- "$name" "$pname" 2>/dev/null); then
+    icon=${icon//$'\r'/}
+    case "$OSTYPE" in msys*|cygwin*) icon=${icon//\\//} ;; esac
+    if valid_icon "$icon"; then
+      printf -- '- Automatic icon: %s\n' "$icon"
+    else
+      icon_pending='automatic picker returned an invalid PNG'
+    fi
+  else
+    icon_pending='automatic icon picker failed'
+  fi
+  if [ -n "$icon_pending" ]; then
+    icon=
+    echo "- Icon selection pending: $icon_pending." >&2
+  fi
+elif [ -n "$icon" ] && ! valid_icon "$icon"; then
+  die "--icon must be a PNG of at most 256 KiB"
 fi
 mkdir -p "$d" || die "cannot create $d"
 done_=""; kept=""; created=()
@@ -144,7 +168,6 @@ put .codex/config.toml < "$t/codex-config.toml"
 for k in state reports memory; do [ -d "$d/$k" ] || put "$k/.keep" < /dev/null; done
 put .gitignore < <(printf '%s\n' views/ state/resume/ state/.launch.lock/ state/launches/ state/continuation/ 'state/.statusline.cache*' '*.stackdump')
 put .gitattributes < <(printf '* text=auto eol=lf\n')
-icon_pending=''
 if [ -e "$d/icon.png" ] || [ -L "$d/icon.png" ]; then
   kept="$kept icon.png"
   if [ -n "$icon" ] && ! cmp -s "$icon" "$d/icon.png"; then

@@ -107,4 +107,45 @@ ORCA_FAILURE=registration-ok expect_failure 'registration failed' --no-icon
 ORCA_FAILURE=registration-id expect_failure 'returned no repo ID' --no-icon
 ORCA_FAILURE=setup-cli expect_failure 'setup-update failed for repo repo123' --no-icon
 ORCA_FAILURE=setup-ok expect_failure 'setup-update failed for repo repo123' --no-icon
+
+auto_sub() { bash "$scripts/create-sub.sh" "$ws" "$1" "$project" 'Project description' --icon auto --no-register; }
+out=$(
+  node() {
+    [ "$1" != -e ] || return 0
+    [[ "$1" == */gallery/pick-icon.mjs && "$2" == -- && "$3" == auto && "$4" == 'Project description' ]] || return 1
+    printf '%s\r\n' "$PICKER_ICON"
+  }
+  export -f node
+  export PICKER_ICON="$png"
+  auto_sub auto
+)
+[[ "$out" == *"- Automatic icon: $png"* ]] || fail "automatic selection was not shown"
+cmp -s "$png" "$ws/subs/auto/icon.png" || fail "chosen PNG was not staged"
+git -C "$ws/subs/auto" cat-file -e HEAD:icon.png || fail "automatic icon was not committed"
+
+if command -v node >/dev/null 2>&1; then
+  picked=$(node "$scripts/../templates/gallery/pick-icon.mjs" -- with-gallery 'Project description')
+  case "$OSTYPE" in msys*|cygwin*) picked=${picked//\\//} ;; esac
+  auto_sub with-gallery >/dev/null
+  cmp -s "${picked//$'\r'/}" "$ws/subs/with-gallery/icon.png" || fail "automatic selection did not use the shipped gallery"
+fi
+
+out=$(
+  node() { [ "$1" = -e ]; }
+  export -f node
+  auto_sub picker-failed 2>&1
+)
+[[ "$out" == *'Icon selection pending: automatic icon picker failed'* ]] &&
+  [ ! -e "$ws/subs/picker-failed/icon.png" ] || fail "picker failure did not leave the icon pending"
+
+out=$(
+  command() {
+    if [ "$*" = '-v node' ]; then return 1; fi
+    builtin command "$@"
+  }
+  export -f command
+  auto_sub no-node 2>&1
+)
+[[ "$out" == *'Icon selection pending: automatic selection needs Node.js on PATH'* ]] &&
+  [ ! -e "$ws/subs/no-node/icon.png" ] || fail "missing Node.js did not leave the icon pending"
 echo "create-sub tests passed"

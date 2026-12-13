@@ -15,6 +15,8 @@ Only the super-orchestrator does this.
    ```
    bash "{skill folder}/scripts/create-sub.sh" "{workspace}" "{sub name}" "{project path}" ["{project name}"] --icon "{absolute PNG path}"
    ```
+   In autonomous mode or with the owner's approval for automatic icons, use `--icon auto`. In other cases, show the picker suggestion and confirm it with the owner. Automatic selection uses the sub name and project name and prints its choice. If Node.js is unavailable or the picker fails, the script uses Orca's default and reports why the icon is pending.
+
    Pass `--no-icon` when the user explicitly chooses the default or defers selection. A supplied PNG must be a real PNG of at most 256 KiB. An already staged `icon.png` is kept: if a different PNG is supplied, the script keeps the existing artwork and marks the icon selection as pending. Use `--no-register` if registration must wait, and complete step 4 before launch. The script writes missing skeleton files, commits only the skeleton paths it newly wrote (a rerun leaves unrelated staged changes alone) and lists what it wrote and kept. Then fill the purpose in `CONTEXT.md` and, if the user chose agents for this project, adjust the inherited `agents` block. For a manual setup, create the same files in `<workspace>\subs\<name>\`:
    - `.orchestrator.json` (template below). Write Windows paths with forward slashes or doubled backslashes, and check that the file parses after writing it (`workspace-setup.md`, step 7),
    - `CONTEXT.md` (template below),
