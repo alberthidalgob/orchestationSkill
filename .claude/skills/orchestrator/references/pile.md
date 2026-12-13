@@ -135,6 +135,8 @@ One color per item: the role (red super, orange sub, like their Orca badges), th
 
 Empty pile: `── login-sso (A, B) · pile empty ──`. No focus: `── no focus · pile: ... ──`. Focus on a project with no task: `── A (no task) · ... ──`.
 
+When the pile changes, the super may also run `bash "{skill folder}/scripts/worktree-meta.sh" "{workspace}"`. The user then sees each registered sub's short state as its comment in Orca's worktree list.
+
 ## When the focus ends
 
 1. **The user says so** ("next", "we're done with this", "let's go to C").
