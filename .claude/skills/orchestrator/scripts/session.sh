@@ -4,11 +4,99 @@
 #   session.sh pane <paneKey> <worktree>   print the reported orcaSessionId
 #   session.sh alive <orcaSessionId> [<worktree>]
 #   session.sh pane-for-id <orcaSessionId> [<worktree>]   print the current paneKey
+#   session.sh absent <folder> <lock identity>  verify absence from a complete inventory
+#   session.sh replace-lock <folder> [<session> <terminal>]   check and drop a dead sub's lock
+#   session.sh no-terminal <folder>   verify no live terminal remains
 #
 # Exit 0 listed, 1 absent, 2 inventory unavailable or incomplete.
 
 here=$(cd "$(dirname "$0")" && pwd)
+
+inventory() {
+  local answer
+  answer=$(MSYS_NO_PATHCONV=1 orca "$@" --environment local --json) || return 2
+  printf '%s\n' "$answer" | awk -f "$here/json-fields.awk" || return 2
+}
+
+terminal_status() {
+  local terminals
+  terminals=$(inventory terminal list --worktree "path:$1") || return 2
+  awk -F '\t' -v handle="${2:-}" '
+    $1 == "/ok" && $3 == "true" { ok = 1 }
+    $1 == "/result/terminals" && $2 == "[" { array = 1 }
+    $1 == "/result/truncated" && $3 == "true" { truncated = 1 }
+    $1 ~ /^\/result\/terminals\/[0-9]+\// {
+      depth = split($1, p, "/"); seen[p[4]] = 1
+      if (depth == 5) rows[p[4],p[5]] = $3
+    }
+    END {
+      if (!ok || !array || truncated) exit 2
+      for (i in seen) {
+        if (handle != "" && rows[i,"handle"] == "") exit 2
+        if ((handle == "" || rows[i,"handle"] == handle) &&
+            rows[i,"state"] != "exited" && rows[i,"status"] != "exited") exit 1
+      }
+    }' <<< "$terminals"
+}
+
+dispatch_exited() {
+  local answer fields
+  answer=$(MSYS_NO_PATHCONV=1 orca orchestration worker-show --dispatch "$1" --environment local --json)
+  fields=$(awk -f "$here/json-fields.awk" <<< "$answer") || return 2
+  awk -F '\t' '
+    $1 == "/ok" && $3 == "true" { ok = 1 }
+    $1 ~ /^\/result\/(liveness|projection\/liveness\/verdict)$/ && $3 == "exited" { dead = 1 }
+    $1 == "/error/code" && $3 ~ /^(dispatch_not_found|worker_not_found)$/ { absent = 1 }
+    END { exit (absent ? 0 : (!ok ? 2 : !dead)) }' <<< "$fields"
+}
+
 case "${1:-}" in
+  no-terminal) [ "$#" = 2 ] || exit 2; terminal_status "$2"; exit $? ;;
+  absent)
+    [ "$#" = 3 ] || exit 2
+    case "$3" in
+      term_*) terminal_status "$2" "$3"; exit $? ;;
+      ctx_*) dispatch_exited "$3"; exit $? ;;
+      orca_session_id:*)
+        rc=0; bash "$0" alive "$3" "path:$2" >/dev/null || rc=$?
+        case "$rc" in 0) exit 1 ;; 1) exit 0 ;; *) exit 2 ;; esac ;;
+      *) exit 2 ;;
+    esac ;;
+  replace-lock)
+    [ "$#" = 2 ] || [ "$#" = 4 ] || exit 2
+    lock="$2/state/lock.md"
+    [ -e "$lock" ] || exit 0
+    before=$(cat -- "$lock") || exit 2
+    id=$(bash "$here/lock.sh" session-owner "$lock") || exit 2
+    if [ "$#" = 4 ] && [ "$id" != "$3" ] && [ "$id" != "$4" ]; then
+      echo "session.sh: $id holds the lock for $2" >&2
+      exit 1
+    fi
+    terminal_status "$2" || exit $?
+    case "$id" in
+      ctx_*) dispatch_exited "$id" || exit $? ;;
+      orca_session_id:*)
+        # A paneless terminal agent may remain listed. A chat has no pane by design.
+        grep -Eq '^(- )?Kind: `?agent session([[:space:]`]|$)' <<< "$before" || exit 2
+        agents=$(inventory agent list --worktree "path:$2") || exit 2
+        awk -F '\t' -v id="${id#orca_session_id:}" '
+          $1 == "/ok" && $3 == "true" { ok = 1 }
+          $1 == "/result/agents" && $2 == "[" { array = 1 }
+          $1 == "/result/truncated" && $3 == "true" { truncated = 1 }
+          $1 ~ /^\/result\/agents\/[0-9]+\/(orcaSessionId|kind|surface)$/ {
+            split($1, p, "/"); rows[p[4],p[5]] = $3; seen[p[4]] = 1
+          }
+          END {
+            if (!ok || !array || truncated) exit 2
+            for (i in seen) {
+              session = rows[i,"orcaSessionId"]; sub(/^orca_session_id:/, "", session)
+              if (session == id && (rows[i,"kind"] ~ /chat|bot/ || rows[i,"surface"] == "chat")) exit 1
+            }
+          }' <<< "$agents" || exit $? ;;
+    esac
+    bash "$here/lock.sh" session-drop "$lock" "$id" "$before" || exit 2
+    printf 'Released the dead session lock for %s.\n' "$id"
+    exit 0 ;;
   pane) [ "$#" = 3 ] || exit 2 ;;
   alive|pane-for-id) [ "$#" = 2 ] || [ "$#" = 3 ] || exit 2 ;;
   *) exit 2 ;;

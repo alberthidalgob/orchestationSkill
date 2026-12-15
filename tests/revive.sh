@@ -9,7 +9,7 @@ export CLAUDE_CONFIG_DIR="$scratch/claude"
 mkdir -p "$scratch/bin" "$TMPDIR"
 owner="$scratch/work space"
 sub="$owner/sub with spaces"
-mkdir -p "$sub"
+mkdir -p "$sub/state"
 git init -q "$owner"
 git -C "$owner" config user.email tests@example.invalid
 git -C "$owner" config user.name Tests
@@ -23,7 +23,12 @@ echo "$*" >> "$STUB/calls"
 case "$1 $2" in
   'agent list') printf '{"ok":true,"result":{"agents":[{"paneKey":"tab:leaf","orcaSessionId":"sub_id"}]}}\n' ;;
   'agent launch') printf '{"ok":true,"result":{"operationId":"op_sub","outcome":{"handle":"term_old","paneKey":"tab:leaf"}}}\n' ;;
-  'terminal list') printf '{"ok":true,"result":{"terminals":[]}}\n' ;;
+  'terminal list')
+    if [ "${LIVE:-0}" = 1 ]; then
+      printf '{"ok":true,"result":{"terminals":[{"handle":"term_old","state":"running"}]}}\n'
+    else
+      printf '{"ok":true,"result":{"terminals":[]}}\n'
+    fi ;;
   'terminal create') printf '{"ok":true,"result":{"terminal":{"handle":"term_new"}}}\n' ;;
   'terminal send')
     until [ "$1" = --text ]; do shift; done
@@ -65,7 +70,17 @@ for agent in claude codex antigravity; do
   rm -f "$owner/state/sessions.md"
   launch "$agent" >/dev/null
   grep -Fq "conversation=$agent-id" "$owner/state/sessions.md" || fail "missing recorded $agent ID"
-  revive | grep -q 'term_new' || fail "could not revive $agent"
+  printf '%s\r\n' '- Identity: orca_session_id:sub_id' '- Kind: agent session' > "$sub/state/lock.md"
+  : > "$STUB/calls"
+  if LIVE=1 revive > /dev/null 2>&1; then fail 'revived a live session'; fi
+  [ -f "$sub/state/lock.md" ] && ! grep -Fq 'terminal create' "$STUB/calls" || fail 'live lock was released'
+  printf '%s\n' '- Identity: term_other' '- Kind: terminal' > "$sub/state/lock.md"
+  if revive > /dev/null 2>&1; then fail 'revived across another session lock'; fi
+  [ -f "$sub/state/lock.md" ] || fail 'another lock was released'
+  printf '%s\r\n' '- Identity: orca_session_id:sub_id' '- Kind: agent session' > "$sub/state/lock.md"
+  out=$(revive) || fail "could not revive $agent"
+  grep -Fq 'term_new' <<< "$out" && grep -Fq 'Released the dead session lock' <<< "$out" &&
+    [ ! -e "$sub/state/lock.md" ] || fail 'dead lock was not released'
   grep -Fq 'terminal=term_new' "$owner/state/sessions.md" || fail "missing new terminal"
 done
 grep -Fxq -- '--dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false resume codex-id' "$STUB/provider" ||

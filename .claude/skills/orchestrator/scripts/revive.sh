@@ -61,6 +61,17 @@ case "$agent" in
   *) fail "unsupported agent $agent" ;;
 esac
 
+mkdir -p "$owner/state" || exit 1
+launch_lock="$owner/state/.launch.lock"
+bash "$here/lock.sh" take "$launch_lock" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid $$ || exit 1
+trap 'bash "$here/lock.sh" drop "$launch_lock" --pid $$' EXIT
+if [ -e "$folder/state/lock.md" ]; then
+  bash "$here/session.sh" replace-lock "$folder" "$old_handle" "$(value terminal)" ||
+    fail "could not verify the dead session lock in $folder"
+else
+  bash "$here/session.sh" no-terminal "$folder" || fail "could not verify that $folder has no live terminal"
+fi
+
 orca_terminal() { bash "$here/orca.sh" "$owner" --whole terminal "$@" --environment local; }
 fields() { awk -f "$here/json-fields.awk"; }
 terminal_opts=()

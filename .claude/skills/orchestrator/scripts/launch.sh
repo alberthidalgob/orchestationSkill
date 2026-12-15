@@ -676,6 +676,18 @@ report_independent() {
   record_sub "$term" "$op" "$term" "$pane"
 }
 
+if [ "$replace_dead" = 1 ] && [[ "$worktree" == path:?* ]]; then
+  replaced_folder=${worktree#path:}
+  replaced_folder=${replaced_folder//$'\r'/}; replaced_folder=${replaced_folder//\\//}
+  if [ -e "$replaced_folder/state/lock.md" ]; then
+    replaced_folder=$(CDPATH= cd -- "$replaced_folder" && (pwd -W 2>/dev/null || pwd)) || exit 1
+    bash "$here/session.sh" replace-lock "$replaced_folder" || {
+      printf 'launch.sh: could not verify a dead lock owner in %s.\n' "$replaced_folder" >&2
+      exit 1
+    }
+  fi
+fi
+
 started=$(date +%s)
 out=$(start_agent "$@"); rc=$?
 operation=""
