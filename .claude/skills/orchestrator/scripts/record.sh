@@ -16,6 +16,7 @@
 #   record.sh session open <folder> <task ID> <handle> <orca task> <project> <worktree> <role> "<agent · tier · model · effort>" ["<transcript>"]
 #   record.sh session set <folder> <handle> "<status>"   (a status "done…", "stopped…", "failed…" closes it)
 #   record.sh session close <folder> <handle> "<reason>"
+#   record.sh session rebind <folder> <handle> <new terminal>
 #                                                             state/sessions.md (row added,
 #                                                             updated, removed) and
 #                                                             reports/sessions-log.md
@@ -351,18 +352,28 @@ case "$cmd" in
         app "$d/reports/sessions-log.md" "- $t · opened · $3 · $task · $7 · $8 · $6 · transcript: ${9:-in the history of the agent at $6}"
         save "$d" "$task: session $3 opened ($7)" state/sessions.md reports/sessions-log.md
         ;;
-      set|close)
+      set|close|rebind)
         [ $# -eq 3 ] || die "usage: record.sh session $sub <folder> <handle> \"<status or reason>\""
         # A finished session leaves the open list: "set done…" is a close (seen: 40 done rows
         # kept in a sub's state/sessions.md, reloaded every session). "idle: …" stays.
         [ "$sub" = set ] && printf '%s' "$3" | grep -q -i -E '^(done|stopped|failed|abandoned|closed)([^[:alnum:]]|$)' && sub=close
         d=$(folder "$1"); h=$2; f_rows "$d"; f="$d/state/sessions.md"
         n=$(awk -F'|' -v h="$h" '{ c = $2; gsub(/^ +| +$/, "", c); split(c, w, " ") } w[1] == h { n++ } END { print n + 0 }' "$f")
-        [ "$n" = 0 ] && [ "$sub" = set ] && die "no session $h in state/sessions.md"
+        [ "$n" = 0 ] && [ "$sub" != close ] && die "no session $h in state/sessions.md"
+        if [ "$sub" = rebind ]; then [[ "$3" =~ ^term_[A-Za-z0-9_.-]+$ ]] || die "bad terminal: $3"; fi
         tmp="$f.tmp.$$"
-        awk -F'|' -v OFS='|' -v h="$h" -v st=" $(cell "$3") " -v rm="$([ "$sub" = close ] && echo 1)" '
+        awk -F'|' -v OFS='|' -v h="$h" -v st=" $(cell "$3") " -v action="$sub" -v terminal="$3" '
           { c = $2; gsub(/^ +| +$/, "", c); split(c, w, " ") }
-          w[1] == h { if (rm == 1) next; $8 = st }
+          w[1] == h {
+            if (action == "close") next
+            if (action == "set") $8 = st
+            if (action == "rebind") {
+              sub(/ · terminal=[^ ]+/, "", $7)
+              sub(/ · pane=[^ ]+/, "", $7)
+              sub(/ +$/, "", $7)
+              $7 = $7 " · terminal=" terminal " "
+            }
+          }
           { print }' "$f" > "$tmp" && mv "$tmp" "$f" || { rm -f "$tmp"; die "cannot update $f"; }
         if [ "$sub" = close ]; then
           app "$d/reports/sessions-log.md" "- $(now) · closed · $h · $3"
@@ -371,7 +382,7 @@ case "$cmd" in
           save "$d" "session $h: $(printf '%s' "$3" | cut -c1-50)" state/sessions.md
         fi
         ;;
-      *) die "usage: record.sh session open|set|close ..." ;;
+      *) die "usage: record.sh session open|set|close|rebind ..." ;;
     esac
     ;;
 

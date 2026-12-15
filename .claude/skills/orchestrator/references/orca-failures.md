@@ -15,6 +15,7 @@ Read this when a start, a session or Orca itself fails (`references/orca-command
 - **A session stopped on an error** (`stopReason: errored`, for example a network error): part of its turn may already have happened. Read what it did (`worker-read`), check the facts yourself (receipts, worktrees, commits, files), and then send it a message saying what is already done and to check before acting again. Never ask it to repeat the turn blindly.
 - An `escalation` with `stopReason` means a session stopped without finishing: steer it with `send`, stop and retry it, or tell the user. From a sub whose last report said it waits for its workers, it is expected: do nothing and do not write to it (`references/context.md`).
 - A session that is silent is not proof that it ended: check it (`worker-show`, `terminal list`) before treating it as gone.
+- A terminal sub can still appear in `agent list` after its pane dies. If `terminal list` is empty for the sub or its handle returns `terminal_not_found`, follow the revive and relaunch steps in `communication.md` and tell the owner.
 - **Needs you nudge.** Orca may ask you to move unanswered questions to an item. A super bot ignores that nudge while the owner is in chat (`super-bot.md`, rule 5).
 - **Git Bash paths.** Orca can return `ENOENT` for `--body-file /c/…`. Use `orca.sh` to pass it as a Windows path.
 - **Reply hint.** Its `--from` is your own session ID. Address the sub using its terminal handle or `orca_session_id:` from `state/sessions.md`.
