@@ -1,21 +1,48 @@
-import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join, win32 } from 'node:path'
+import { readOptional } from './workspace'
 
 const windows = process.platform === 'win32'
+const MAX_OUTPUT_BYTES = 1024 * 1024
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+function isAbsoluteWindowsPath(path: string): boolean {
+  return win32.isAbsolute(path) && win32.parse(path).root.length > 1
+}
+
+export function windowsPathEntries(path: string | undefined): string[] {
+  return (path ?? '').split(';')
+    .map((entry) => entry.trim().replace(/^"(.*)"$/, '$1'))
+    .filter(isAbsoluteWindowsPath)
+}
+
+function windowsExecutable(executable: string): string | undefined {
+  if (isAbsoluteWindowsPath(executable)) return executable
+  if (win32.basename(executable) !== executable) return undefined
+  return windowsPathEntries(process.env.PATH).map((dir) => win32.join(dir, executable)).find(isFile)
+}
 
 export function defaultBash(): string {
   if (!windows) return 'bash'
   const roots = [process.env.ProgramW6432, process.env.ProgramFiles, process.env['ProgramFiles(x86)'],
     process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs')]
   for (const root of roots) {
-    if (!root) continue
+    if (!root || !isAbsoluteWindowsPath(root)) continue
     const bash = join(root, 'Git', 'bin', 'bash.exe')
-    if (existsSync(bash)) return bash
+    if (isFile(bash)) return bash
   }
-  return 'bash.exe'
+  const bash = windowsExecutable('bash.exe')
+  if (bash) return bash
+  throw new Error('Git Bash unavailable. Set the Bash path to the Git Bash executable.')
 }
 
 export function expandHome(path: string): string {
@@ -26,26 +53,65 @@ export function expandHome(path: string): string {
 
 function run(file: string, args: string[], env = process.env, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile(file, args, { env, signal, timeout: 3000, windowsHide: true },
-      (error, stdout, stderr) => {
-        if (error) reject(new Error(stderr.trim() || (error.killed ? 'Command timed out' : error.message)))
-        else resolve(stdout)
+    if (signal?.aborted) throw new Error('Command aborted')
+    const child = spawn(file, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !windows })
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    function cleanup(): void {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
+    }
+    function stop(error: Error): void {
+      cleanup()
+      try {
+        if (!windows && child.pid) process.kill(-child.pid, 'SIGKILL')
+        else child.kill()
+      } catch {
+        // The process may already have exited.
+      }
+      child.stdout.destroy()
+      child.stderr.destroy()
+      reject(error)
+    }
+    function abort(): void {
+      stop(new Error('Command aborted'))
+    }
+    function collect(stream: typeof child.stdout, chunks: Buffer[]): void {
+      let size = 0
+      stream.on('data', (chunk: Buffer) => {
+        size += chunk.length
+        if (size > MAX_OUTPUT_BYTES) stop(new Error(`${basename(file)} output exceeded 1 MiB`))
+        else chunks.push(chunk)
       })
-    child.stdin?.on('error', () => {})
-    child.stdin?.end()
+    }
+
+    // A descendant can inherit the pipes, so an exit event alone cannot enforce the deadline.
+    const timer = setTimeout(() => stop(new Error(`${basename(file)} timed out`)), 3000)
+    signal?.addEventListener('abort', abort, { once: true })
+    collect(child.stdout, stdout)
+    collect(child.stderr, stderr)
+    child.once('error', stop)
+    child.once('close', (code, exitSignal) => {
+      cleanup()
+      if (code === 0) resolve(Buffer.concat(stdout).toString('utf8'))
+      else reject(new Error(Buffer.concat(stderr).toString('utf8').trim() ||
+        `${basename(file)} exited with ${exitSignal ?? code}`))
+    })
   })
 }
 
 export function runScript(bash: string, script: string, ...args: string[]): Promise<string> {
   const env = { ...process.env, ORCHESTRATOR_STATUSLINE_READ_ONLY: '1' }
   delete env.BASH_ENV
-  return run(bash, ['--noprofile', '--norc', script, ...args], env)
+  const executable = windows ? windowsExecutable(bash) : bash
+  if (!executable) return Promise.reject(new Error('Set the Bash path to the Git Bash executable.'))
+  return run(executable, ['--noprofile', '--norc', script, ...args], env)
 }
 
 export async function runStatusline(bash: string, skill: string, workspace: string): Promise<string> {
   const script = join(skill, 'scripts', 'statusline.sh')
-  if (!(await readFile(script, 'utf8')).includes('ORCHESTRATOR_STATUSLINE_READ_ONLY')) {
-    throw new Error('Update the orchestrator skill to a version with read-only statusline support')
+  if (!(await readOptional(script)).includes('ORCHESTRATOR_STATUSLINE_READ_ONLY')) {
+    throw new Error('Skill version check failed. Set the skill folder to an orchestrator skill with read-only statusline support.')
   }
   return runScript(bash, script, workspace)
 }
@@ -58,9 +124,13 @@ export async function openPanel(signal: AbortSignal): Promise<void> {
     windows && process.env.LOCALAPPDATA &&
       join(process.env.LOCALAPPDATA, 'Programs', 'orca', 'resources', 'bin', executable),
     process.platform === 'darwin' && '/Applications/Orca.app/Contents/Resources/bin/orca'
-  ].find((candidate): candidate is string => !!candidate && existsSync(candidate))
+  ].find((candidate): candidate is string => !!candidate &&
+    (!windows || isAbsoluteWindowsPath(candidate)) && isFile(candidate))
   const configured = process.env.ORCA_CLI_COMMAND
-  const cli = (windows ? configured?.replace(/\.cmd$/i, '.exe') : configured) || bundled || executable
+  const cli = windows
+    ? (configured ? windowsExecutable(configured.replace(/\.cmd$/i, '.exe')) : bundled ?? windowsExecutable(executable))
+    : configured || bundled || executable
+  if (!cli) throw new Error('Orca CLI unavailable. Set ORCA_CLI_COMMAND to its executable path.')
   const output = await run(cli, ['plugin', 'open', 'local.orchestrator-status', '--panel',
     'orchestrator-status', '--environment', 'local', '--json'], process.env, signal)
   const result = JSON.parse(output)

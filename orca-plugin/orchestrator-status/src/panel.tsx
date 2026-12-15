@@ -36,15 +36,17 @@ function pileLabel(pile: Pile): string {
 
 function ownerItem(owner: OwnerState, role: 'Super' | 'Sub'): TreeItem {
   const key = owner.id
+  const tasks: TreeItem[] = owner.tasks.map((task) => ({
+    key: `${key}/tasks/${task.id}`, label: task.title,
+    description: [task.id, task.projects, task.status].filter(Boolean).join(' · ')
+  }))
+  const hiddenTasks = owner.taskCount - owner.tasks.length
+  if (hiddenTasks > 0) tasks.push({ key: `${key}/more-tasks`, label: `and ${hiddenTasks} more` })
   const children: TreeItem[] = [
     { key: `${key}/focus`, label: 'Focus', description: owner.focus, icon: 'flag' },
     { key: `${key}/pile`, label: 'Pile', description: pileLabel(owner.pile), icon: 'layers' },
     {
-      key: `${key}/tasks`, label: 'Open tasks', description: String(owner.tasks.length), icon: 'file-text',
-      children: owner.tasks.map((task) => ({
-        key: `${key}/tasks/${task.id}`, label: task.title,
-        description: [task.id, task.projects, task.status].filter(Boolean).join(' · ')
-      }))
+      key: `${key}/tasks`, label: 'Open tasks', description: String(owner.taskCount), icon: 'file-text', children: tasks
     }
   ]
   const context = [
@@ -90,6 +92,7 @@ export default function Panel() {
       </Row>
       {requestError && <Text tone="danger">{requestError}</Text>}
       {data?.status.note && <Text tone="danger">{data.status.note}</Text>}
+      {data?.status.skill && <Text size="xs" muted>Skill folder: {data.status.skill}</Text>}
       {root && <Tree label="Orchestrator tree" items={[root]} defaultExpanded={[root.key]} maxHeight="none" />}
       {!root && !requestError && <Text>{data?.status.line ?? 'Reading orchestrator status…'}</Text>}
     </Stack>
