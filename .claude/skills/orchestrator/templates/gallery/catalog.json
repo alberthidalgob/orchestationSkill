@@ -1570,6 +1570,22 @@
       "role": "none"
     },
     {
+      "name": "red-sombrero",
+      "theme": "games-fun",
+      "subject": "Mexican sombrero, red, wide brim, tall pointed crown, gold trim band",
+      "keywords": [
+        "sombrero",
+        "mexican",
+        "mexico",
+        "hat",
+        "fiesta",
+        "red"
+      ],
+      "png": "red-sombrero.png",
+      "svg": "red-sombrero.svg",
+      "role": "none"
+    },
+    {
       "name": "retro-console",
       "theme": "games-fun",
       "subject": "old school console with two knobs and a cartridge slot",
@@ -1863,6 +1879,22 @@
       "role": "none"
     },
     {
+      "name": "snail",
+      "theme": "nature",
+      "subject": "garden snail, side view, spiral shell, two eye stalks",
+      "keywords": [
+        "snail",
+        "slow",
+        "shell",
+        "garden",
+        "mollusc",
+        "slime"
+      ],
+      "png": "snail.png",
+      "svg": "snail.svg",
+      "role": "none"
+    },
+    {
       "name": "snowflake-icicle",
       "theme": "nature",
       "subject": "a six pointed snowflake attached to a vertical icicle",
@@ -2039,6 +2071,22 @@
       "role": "none"
     },
     {
+      "name": "eu-flag",
+      "theme": "travel-maps-transport",
+      "subject": "flag of the European Union: blue field with a circle of 12 yellow stars, on a short pole",
+      "keywords": [
+        "european",
+        "union",
+        "eu",
+        "flag",
+        "europe",
+        "stars"
+      ],
+      "png": "eu-flag.png",
+      "svg": "eu-flag.svg",
+      "role": "none"
+    },
+    {
       "name": "ferry",
       "theme": "travel-maps-transport",
       "subject": "side view of a boat with multiple decks",
@@ -2100,6 +2148,22 @@
       ],
       "png": "hot-air-balloon.png",
       "svg": "hot-air-balloon.svg",
+      "role": "none"
+    },
+    {
+      "name": "la-rioja-flag",
+      "theme": "travel-maps-transport",
+      "subject": "flag of La Rioja (Spain): four equal horizontal stripes, red, white, green, yellow, on a short pole",
+      "keywords": [
+        "rioja",
+        "la rioja",
+        "flag",
+        "spain",
+        "region",
+        "wine"
+      ],
+      "png": "la-rioja-flag.png",
+      "svg": "la-rioja-flag.svg",
       "role": "none"
     },
     {
@@ -2244,6 +2308,22 @@
       ],
       "png": "scooter.png",
       "svg": "scooter.svg",
+      "role": "none"
+    },
+    {
+      "name": "spain-flag",
+      "theme": "travel-maps-transport",
+      "subject": "flag of Spain: horizontal bands red, yellow (double height), red, on a short pole",
+      "keywords": [
+        "spain",
+        "flag",
+        "spanish",
+        "country",
+        "europe",
+        "espana"
+      ],
+      "png": "spain-flag.png",
+      "svg": "spain-flag.svg",
       "role": "none"
     },
     {
