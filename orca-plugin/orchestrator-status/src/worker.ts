@@ -26,6 +26,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   let current = EMPTY
   let running: Promise<Status> | undefined
   let interval = 5000
+  let lastLoggedReason: string | null = null
 
   stopPolling = () => {
     stopped = true
@@ -56,7 +57,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
 
       if (!workspace) {
-        current = EMPTY
+        current = { ...EMPTY, note: 'No super workspace found. Set the super workspace path.' }
       } else {
         if (!isAbsolute(workspace) || (await readConfig(workspace))?.level !== 'super') {
           throw new Error('Set the workspace to the super folder containing .orchestrator.json')
@@ -86,12 +87,16 @@ export default function activate(orca: OrcaWorkerApi): void {
         workspace,
         skill: skill && plainLine(skill),
         line: previous?.line ?? 'Orchestrator: status unavailable',
-        note: plainLine(error instanceof Error ? error.message : String(error)),
+        note: plainLine(error instanceof Error ? error.message : String(error)) || 'Could not refresh orchestrator status',
         stale: true
       }
     }
 
     if (!stopped) {
+      if (current.note !== lastLoggedReason) {
+        lastLoggedReason = current.note
+        if (current.note) orca.log(`Orchestrator status unavailable: ${current.note}`)
+      }
       const nearLimit = current.quotas.some((quota) => /^\S+\tlow /.test(quota))
       const details = [shorten(current.line)]
       if (current.note) details.push(`${current.refreshedAt === null ? 'Error' : 'Stale'}: ${current.note}`)

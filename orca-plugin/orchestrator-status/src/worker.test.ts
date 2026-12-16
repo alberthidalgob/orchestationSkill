@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import type { Status } from './protocol'
 import * as main from './worker'
 
 test('the Node worker can read files and run a process', () => {
@@ -92,5 +94,53 @@ test('asks for a workspace when Orca lists two different supers', async () => {
   } finally {
     await worker?.deactivate()
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('publishes the reason and logs each change once, including after recovery', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orchestrator status '))
+  let worker: Awaited<ReturnType<typeof mountWorker>> | undefined
+  try {
+    mkdirSync(join(root, 'scripts'))
+    writeFileSync(join(root, '.orchestrator.json'), '{"level":"super"}\n')
+    writeFileSync(join(root, 'scripts', 'statusline.sh'), '# ORCHESTRATOR_STATUSLINE_READ_ONLY\nprintf "super\\n"\n')
+    writeFileSync(join(root, 'scripts', 'quota.sh'), 'exit 0\n')
+    const settings = { workspacePath: 'relative', skillPath: 'relative', pollSeconds: 1 }
+    const host = mockHost({ results: {
+      'settings.get': () => ({ settings: { ...settings } }),
+      'workspace.list': { workspaces: [], truncated: false }
+    } })
+    const mounted = await mountWorker(main, { host })
+    worker = mounted
+    async function waitForPoll(count: number): Promise<Status> {
+      const deadline = Date.now() + 7000
+      while (mounted.posts.length < count && Date.now() < deadline) await delay(25)
+      assert.ok(mounted.posts.length >= count, `Expected ${count} polls`)
+      return mounted.posts[count - 1].payload as Status
+    }
+
+    const first = await waitForPoll(1)
+    assert.equal(first.line, 'Orchestrator: status unavailable')
+    assert.match(first.note ?? '', /Set the workspace/)
+    assert.equal((await mounted.request('status.tree')).status.note, first.note)
+    assert.ok((host.callsOf('statusBar.update')[0] as { tooltip: string }).tooltip.includes(first.note!))
+    assert.equal((await waitForPoll(2)).note, first.note)
+    assert.deepEqual(mounted.logs, [`Orchestrator status unavailable: ${first.note}`])
+
+    settings.workspacePath = root
+    const next = await waitForPoll(3)
+    assert.equal(next.note, 'Set the skill folder to an absolute path')
+    settings.skillPath = root
+    assert.equal((await waitForPoll(4)).note, null)
+    settings.skillPath = 'relative'
+    const stale = await waitForPoll(5)
+    assert.equal(stale.note, next.note)
+    assert.equal(stale.line, 'super')
+    assert.equal(stale.stale, true)
+    assert.deepEqual(mounted.logs, [first.note, next.note, next.note].map((note) => `Orchestrator status unavailable: ${note}`))
+    assert.deepEqual(mounted.refusals, [])
+  } finally {
+    await worker?.deactivate()
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 })
   }
 })

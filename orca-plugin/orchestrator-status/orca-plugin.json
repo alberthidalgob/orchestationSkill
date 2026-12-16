@@ -34,7 +34,7 @@
       {
         "key": "bashPath",
         "title": "Bash path",
-        "description": "Defaults to Git Bash on Windows and bash on Linux and macOS.",
+        "description": "Leave empty to find Git Bash in standard Windows install folders or via Git on PATH, or to use bash on Linux and macOS. Set the absolute executable path for a custom install.",
         "type": "string",
         "default": ""
       },

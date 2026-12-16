@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { statSync } from 'node:fs'
+import { realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, win32 } from 'node:path'
 import { readOptional } from './workspace'
@@ -31,16 +31,48 @@ function windowsExecutable(executable: string): string | undefined {
   return windowsPathEntries(process.env.PATH).map((dir) => win32.join(dir, executable)).find(isFile)
 }
 
-export function defaultBash(): string {
-  if (!windows) return 'bash'
-  const roots = [process.env.ProgramW6432, process.env.ProgramFiles, process.env['ProgramFiles(x86)'],
-    process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs')]
+function existingExecutable(path: string): string | undefined {
+  try {
+    const resolved = realpathSync(path)
+    if (isFile(resolved)) return resolved
+  } catch {
+    // The executable may not be installed.
+  }
+}
+
+export function findWindowsGitBash(env: NodeJS.ProcessEnv, resolveFile = existingExecutable): string | undefined {
+  // Orca's worker environment can omit the Program Files variables but include the system drive.
+  const drive = env.SYSTEMDRIVE && /^[a-z]:$/i.test(env.SYSTEMDRIVE)
+    ? `${env.SYSTEMDRIVE}\\` : win32.parse(env.SystemRoot || env.WINDIR || 'C:\\Windows').root
+  const roots = [env.ProgramW6432, env.ProgramFiles, env['ProgramFiles(x86)'],
+    win32.join(drive, 'Program Files'), win32.join(drive, 'Program Files (x86)'),
+    env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Programs')]
+  function isGitBash(path: string): boolean {
+    const resolved = resolveFile(path)
+    if (!resolved) return false
+    const dirs = [path, resolved].map((file) => win32.basename(win32.dirname(file)).toLowerCase())
+    return dirs.every((dir) => !['system32', 'syswow64', 'sysnative'].includes(dir))
+  }
   for (const root of roots) {
     if (!root || !isAbsoluteWindowsPath(root)) continue
-    const bash = join(root, 'Git', 'bin', 'bash.exe')
-    if (isFile(bash)) return bash
+    const bash = win32.join(root, 'Git', 'bin', 'bash.exe')
+    if (isGitBash(bash)) return bash
   }
-  const bash = windowsExecutable('bash.exe')
+
+  for (const dir of windowsPathEntries(env.PATH)) {
+    if (!resolveFile(win32.join(dir, 'git.exe'))) continue
+    const sibling = win32.join(dir, 'bash.exe')
+    if (isGitBash(sibling)) return sibling
+    if (win32.basename(dir).toLowerCase() === 'cmd') {
+      const bin = win32.join(dir, '..', 'bin', 'bash.exe')
+      if (isGitBash(bin)) return bin
+    }
+  }
+}
+
+export function defaultBash(): string {
+  if (!windows) return 'bash'
+  const bash = findWindowsGitBash(process.env)
   if (bash) return bash
   throw new Error('Git Bash unavailable. Set the Bash path to the Git Bash executable.')
 }
