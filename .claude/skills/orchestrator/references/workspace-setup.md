@@ -141,7 +141,7 @@ When the user wants a project that does not exist yet, the super creates its emp
 
 ## Colours
 
-- **Colour:** Orca's entries take a colour in the app; no CLI sets it. The setup can suggest one per role from Orca's badge palette: grey `#737373`, red `#ef4444`, orange `#f97316`, yellow `#eab308`, green `#22c55e`, teal `#14b8a6`, violet `#8b5cf6`, pink `#ec4899` (for example red for the super, orange for the subs, the same as the status line).
+- **Colour:** Orca's entries take a colour in the app; no CLI sets it. The setup can suggest one per role from Orca's badge palette: grey `#737373`, red `#ef4444`, orange `#f97316`, yellow `#eab308`, green `#22c55e`, teal `#14b8a6`, violet `#8b5cf6`, pink `#ec4899` (for example red for the super and orange for the subs).
 
 ## Later changes
 

@@ -131,7 +131,7 @@ super │ ● login-sso (A, B) │ pile: 1 answer · 2 questions (1 waiting) │
 sub A │ ● in focus │ tasks: 2 │ ctx 61k
 ```
 
-One color per item: the role (red super, orange sub, like their Orca badges), the focus green, the pile cyan (yellow when a sub is waiting), out of focus magenta, the tasks blue, and the session's context grey, yellow past `limits.context.reset` and red past `limits.context.hard` (`context.md`).
+One color per item: the role (blue super, orange sub), the focus green, the pile cyan (yellow when a sub is waiting), out of focus and sub setup grey, the tasks blue, and the session's context grey, yellow past `limits.context.reset` and red past `limits.context.hard` (`context.md`).
 
 **With an agent that has no status line** (Antigravity, Codex, or Claude in chat without the plugin), end every reply with one short line in the user's language, and nothing more (no list of the subs out of focus, no explanations): tasks by the short name of their ID (without the date), their projects in brackets.
 

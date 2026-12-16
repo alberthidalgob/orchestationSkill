@@ -142,8 +142,20 @@ printf '%s\r\n' '- Task: 2026-11-25-third · projects: demo' > "$ws/state/focus.
 out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$sub")
 [[ "$out" == *'● in focus'* ]] || fail "sub in the super's focus: $out"
 printf '%s\r\n' '- Task: 2026-11-25-fourth · projects: other' > "$ws/state/focus.md"
+grey=$'\033[38;5;245m'
+red=$'\033[38;5;203m'
+reset=$'\033[0m'
 out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$sub")
-[[ "$out" == *'out of focus'* ]] || fail "super's focus change did not reach the sub: $out"
+[[ "$out" == *"${grey}○ out of focus · pile${reset}"* ]] || fail "sub out of focus was not grey: $out"
+printf '%s\r\n' '- Out of focus: demo' >> "$ws/state/focus.md"
+out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$ws")
+[[ "$out" == *"${grey}off: demo${reset}"* && "$out" != *"$red"* ]] || fail "super line used an alarm color: $out"
+printf '%s\r\n' '- Setup: 2026-11-25' > "$ws/state/focus.md"
+out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$sub")
+[[ "$out" == *"${grey}⚙ setup · pile${reset}"* ]] || fail "sub setup was not grey: $out"
+printf '%s\n' '{"message":{"usage":{"input_tokens":160000}}}' >> "$ws/state/session.jsonl"
+out=$(printf '%s\n' "$changed_input" | env -u ORCA_PANE_KEY bash "$script" "$ws")
+[[ "$out" == *"${red}ctx 160k${reset}"* ]] || fail "hard context limit was not red: $out"
 echo "status line cache and forward timeout ok"
 printf '%s\n' 'garbled focus' > "$ws/state/focus.md"
 out=$(printf '{}\n' | env -u ORCA_PANE_KEY bash "$script" "$sub")
