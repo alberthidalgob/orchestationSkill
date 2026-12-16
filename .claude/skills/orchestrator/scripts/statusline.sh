@@ -47,7 +47,8 @@ fi
 
 cache_key() {
   local path stamps
-  local files=(.orchestrator.json state/focus.md state/tasks.md reports/pile-log.md subs/*/reports/outbox.md)
+  # Invalidate the rendered line when the status line script changes on upgrade.
+  local files=("$here/statusline.sh" .orchestrator.json state/focus.md state/tasks.md reports/pile-log.md subs/*/reports/outbox.md)
   local present=()
   # A sub reads its focus from the super (pile.sh focus), so the super's file also invalidates the cache.
   grep -q '"level"[[:space:]]*:[[:space:]]*"sub"' .orchestrator.json 2>/dev/null && files+=(../../state/focus.md)
@@ -119,12 +120,12 @@ cfg=$(tr -d '\r' < .orchestrator.json)
 jget() { printf '%s' "$cfg" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1; }
 level=$(jget level); name=$(jget name)
 
-# Colors (ANSI), one per item: role (red super, orange sub, as their Orca badges), focus green,
-# pile cyan (yellow when a sub is waiting), out of focus magenta, tasks blue, context grey
+# Colors (ANSI), one per item: role (blue super, orange sub), focus green,
+# pile cyan (yellow when a sub is waiting), out of focus grey, tasks blue, context grey
 # that turns yellow past limits.context.reset and red past limits.context.hard.
 R=$'\033[0m'; DIM=$'\033[2m'; B=$'\033[1m'
 RED=$'\033[38;5;203m'; ORANGE=$'\033[38;5;208m'; GREEN=$'\033[38;5;77m'; CYAN=$'\033[38;5;80m'
-YELLOW=$'\033[38;5;221m'; MAGENTA=$'\033[38;5;176m'; BLUE=$'\033[38;5;111m'; GREY=$'\033[38;5;245m'
+YELLOW=$'\033[38;5;221m'; BLUE=$'\033[38;5;111m'; GREY=$'\033[38;5;245m'
 SEP=" ${DIM}│${R} "
 
 short() { sed 's/^[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}-//'; }   # task ID without its date
@@ -170,14 +171,14 @@ if [ "$level" = super ]; then
   esac
 
   off=$(printf '%s\n' "$focus" | sed -n 's/^- Out of focus[^:]*:[[:space:]]*//p' | head -1 | sed 's/ (.*//' | clip 50)
-  [ -n "$off" ] && off="${SEP}${MAGENTA}off: ${off}${R}"
+  [ -n "$off" ] && off="${SEP}${GREY}off: ${off}${R}"
 
-  line="${RED}${B}super${R}${SEP}${f}${SEP}${p}${off}${ctx}"
+  line="${BLUE}${B}super${R}${SEP}${f}${SEP}${p}${off}${ctx}"
 else
   if [ "$focus" = unparsed ]; then f="${YELLOW}? focus.md unparsed · pile${R}"   # the super's file is not in its format
-  elif printf '%s\n' "$focus" | grep -qi 'out of focus'; then f="${MAGENTA}○ out of focus · pile${R}"
+  elif printf '%s\n' "$focus" | grep -qi 'out of focus'; then f="${GREY}○ out of focus · pile${R}"
   elif printf '%s\n' "$focus" | grep -qi 'in focus'; then f="${GREEN}● in focus${R}"
-  elif [ "$focus" = setup ]; then f="${MAGENTA}⚙ setup · pile${R}"
+  elif [ "$focus" = setup ]; then f="${GREY}⚙ setup · pile${R}"
   else f="${GREEN}○ no focus set${R}"; fi
   open=$(cat state/tasks.md 2>/dev/null | tr -d '\r' | grep -c '^| [0-9]\{4\}-' || true)
   line="${ORANGE}${B}sub ${name}${R}${SEP}${f}${SEP}${BLUE}tasks: ${open:-0}${R}${ctx}"
