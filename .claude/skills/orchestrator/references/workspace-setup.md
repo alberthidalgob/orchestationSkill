@@ -92,9 +92,9 @@ The **workspace** is the folder where the super-orchestrator lives: its `CLAUDE.
 
     - **Offer the status plugin** for a super bot. Orca's chat views show no status line. The optional `orchestrator-status` plugin shows the state in Orca's status bar and in a panel. Find the skill's checkout with `git -C "{skill folder}" rev-parse --show-toplevel`. The plugin is in its `orca-plugin/orchestrator-status/` folder. Without a checkout, point the user to that folder in the skill's repository and its README, and skip the steps below.
       1. Show the user what it asks for: `bash "{skill folder}/scripts/orca.sh" "{workspace}" plugin inspect "<checkout>/orca-plugin/orchestrator-status" --json`. Explain its execution and capabilities in plain words.
-      2. With the user's OK, load it: `bash "{skill folder}/scripts/orca.sh" "{workspace}" plugin dev load "<checkout>/orca-plugin/orchestrator-status" --json`. Orca adds the folder to its development plugins and answers `approval_required` (exit 3) with the approval command and its fingerprint. Exit 3 is the expected answer here. Nothing in the plugin runs before approval.
+      2. With the user's OK, request a folder install: `bash "{skill folder}/scripts/orca.sh" "{workspace}" plugin install "<checkout>/orca-plugin/orchestrator-status" --json`. Use the absolute checkout path. Orca answers `approval_required` (exit 3) with the approval command and its fingerprint.
       3. Give the user that approval command to run. Never run `--approve` yourself: the approval is the user's own check of the plugin's access.
-      4. Check that `orca.sh "{workspace}" plugin list --json` lists `local.orchestrator-status` with `needsReconsent` false. Orca reloads it when the checkout's files change. New access asks for approval again.
+      4. Check that `orca.sh "{workspace}" plugin list --json` lists `local.orchestrator-status` with `needsReconsent` false. Never run `plugin update` yourself. The user reviews the new files and runs `orca plugin update local.orchestrator-status`. Orca keeps the existing approval without a prompt when an update asks for no new access, so the user's review is the only check. See the plugin README if a development entry already exists.
 
       Record the user's choice as a decision. Without the plugin, a Claude bot in chat ends each reply with the short line (`pile.md`).
 

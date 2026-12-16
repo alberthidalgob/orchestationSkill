@@ -22,6 +22,12 @@ test('reads open task rows including older IDs and ignores closed tasks', () => 
   ])
 })
 
+test('cleans task fields and the focus label before display', () => {
+  const [task] = parseTasks('| T-1\x00 | \x1b[34mTit\u202ele\x1b[0m | P\x9b0m | act\x07ive |')
+  assert.deepEqual(task, { id: 'T-1', title: 'Title', projects: 'P', status: 'active' })
+  assert.equal(focusLabel(parseFocus('- Project: api\u2067')), 'api (no task)')
+})
+
 test('counts open pile headers and waiting flags, ignoring closed entries and bodies', () => {
   const closed = closedPileIds('- P-demo-001 · time · resolved\r\n')
   const counts = countPile([

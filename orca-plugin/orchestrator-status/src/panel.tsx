@@ -1,8 +1,9 @@
 import { atom, Badge, Button, plugin, read, RelativeTime, Row, set, Stack, Text, Tree,
   type PanelContext, type TreeItem } from 'orca'
-import type { OwnerState, Pile, TreeSnapshot } from './protocol'
+import type { OwnerState, Pile, Status, TreeSnapshot } from './protocol'
 
 const snapshot = atom<TreeSnapshot | null>(null)
+const polledStatus = atom<Status | null>(null)
 const loading = atom(false)
 const error = atom('')
 
@@ -20,7 +21,10 @@ async function refresh(signal?: AbortSignal): Promise<void> {
 }
 
 export function setup(ctx: PanelContext): void {
-  ctx.subscriptions.push(plugin.on('status.changed', () => { void refresh(ctx.signal) }))
+  ctx.subscriptions.push(plugin.on('status.changed', (status) => {
+    set(polledStatus, status)
+    void refresh(ctx.signal)
+  }))
   void refresh(ctx.signal)
 }
 
@@ -36,15 +40,17 @@ function pileLabel(pile: Pile): string {
 
 function ownerItem(owner: OwnerState, role: 'Super' | 'Sub'): TreeItem {
   const key = owner.id
+  const tasks: TreeItem[] = owner.tasks.map((task) => ({
+    key: `${key}/tasks/${task.id}`, label: task.title,
+    description: [task.id, task.projects, task.status].filter(Boolean).join(' · ')
+  }))
+  const hiddenTasks = owner.taskCount - owner.tasks.length
+  if (hiddenTasks > 0) tasks.push({ key: `${key}/more-tasks`, label: `and ${hiddenTasks} more` })
   const children: TreeItem[] = [
     { key: `${key}/focus`, label: 'Focus', description: owner.focus, icon: 'flag' },
     { key: `${key}/pile`, label: 'Pile', description: pileLabel(owner.pile), icon: 'layers' },
     {
-      key: `${key}/tasks`, label: 'Open tasks', description: String(owner.tasks.length), icon: 'file-text',
-      children: owner.tasks.map((task) => ({
-        key: `${key}/tasks/${task.id}`, label: task.title,
-        description: [task.id, task.projects, task.status].filter(Boolean).join(' · ')
-      }))
+      key: `${key}/tasks`, label: 'Open tasks', description: String(owner.taskCount), icon: 'file-text', children: tasks
     }
   ]
   const context = [
@@ -63,6 +69,7 @@ function ownerItem(owner: OwnerState, role: 'Super' | 'Sub'): TreeItem {
 
 export default function Panel() {
   const data = read(snapshot)
+  const status = read(polledStatus) ?? data?.status
   const requestError = read(error)
   const root = data?.super ? ownerItem(data.super, 'Super') : null
   if (root && data) {
@@ -80,18 +87,21 @@ export default function Panel() {
 
   return (
     <Stack gap="sm">
-      <Row justify="between" align="center" wrap>
-        <Row align="center" gap="xs">
-          {root && data && <Text size="xs" muted>Refreshed</Text>}
-          {root && data && <RelativeTime at={data.refreshedAt} format="short" />}
-          {data?.status.stale && <Badge tone="danger">{data.status.refreshedAt === null ? 'Error' : 'Stale status'}</Badge>}
+      <Stack gap="xs">
+        <Row justify="between" align="center" wrap>
+          <Row align="center" gap="xs">
+            {root && data && <Text size="xs" muted>Refreshed</Text>}
+            {root && data && <RelativeTime at={data.refreshedAt} format="short" />}
+            {status?.stale && <Badge tone="danger">{status.refreshedAt === null ? 'Error' : 'Stale status'}</Badge>}
+          </Row>
+          <Button size="sm" variant="outline" icon="refresh" disabled={read(loading)} onPress={() => refresh()}>Refresh</Button>
         </Row>
-        <Button size="sm" variant="outline" icon="refresh" disabled={read(loading)} onPress={() => refresh()}>Refresh</Button>
-      </Row>
+        {status?.note && <Text tone="danger">{status.note}</Text>}
+        {status?.skill && <Text size="xs" muted>Skill folder: {status.skill}</Text>}
+      </Stack>
       {requestError && <Text tone="danger">{requestError}</Text>}
-      {data?.status.note && <Text tone="danger">{data.status.note}</Text>}
       {root && <Tree label="Orchestrator tree" items={[root]} defaultExpanded={[root.key]} maxHeight="none" />}
-      {!root && !requestError && <Text>{data?.status.line ?? 'Reading orchestrator status…'}</Text>}
+      {!root && !requestError && <Text>{status?.line ?? 'Reading orchestrator status…'}</Text>}
     </Stack>
   )
 }

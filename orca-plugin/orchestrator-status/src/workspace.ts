@@ -1,4 +1,5 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { open, readdir, stat } from 'node:fs/promises'
 import { isAbsolute, join, normalize } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 
@@ -11,9 +12,29 @@ export type Config = {
 
 export type Owner = { path: string; name: string; config: Config }
 
+const MAX_FILE_BYTES = 1024 * 1024
+
 export async function readOptional(path: string): Promise<string> {
   try {
-    return await readFile(path, 'utf8')
+    const info = await stat(path)
+    if (!info.isFile() || info.size > MAX_FILE_BYTES) return ''
+    // A file can be replaced between stat and open. On POSIX, opening a FIFO must not block.
+    const flags = constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
+    const file = await open(path, flags)
+    try {
+      const current = await file.stat()
+      if (!current.isFile() || current.size > MAX_FILE_BYTES) return ''
+      const buffer = Buffer.alloc(current.size + 1)
+      let offset = 0
+      while (offset < buffer.length) {
+        const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset)
+        if (!bytesRead) return buffer.toString('utf8', 0, offset)
+        offset += bytesRead
+      }
+      return '' // The file grew during the read.
+    } finally {
+      await file.close()
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
     throw error
@@ -24,7 +45,19 @@ export async function readConfig(path: string): Promise<Config | null> {
   const text = await readOptional(join(path, '.orchestrator.json'))
   if (!text) return null
   const config = JSON.parse(text.replace(/^\uFEFF/, ''))
-  return config?.level === 'super' || config?.level === 'sub' ? config : null
+  if (config?.level !== 'super' && config?.level !== 'sub') return null
+  const { level, name, projects, limits } = config
+  const result: Config = { level }
+  if (typeof name === 'string') result.name = name
+  if (Array.isArray(projects)) {
+    result.projects = projects.flatMap((project) =>
+      project && typeof project === 'object' && typeof project.name === 'string' ? [{ name: project.name }] : [])
+  }
+  const context: { reset?: number; hard?: number } = {}
+  if (Number.isFinite(limits?.context?.reset)) context.reset = limits.context.reset
+  if (Number.isFinite(limits?.context?.hard)) context.hard = limits.context.hard
+  if (context.reset !== undefined || context.hard !== undefined) result.limits = { context }
+  return result
 }
 
 export function localPath(row: { path: string; hostId: string | null }): boolean {
@@ -32,11 +65,15 @@ export function localPath(row: { path: string; hostId: string | null }): boolean
 }
 
 export async function discoverSuper(paths: string[]): Promise<string | null> {
-  for (const path of new Set(paths)) {
+  const unique = new Map(paths.map((path) => [pathKey(path), path]))
+  let workspace: string | null = null
+  for (const path of unique.values()) {
     const config = await readConfig(path).catch(() => null)
-    if (config?.level === 'super') return path
+    if (config?.level !== 'super') continue
+    if (workspace) throw new Error('Several supers found: set the workspace path')
+    workspace = path
   }
-  return null
+  return workspace
 }
 
 export async function readSubs(workspace: string): Promise<Owner[]> {
@@ -44,7 +81,7 @@ export async function readSubs(workspace: string): Promise<Owner[]> {
     if (error.code === 'ENOENT') return []
     throw error
   })
-  const owners = await Promise.all(listing.filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+  const owners = await Promise.all(listing.filter((entry) => entry.isDirectory())
     .map(async (entry) => {
       const path = join(workspace, 'subs', entry.name)
       const config = await readConfig(path).catch(() => null)

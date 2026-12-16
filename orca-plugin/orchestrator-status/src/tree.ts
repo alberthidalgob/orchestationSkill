@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
 import type { OpenTask, OwnerState, Pile, Status, TreeSnapshot } from './protocol'
-import { plainLine } from './status'
+import { cleanText, plainLine } from './status'
 import { readConfig, readOptional, readSubs, type Owner } from './workspace'
 
 type Focus =
@@ -9,17 +9,19 @@ type Focus =
 
 const pileTypes = ['answer', 'question', 'decision', 'task', 'report'] as const
 type PileType = typeof pileTypes[number]
+const MAX_TASKS_PER_OWNER = 200
 
 function lines(text: string): string[] {
   return text.replace(/\r/g, '').split('\n')
 }
 
 function cleanFocus(value: string): string {
-  return value.replace(/`/g, '').trim()
+  return plainLine(value.replace(/`/g, ''))
 }
 
 export function parseFocus(text: string): Focus {
-  for (const line of lines(text)) {
+  const rows = lines(cleanText(text))
+  for (const line of rows) {
     const [head, ...parts] = line.split(' · ')
     const task = head.match(/^- task:(.*)/i)
     if (task) {
@@ -36,7 +38,6 @@ export function parseFocus(text: string): Focus {
     }
     if (/^- setup:/i.test(head)) return { kind: 'setup' }
   }
-  const rows = lines(text)
   if (rows.some((line) => /^[-*#\s]*(task|project|setup)/i.test(line)) ||
       (rows.some((line) => /\S/.test(line) && !line.startsWith('#')) && !rows.some((line) => line.startsWith('- ')))) {
     return { kind: 'unparsed' }
@@ -61,7 +62,7 @@ export function focusLabel(focus: Focus, projects?: string[]): string {
 export function parseTasks(text: string): OpenTask[] {
   const tasks: OpenTask[] = []
   const seen = new Set<string>()
-  for (const line of lines(text)) {
+  for (const line of lines(cleanText(text))) {
     const [start, id, title, projects, status, end] = line.split('|').map((cell) => cell.trim())
     if (start !== '' || end !== '' || !id || /^(-+|id)$/i.test(id) || !title || seen.has(id)) continue
     if (/^(closed|cancelled)/.test(status)) continue
@@ -98,9 +99,10 @@ async function readOwner(owner: Owner, focus: string, pile: Pile, dead = false):
     readOptional(join(owner.path, 'state', 'tasks.md')),
     readOptional(join(owner.path, 'state', '.statusline.cache'))
   ])
+  const openTasks = parseTasks(tasks)
   return {
-    id: owner.path, name: owner.name, focus, pile, dead,
-    tasks: parseTasks(tasks), context: contextFromCache(cache),
+    id: owner.path, name: plainLine(owner.name), focus, pile, dead,
+    tasks: openTasks.slice(0, MAX_TASKS_PER_OWNER), taskCount: openTasks.length, context: contextFromCache(cache),
     contextReset: owner.config.limits?.context?.reset ?? null,
     contextHard: owner.config.limits?.context?.hard ?? null
   }
@@ -121,7 +123,7 @@ export async function readTree(status: Status): Promise<TreeSnapshot> {
   const closed = closedPileIds(log)
   const subs = await Promise.all(owners.map(async (owner) => {
     const outbox = await readOptional(join(owner.path, 'reports', 'outbox.md'))
-    const projects = [...(owner.config.projects ?? []).map((project) => project.name), owner.name]
+    const projects = [...(owner.config.projects ?? []).map((project) => plainLine(project.name)), plainLine(owner.name)]
     return readOwner(owner, focusLabel(focus, projects), countPile(outbox, closed), status.deadSubs.includes(owner.name))
   }))
 

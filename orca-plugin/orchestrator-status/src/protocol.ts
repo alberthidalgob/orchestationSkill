@@ -1,5 +1,6 @@
 export type Status = {
   workspace: string | null
+  skill: string | null
   line: string
   note: string | null
   stale: boolean
@@ -15,6 +16,7 @@ export type OwnerState = {
   name: string
   focus: string
   tasks: OpenTask[]
+  taskCount: number
   pile: Pile
   context: string | null
   contextReset: number | null
