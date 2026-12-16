@@ -4,7 +4,8 @@
 #   cleanup.sh <folder> [--apply]
 #   cleanup.sh <folder> [--apply] --retain <worktree-path> [--delete-branch] -- <candidate-path>...
 #
-# Dry run by default. Branch deletion requires --retain and --delete-branch.
+# Dry run by default. Applying releases settled workers, clears a verified dead
+# lock and removes eligible checkouts. Branch deletion requires --retain and --delete-branch.
 
 set -euo pipefail
 die() { printf 'cleanup.sh: %s\n' "$*" >&2; exit 1; }
@@ -444,40 +445,64 @@ if [ -n "$retained" ]; then
   exit 0
 fi
 if [ -s "$folder/state/pending-records" ]; then die "flush records before cleanup"; fi
-workers=$(worker_inventory)
-original_workers=$workers
-owned_paths=''
-normalized_workers=''
-while IFS='|' read -r dispatch terminal terminal_state state liveness workspace host; do
-  [[ "$host" == local && "$dispatch" =~ ^ctx_[A-Za-z0-9]+$ && "$workspace" == *::* ]] || continue
-  path=$(local_path "${workspace#*::}") || continue
-  normalized_workers+="$dispatch|$terminal|$terminal_state|$state|$liveness|$path|$host"$'\n'
-  recorded_worker "$dispatch" "$terminal" || continue
-  case "$state" in succeeded|failed|stopped|abandoned) ;; *) continue ;; esac
-  case "$terminal_state" in
-    reclaimable)
-      safe+=("settled worker terminal $terminal (release $dispatch)")
-      releases+=("$dispatch")
-      ;;
-    released)
-      if [ "$liveness" = exited ]; then
-        owned_paths+="$path"$'\n'
-        for handle in "$dispatch" "$terminal"; do
-          [ -n "$handle" ] && [ -n "$(session_row "$handle")" ] || continue
-          safe+=("finished session row $handle")
-          sessions+=("$handle")
-        done
-      fi
-      ;;
-  esac
-done <<< "$workers"
-workers=$normalized_workers
-runtime=$(branch_policy_host) || runtime=''
+collect_workers() {
+  local dispatch terminal terminal_state state liveness workspace host path handle
+  original_workers=$(worker_inventory)
+  owned_paths=''
+  workers=''
+  releases=(); sessions=()
+  while IFS='|' read -r dispatch terminal terminal_state state liveness workspace host; do
+    [[ "$host" == local && "$dispatch" =~ ^ctx_[A-Za-z0-9]+$ && "$workspace" == *::* ]] || continue
+    path=$(local_path "${workspace#*::}") || continue
+    workers+="$dispatch|$terminal|$terminal_state|$state|$liveness|$path|$host"$'\n'
+    recorded_worker "$dispatch" "$terminal" || continue
+    case "$state" in succeeded|failed|stopped|abandoned) ;; *) continue ;; esac
+    case "$terminal_state" in
+      reclaimable)
+        safe+=("settled worker terminal $terminal (release $dispatch)")
+        releases+=("$dispatch")
+        ;;
+      released)
+        if [ "$liveness" = exited ]; then
+          owned_paths+="$path"$'\n'
+          for handle in "$dispatch" "$terminal"; do
+            [ -n "$handle" ] && [ -n "$(session_row "$handle")" ] || continue
+            safe+=("finished session row $handle")
+            sessions+=("$handle")
+          done
+        fi
+        ;;
+    esac
+  done <<< "$original_workers"
+}
 
-while IFS= read -r repo; do
-  repo=$(local_path "$repo") || die "unsupported project path"
-  review_project "$repo"
-done < <(printf '%s\n' "$config" | awk -F '\t' '$1 ~ /^\/projects\/[0-9]+\/path$/ && $2 == "string" { print $3 }')
+stale_lock() {
+  local id
+  id=$(bash "$here/lock.sh" session-owner "$folder/state/lock.md") || return 1
+  bash "$here/session.sh" absent "$native_folder" "$id" || return 1
+  # A resumed terminal agent may not be back in the agent inventory until its next turn.
+  if [[ "$id" == orca_session_id:* ]]; then
+    bash "$here/session.sh" no-terminal "$native_folder" || return 1
+  fi
+  printf '%s\n' "$id"
+}
+
+review_projects() {
+  local repo
+  while IFS= read -r repo; do
+    repo=$(local_path "$repo") || die "unsupported project path"
+    review_project "$repo"
+  done < <(printf '%s\n' "$config" | awk -F '\t' '$1 ~ /^\/projects\/[0-9]+\/path$/ && $2 == "string" { print $3 }')
+}
+
+collect_workers
+runtime=$(branch_policy_host) || runtime=''
+review_projects
+native_folder=$(cd "$folder" && (pwd -W 2>/dev/null || pwd))
+lock="$folder/state/lock.md"
+snapshot=$(cat -- "$lock" 2>/dev/null) || snapshot=''
+lock_id=$(stale_lock) || lock_id=''
+[ -z "$lock_id" ] || safe+=("dead session lock $lock_id")
 
 # A terminal task status in the open list is legacy state. The closing event
 # must already be in the history before cleanup can remove the row.
@@ -501,6 +526,19 @@ for item in "${approval[@]}"; do printf -- '- %s\n' "$item"; done
 printf 'List any separately requested project files or data for the user before deleting them.\n'
 [ "$apply" = --apply ] || exit 0
 
+if [ "${#releases[@]}" -gt 0 ]; then
+  current_workers=$(worker_inventory)
+  [ "$current_workers" = "$original_workers" ] || die "worker inventory changed; preview again"
+  for dispatch in "${releases[@]}"; do
+    change_orca orchestration worker-release --dispatch "$dispatch"
+  done
+  # A release can make a checkout eligible in this cleanup call.
+  safe=(); approval=(); worktrees=(); prunes=()
+  collect_workers
+  review_projects
+  for item in "${approval[@]}"; do printf 'Still needs the user’s OK: %s\n' "$item"; done
+fi
+
 if [ "${#worktrees[@]}" -gt 0 ] || [ "${#prunes[@]}" -gt 0 ]; then
   current_workers=$(worker_inventory)
   [ "$current_workers" = "$(printf '%s\n' "$original_workers")" ] || die "worker inventory changed; preview again"
@@ -522,9 +560,6 @@ for ((index=0; index<${#worktrees[@]}; index+=5)); do
     no_live_sessions "$path" || die "worktree changed; preview again: $path"
   remove_worktree "$runtime" "path:$path" "$path" "$repo" "$ref" "$commit"
 done
-for dispatch in "${releases[@]}"; do
-  change_orca orchestration worker-release --dispatch "$dispatch"
-done
 for handle in "${sessions[@]}"; do
   [ -n "$(session_row "$handle")" ] || continue
   bash "$here/record.sh" session close "$folder" "$handle" "cleanup: Orca worker released and exited"
@@ -532,3 +567,7 @@ done
 for ((index=0; index<${#tasks[@]}; index+=2)); do
   bash "$here/record.sh" task "$folder" "${tasks[index]}" "${tasks[index+1]}"
 done
+if [ -n "$lock_id" ] && [ "$(stale_lock)" = "$lock_id" ]; then
+  bash "$here/lock.sh" session-drop "$lock" "$lock_id" "$snapshot" || die "session lock changed; preview again"
+  printf 'Released the dead session lock for %s.\n' "$lock_id"
+fi

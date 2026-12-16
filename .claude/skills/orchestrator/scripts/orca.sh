@@ -2,7 +2,7 @@
 # orca.sh: run one Orca command for an orchestrator, record it and give back only what matters
 # (references/context.md, "Keep the context from growing"; references/orca-commands.md, debug mode).
 #
-#   orca.sh <folder> [--whole] <orca arguments...>
+#   orca.sh <folder> [--whole] [--pile-item <id> [--keep-open]] <orca arguments...>
 #   orca.sh <folder> orchestration worker-start --spec-file s.md --task-title "T-1" ...
 #
 # It adds --json (or --format for orchestration check) and pins orchestration, automations and agent (not agent hooks) to
@@ -31,6 +31,18 @@ d=$(printf '%s' "$1" | tr '\\' '/'); shift
 [ -f "$d/.orchestrator.json" ] || { echo "orca.sh: not an orchestrator folder: $d" >&2; exit 2; }
 whole=0
 case "$1" in --whole|--full) whole=1; shift ;; esac
+pile_item=; pile_keep=0
+if [ "${1:-}" = --pile-item ]; then
+  pile_item=${2:-}; shift
+  [[ "$pile_item" =~ ^P-[A-Za-z0-9_-]+-[0-9]+$ ]] || { echo 'orca.sh: expected a pile item ID' >&2; exit 2; }
+  shift
+  if [ "${1:-}" = --keep-open ]; then pile_keep=1; shift; fi
+  case "${1:-} ${2:-}" in
+    'orchestration send'|'orchestration reply') ;;
+    *) echo 'orca.sh: --pile-item needs orchestration send or reply' >&2; exit 2 ;;
+  esac
+  bash "$here/pile.sh" show "$d" "$pile_item" >/dev/null || exit 2
+fi
 
 args=("$@"); json=0; format=0; targeted=0
 for a in "${args[@]}"; do
@@ -87,6 +99,32 @@ session_terminal() {
     }'
 }
 
+fill_session_id() {
+  local terminal=$1 row folder pane id
+  [ -f "$d/state/sessions.md" ] || return 0
+  row=$(awk -F '|' -v terminal="$terminal" '
+    function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+    trim($2) == terminal && trim($6) == "sub" {
+      count++
+      folder = trim($5)
+      sub(/^path:/, "", folder)
+      gsub(/\\/, "/", folder)
+      n = split(trim($7), fields, " · ")
+      for (i = 2; i <= n; i++) {
+        if (fields[i] ~ /^pane=/) pane = substr(fields[i], 6)
+      }
+    }
+    END { if (count == 1 && folder != "" && pane != "") printf "%s\t%s\n", folder, pane }
+  ' "$d/state/sessions.md") || return 0
+  [ -n "$row" ] || return 0
+  IFS=$'\t' read -r folder pane <<< "$row"
+  id=$(bash "$here/session.sh" pane "$pane" "path:$folder" </dev/null) || return 0
+  id=${id#orca_session_id:}
+  [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || return 0
+  bash "$here/record.sh" session rebind "$d" "$terminal" "$terminal" "orca_session_id:$id" "$pane" </dev/null >&2 ||
+    printf 'orca.sh: could not record the session ID for %s.\n' "$terminal" >&2
+}
+
 parse_args() {
   local i arg value prefix
   for ((i=2; i<${#args[@]}; i++)); do
@@ -137,6 +175,9 @@ send_to=; to_prefix=; body_file=; session=; send_input=; local_send=1
 parse_args || exit 1
 if [ "${1:-} ${2:-}" = 'orchestration send' ]; then
   [ -z "$send_to" ] || session=${args[send_to]#"$to_prefix"}
+  if [ "$local_send" = 1 ] && [[ "$session" =~ ^term_[A-Za-z0-9_.-]+$ ]]; then
+    fill_session_id "$session"
+  fi
   if [[ "$session" == orca_session_id:?* ]] && [ "$body_file" = - ]; then
     # Keep the stdin body available if the recipient needs a second attempt.
     send_input=$(mktemp "$tmpd/body-XXXXXX") || exit 1
@@ -163,6 +204,12 @@ if [ "$rc" = 0 ] && [ "$local_send" = 1 ] && [[ "$session" == orca_session_id:?*
   if [ "$alive" = 1 ]; then
     printf 'orca.sh: Session %s is not running. The message waits in its inbox. Relaunch the sub with launch.sh to read it (references/create-sub-orchestrator.md).\n' "$session" >&2
   fi
+fi
+
+pile_close_failed=0
+if [ "$rc" = 0 ] && [ -n "$pile_item" ] && [ "$pile_keep" = 0 ] &&
+   awk -f "$here/json-fields.awk" "$last" | grep -Fxq $'/ok\tliteral\ttrue'; then
+  bash "$here/pile.sh" close-if-open "$d" answered "$pile_item" >&2 || pile_close_failed=1
 fi
 
 errs=$(grep -v 'crashpad' "$err")   # a harmless Windows crash-reporter notice
@@ -211,5 +258,9 @@ else
   fi
   answer_path=$(cygpath -m "$last" 2>/dev/null) || answer_path=$last
   printf '(whole answer: %s)\n' "$answer_path"
+fi
+if [ "$pile_close_failed" = 1 ]; then
+  printf 'orca.sh: mail was sent, but %s could not be closed.\n' "$pile_item" >&2
+  exit 1
 fi
 exit $rc

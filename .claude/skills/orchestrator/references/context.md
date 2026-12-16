@@ -39,7 +39,7 @@ A session starts at about 50k (the agent's system prompt and tools, `SKILL.md`, 
 
 **At each task's end: flush, then compact.** This is the rule, not an option. Measured: two subs ran at 80–126k for a whole working day, about 110 calls each, because nobody compacted between tasks; every call re-reads the whole context, so the bill is calls × context. A fresh session costs ~50k to reload, so the user chose `/compact` at each task's end over a reset by size.
 1. Close the task: report it, then `record.sh flush "<folder>"` (one call, one commit; it names any record it could not write).
-2. If you are a sub, run `cleanup.sh "<folder>"` and then `cleanup.sh "<folder>" --apply` for the safe list. Show the user the approval list (`roles/sub.md`, step 5).
+2. If you are a sub, run `cleanup.sh "<folder>"` and then `cleanup.sh "<folder>" --apply` to release settled workers, clear a verified dead lock and remove eligible worktrees. Show the user the approval list (`roles/sub.md`, step 5).
 3. `/compact`, scheduled as in "How to type it" below. Claude Code also flushes queued records before auto-compaction.
 4. After the compact, the reload block gives your state. Read everything the next step needs in **one** call, not file by file.
 

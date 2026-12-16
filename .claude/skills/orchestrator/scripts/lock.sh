@@ -4,11 +4,25 @@
 usage() {
   printf '%s\n' 'usage: lock.sh take <dir> [timeout] [--pid P]' \
     '       lock.sh drop <dir> [--pid P] [--force]' \
-    '       lock.sh owner <dir>' >&2
+    '       lock.sh owner <dir>' \
+    '       lock.sh session-owner <lock.md>' \
+    '       lock.sh session-drop <lock.md> <identity> <checked contents>' >&2
   exit 2
 }
 
 valid_pid() { [[ $1 =~ ^[1-9][0-9]*$ ]]; }
+
+session_owner() {
+  [ -f "$1" ] && awk '
+    { sub(/\r$/, ""); sub(/^- /, "") }
+    /^Identity: / {
+      id = $2
+      gsub(/^\140|\140$/, "", id)
+      count++
+    }
+    END { if (count == 1 && id ~ /^(orca_session_id:|term_|ctx_)[A-Za-z0-9_.-]+$/) print id; else exit 1 }
+  ' "$1"
+}
 
 # Git Bash has both MSYS and native Windows process IDs.
 pid_running() {
@@ -107,6 +121,16 @@ shift 2
 [ -n "$dir" ] || usage
 requested_dir=$dir
 case $action in
+  session-owner)
+    [ "$#" = 0 ] || usage
+    session_owner "$dir"
+    exit $? ;;
+  session-drop)
+    [ "$#" = 2 ] || usage
+    [ ! -e "$dir" ] && exit 0
+    [ "$(session_owner "$dir")" = "$1" ] && [ "$(cat -- "$dir")" = "$2" ] &&
+      rm -- "$dir"
+    exit $? ;;
   owner)
     [ $# = 0 ] || usage
     [ -s "$dir/owner" ] && tr -d '\r' < "$dir/owner"

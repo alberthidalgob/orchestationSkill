@@ -2,9 +2,8 @@
 # pile.sh: the pile of items the subs leave for the super (references/pile.md).
 #
 # Each sub appends its items to its own outbox, <sub folder>/reports/outbox.md.
-# The pile is every open item of every outbox; an item is closed when the super
-# records it in <workspace>/reports/pile-log.md. Nothing is ever edited: both
-# files are append-only.
+# The pile is every open item of every outbox. The super writes closures in
+# reports/pile-log.md. Both files are append-only.
 #
 # Usage:
 #   pile.sh add   <sub folder> <task ID> <type> <flag> [<re>]   (body on stdin)
@@ -15,6 +14,8 @@
 #   pile.sh show  <workspace> <item ID>         one item with its body
 #   pile.sh count <workspace>                   open items per type, for the status line
 #   pile.sh close <workspace> "<outcome>" <item ID>...
+#   pile.sh close-if-open <workspace> "<outcome>" <item ID>
+#   pile.sh close-task <workspace> <task ID>     close that task's open items
 #   pile.sh focus <sub folder>                  in focus: <task ID> | out of focus | setup | unparsed (read-only)
 #   pile.sh set-focus <super folder> task <task ID> <project>... | project <project> | setup | clear
 #                                               writes state/focus.md, the one format focus reads
@@ -23,6 +24,7 @@
 # Only bash, grep, sed, awk, sort and date: no Python, no Node.
 
 set -eu
+here=$(cd "$(dirname "$0")" && pwd)
 
 die() { echo "pile.sh: $*" >&2; exit 1; }
 now() { date '+%Y-%m-%d %H:%M'; }
@@ -43,10 +45,12 @@ closed_ids() { # IDs already closed by the super
 
 # All open headers as tab-separated rows: rank, time, id, task, type, flag, re
 open_rows() {
-  local ws=$1 closed f
+  local ws=$1 closed f local_closed
   closed=$(closed_ids "$ws" | tr '\n' ' ')
   outboxes "$ws" | while IFS= read -r f; do
-    tr -d '\r' < "$f" | awk -v closed=" $closed " '
+    # Older versions recorded closures in the sub's own folder.
+    local_closed=$(closed_ids "${f%/reports/outbox.md}" | tr '\n' ' ')
+    tr -d '\r' < "$f" | awk -v closed=" $closed $local_closed " '
       /^### P-/ {
         line = substr($0, 5)
         n = split(line, p, / · /)
@@ -87,6 +91,25 @@ super_of() { # super_of <folder>: the nearest parent folder whose .orchestrator.
       printf '%s\n' "$d"; return 0
     fi
   done
+}
+
+take_close_lock() {
+  mkdir -p "$1/reports"
+  close_lock="$1/reports/.pile.lock"
+  bash "$here/lock.sh" take "$close_lock" "${ORCHESTRATOR_LOCK_TIMEOUT:-30}" --pid $$
+  trap 'bash "$here/lock.sh" drop "$close_lock" --pid $$' EXIT
+}
+
+log_closed() {
+  local ws=$1 outcome=$2 log id
+  shift 2
+  [ "$#" -gt 0 ] || return 0
+  log="$ws/reports/pile-log.md"
+  [ -f "$log" ] || printf '# Pile log\n\nAppend-only. One line per closed item (references/pile.md).\n\n' > "$log"
+  for id in "$@"; do
+    printf -- '- %s · %s · %s\n' "$id" "$(now)" "$outcome" >> "$log"
+  done
+  echo "closed: $*"
 }
 
 # parse_focus < focus.md: the focus line, as tab-separated "task <ID> <projects>", "project <name>",
@@ -165,10 +188,15 @@ case "$cmd" in
       out=$(tr -d '\r' < "$f" | awk -v id="$id" '
         /^### P-/ { on = (index($0, "### " id " · ") == 1) }
         on { print }')
-      if [ -n "$out" ]; then printf '%s\n' "$out"; found=1; fi
+      if [ -n "$out" ]; then
+        printf '%s\n' "$out"; found=1
+        if closed_ids "${f%/reports/outbox.md}" | grep -Fxq -- "$id"; then
+          echo "(closed: see the sub's reports/pile-log.md)"
+        fi
+      fi
     done < <(outboxes "$ws")
     [ $found -eq 1 ] || die "no item $id"
-    if closed_ids "$ws" | grep -qx "$id"; then echo "(closed: see reports/pile-log.md)"; fi
+    if closed_ids "$ws" | grep -Fxq -- "$id"; then echo "(closed: see reports/pile-log.md)"; fi
     ;;
 
   count)
@@ -186,25 +214,39 @@ case "$cmd" in
         print "pile: " s }'
     ;;
 
-  close)
+  close|close-if-open)
     [ $# -ge 3 ] || die "usage: close <workspace> \"<outcome>\" <item ID>..."
     ws=$1; outcome=$2; shift 2
     [ -n "$outcome" ] || die "empty outcome"
+    take_close_lock "$ws"
     open=$(open_rows "$ws" | cut -f3)
     # Called with an item ID first: name the order instead of "<outcome> is not an open item".
     if printf '%s\n' "$open" | grep -qxF -- "$outcome" && ! printf '%s\n' "$open" | grep -qxF -- "$1"; then
       die "the outcome comes before the item IDs: close <workspace> \"<outcome>\" <item ID>..."
     fi
-    log="$ws/reports/pile-log.md"
-    mkdir -p "$ws/reports"
-    [ -f "$log" ] || printf '# Pile log\n\nAppend-only. One line per closed item (references/pile.md).\n\n' > "$log"
+    if [ "$cmd" = close-if-open ]; then
+      [ "$#" = 1 ] || die "usage: close-if-open <workspace> <outcome> <item ID>"
+      if ! grep -Fxq -- "$1" <<< "$open"; then
+        item=$(bash "$0" show "$ws" "$1") || exit 1
+        if grep -Fq '(closed: see ' <<< "$item"; then exit 0; fi
+      fi
+    fi
     for id in "$@"; do
-      printf '%s\n' "$open" | grep -qx "$id" || die "$id is not an open item"
+      printf '%s\n' "$open" | grep -Fxq -- "$id" || die "$id is not an open item"
     done
-    for id in "$@"; do
-      printf -- '- %s · %s · %s\n' "$id" "$(now)" "$outcome" >> "$log"
-    done
-    echo "closed: $*"
+    log_closed "$ws" "$outcome" "$@"
+    ;;
+
+  close-task)
+    [ "$#" = 2 ] || die "usage: close-task <workspace> <task ID>"
+    ws=$(root_of "$1") || die "no orchestrator folder at $1"
+    grep -Eq '"level"[[:space:]]*:[[:space:]]*"super"' "$ws/.orchestrator.json" || exit 0
+    [ -d "$ws/subs" ] || exit 0
+    take_close_lock "$ws"
+    ids=()
+    while IFS= read -r id; do ids+=("$id"); done < <(
+      open_rows "$ws" | TASK="$2" awk -F '\t' '$4 == ENVIRON["TASK"] { print $3 }')
+    if [ -n "${ids[0]:-}" ]; then log_closed "$ws" "task $2 closed" "${ids[@]}"; fi
     ;;
 
   focus)

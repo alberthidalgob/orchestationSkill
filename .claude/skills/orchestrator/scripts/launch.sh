@@ -184,6 +184,11 @@ parse_worker() {
     case "$arg" in
       --agent) agent=${start[i+1]:-} ;;
       --agent=*) agent=${arg#*=} ;;
+      --worktree) worktree=${start[i+1]:-} ;;
+      --worktree=*) worktree=${arg#*=} ;;
+      --on|--on=*|--pairing-code|--pairing-code=*) remote_worker=1 ;;
+      --environment) [ "${start[i+1]:-}" = local ] || remote_worker=1 ;;
+      --environment=*) [ "${arg#*=}" = local ] || remote_worker=1 ;;
       --name) name=${start[i+1]:-} ;;
       --name=*) name=${arg#*=} ;;
       --terminal|--terminal=*) kept_terminal=1 ;;
@@ -210,7 +215,7 @@ parse_worker() {
   fi
 }
 
-agent=""; model=""; name=""; spec_stdin=0; default_start=()
+agent=""; model=""; name=""; worktree=""; remote_worker=0; spec_stdin=0; default_start=()
 save_stdin_spec
 set -- "${start[@]}"
 launch_command=(orchestration worker-start)
@@ -631,6 +636,25 @@ read_independent_receipt() {
   [ -s "$answer" ] && awk -f "$here/json-fields.awk" "$answer" 2>/dev/null
 }
 
+record_sub() {
+  local target=${worktree#path:} handle=$1 orca_task=$2 terminal=$3 pane=$4
+  local metadata conversation="" attempt
+  [[ "$worktree" == path:?* ]] && [ "$remote_worker" = 0 ] || return 0
+  target=${target//$'\r'/}; target=${target//\\//}
+  target=$(CDPATH= cd -- "$target" 2>/dev/null && (pwd -W 2>/dev/null || pwd)) || return 0
+  [ -f "$target/.orchestrator.json" ] || return 0
+  flat "$target/.orchestrator.json" | grep -Eq '"level"[[:space:]]*:[[:space:]]*"sub"' || return 0
+  [ -n "$handle" ] && [ -n "$terminal" ] || return 0
+  for attempt in 1 2 3; do
+    if conversation=$(bash "$here/conversation.sh" "$agent" "$target" "$terminal" "$started"); then break; fi
+    [ "$attempt" = 3 ] || sleep 1
+  done
+  metadata="$agent · model=${model:--} · conversation=${conversation:-pending} · terminal=$terminal · started=$started"
+  [ -z "$pane" ] || metadata+=" · pane=$pane"
+  bash "$here/record.sh" session open "$dir" - "$handle" "${orca_task:--}" "${target##*/}" "$target" sub "$metadata" ||
+    echo "launch.sh: could not record sub session $handle" >&2
+}
+
 report_independent() {
   local fields=$1 op=$2 term pane id attempt
   term=$(printf '%s\n' "$fields" | awk -F '\t' '$1 == "/result/outcome/handle" && $2 == "string" { print $3 }')
@@ -643,13 +667,28 @@ report_independent() {
   for attempt in 1 2 3 4 5; do
     if id=$(bash "$here/session.sh" pane "$pane" "$worktree"); then
       printf 'session-id: %s\n' "$id"
+      record_sub "orca_session_id:${id#orca_session_id:}" "$op" "$term" "$pane"
       return 0
     fi
     [ "$attempt" = 5 ] || sleep 5
   done
   printf 'session-id: pending (orca agent list --worktree %s)\n' "$worktree"
+  record_sub "$term" "$op" "$term" "$pane"
 }
 
+if [ "$replace_dead" = 1 ] && [[ "$worktree" == path:?* ]]; then
+  replaced_folder=${worktree#path:}
+  replaced_folder=${replaced_folder//$'\r'/}; replaced_folder=${replaced_folder//\\//}
+  if [ -e "$replaced_folder/state/lock.md" ]; then
+    replaced_folder=$(CDPATH= cd -- "$replaced_folder" && (pwd -W 2>/dev/null || pwd)) || exit 1
+    bash "$here/session.sh" replace-lock "$replaced_folder" || {
+      printf 'launch.sh: could not verify a dead lock owner in %s.\n' "$replaced_folder" >&2
+      exit 1
+    }
+  fi
+fi
+
+started=$(date +%s)
 out=$(start_agent "$@"); rc=$?
 operation=""
 if [ "$independent" = 1 ]; then
@@ -669,7 +708,18 @@ fi
 printf '%s\n' "$out"
 if [ "$independent" = 0 ]; then
   record_launch "$out" "$@"
-  if [ "$rc" = 0 ]; then drop_queued_start "$@"; fi
+  if [ "$rc" = 0 ]; then
+    drop_queued_start "$@"
+    if [ -n "$agent" ] && [[ "$worktree" == path:?* ]]; then
+      receipt=$(read_independent_receipt "$out")
+      read -r dispatch task terminal < <(awk -F '\t' '
+        $1 == "/result/dispatchId" { dispatch = $3 }
+        $1 == "/result/taskId" { task = $3 }
+        $1 == "/result/terminal" { terminal = $3 }
+        END { print dispatch, (task == "" ? "-" : task), terminal }' <<< "$receipt")
+      record_sub "$dispatch" "$task" "$terminal" ""
+    fi
+  fi
 elif [ "$rc" = 0 ]; then
   # The start is done: other launches need not wait for the session id lookup.
   bash "$here/lock.sh" drop "$lock" --pid $$

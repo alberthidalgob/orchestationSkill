@@ -74,6 +74,13 @@ case "$1 $2" in
   'orchestration worker-show')
     echo '{"ok":true,"result":{"dispatchId":"ctx_legacy","terminal":"term_legacy","liveness":"live"}}' ;;
   'terminal list')
+    if [ "${3:-}" = --worktree ] && [ "${REPLACE_LOCK_TEST:-}" = live ]; then
+      echo '{"ok":true,"result":{"terminals":[{"handle":"term_old","state":"running"}]}}'
+      exit 0
+    elif [ "${3:-}" = --worktree ] && [ "${REPLACE_LOCK_TEST:-}" = dead ]; then
+      echo '{"ok":true,"result":{"terminals":[]}}'
+      exit 0
+    fi
     if [ "${3:-}" = --environment ] && [ "${5:-}" = --worktree ]; then
       case "${PREFLIGHT_MODE:-}" in
         terminal) echo '{"ok":true,"result":{"terminals":[{"handle":"term_idle","state":"idle"}]}}' ;;
@@ -144,6 +151,16 @@ grep -Fxq 'session-id: id_sub' <<< "$out" && [ "$(calls 'agent launch')" = 1 ] |
 : > "$STUB/calls"
 out=$(PREFLIGHT_MODE=agent launch --replace-dead --prompt 'confirmed dead')
 grep -Fxq 'session-id: id_sub' <<< "$out" && [ "$(calls 'agent launch')" = 1 ] || fail '--replace-dead did not allow one launch'
+
+: > "$STUB/calls"
+printf '%s\r\n' '- Identity: term_old' '- Kind: terminal' > "$sub/state/lock.md"
+if REPLACE_LOCK_TEST=live launch --replace-dead --prompt 'live lock' > /dev/null 2>&1; then
+  fail 'a live lock holder was replaced'
+fi
+[ -f "$sub/state/lock.md" ] && [ "$(calls 'agent launch')" = 0 ] || fail 'live lock was released or launch attempted'
+out=$(REPLACE_LOCK_TEST=dead launch --replace-dead --prompt 'dead lock')
+grep -Fq 'Released the dead session lock for term_old' <<< "$out" &&
+  [ ! -e "$sub/state/lock.md" ] && [ "$(calls 'agent launch')" = 1 ] || fail 'dead lock was not released'
 
 : > "$STUB/calls"
 out=$(LIST_MODE=pending launch --prompt 'still starting')

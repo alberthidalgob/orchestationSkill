@@ -27,8 +27,13 @@ case "$1 ${2:-}" in
     else
       cat "$WORKERS"
     fi ;;
+  'orchestration worker-release')
+    [[ "$*" == *'--dispatch ctx_done'* ]] || exit 99
+    sed -e 's/"reclaimable"/"released"/' -e 's/"live"/"exited"/' "$WORKERS" > "$WORKERS.next"
+    mv "$WORKERS.next" "$WORKERS"
+    echo '{"ok":true,"result":{"status":"released"}}' ;;
   'terminal list')
-    echo '{"ok":true,"result":{"truncated":false,"totalCount":0,"hostScope":{"hostIds":["local"]}}}' ;;
+    echo '{"ok":true,"result":{"terminals":[],"truncated":false,"totalCount":0,"hostScope":{"hostIds":["local"]}}}' ;;
   'agent list')
     if [ "${CANDIDATE_CHAT:-}" = yes ]; then
       echo '{"ok":true,"result":{"truncated":false,"agents":[{"orcaSessionId":"id_chat","kind":"chat","state":"done"}],"hostScope":{"hostIds":["local"]}}}'; exit 0
@@ -121,6 +126,17 @@ git -C "$repo" worktree list --porcelain | grep -Fq 'prunable' || fail "preview 
 cleanup --apply
 if git -C "$repo" worktree list --porcelain | grep -Fq "$CANDIDATE"; then fail "stale registration was not pruned"; fi
 exists_branch missing || fail "pruning deleted a branch"
+
+add_worktree afterrelease
+sed -e 's/"released"/"reclaimable"/' -e 's/"exited"/"live"/' "$WORKERS" > "$WORKERS.next"
+mv "$WORKERS.next" "$WORKERS"
+printf '%s\r\n' '- Identity: term_old' '- Kind: terminal' > "$sub/state/lock.md"
+out=$(cleanup)
+grep -Fq 'dead session lock term_old' <<< "$out" && [ -f "$sub/state/lock.md" ] || fail 'preview did not list the dead lock safely'
+out=$(cleanup --apply)
+[ ! -e "$sub/state/lock.md" ] && grep -Fq 'Released the dead session lock for term_old' <<< "$out" ||
+  fail 'cleanup did not release a dead lock'
+[ ! -e "$edge" ] && exists_branch afterrelease || fail 'release and eligible worktree cleanup did not run together'
 
 add_worktree redundant
 cleanup --apply --retain "$repo" -- "$edge"
