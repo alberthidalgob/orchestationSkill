@@ -99,10 +99,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
       const nearLimit = current.quotas.some((quota) => /^\S+\tlow /.test(quota))
       const details = [shorten(current.line)]
+      if (current.skill) details.push(`Skill folder: ${current.skill}`)
       if (current.note) details.push(`${current.refreshedAt === null ? 'Error' : 'Stale'}: ${current.note}`)
       if (current.deadSubs.length) details.push(`Sub session gone: ${current.deadSubs.map(plainLine).join(', ')}`)
       if (nearLimit) details.push('Usage limit near')
-      if (current.skill) details.push(`Skill folder: ${current.skill}`)
       await orca.host.call('statusBar.update', {
         id: 'status', text: shorten(current.line), tooltip: shorten(details.join('\n'), 256), visible: true,
         tone: statusTone(current.line, nearLimit, current.deadSubs, current.stale)

@@ -31,7 +31,7 @@ Open **Settings → Plugins → Orchestrator Status**.
 
 ## Update
 
-Orca installs a copy of the plugin folder. To update that copy, review the new files in the checkout, then run this command.
+Orca installs a copy of the plugin folder. Review the new files and run this command yourself, since Orca keeps the existing approval without a prompt when an update asks for no new access.
 
 ```sh
 orca plugin update local.orchestrator-status --json
