@@ -1,6 +1,6 @@
 # Alpha testing guide
 
-Version `0.3.0-alpha.9`: the orchestrator's state in Orca (an optional status bar plugin and worktree comments), a pixel icon gallery with an automatic picker, and the fixes from the super bot's own improvement log (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
+Version `0.3.0-alpha.10`: a dead sub revived with its own conversation, pile items that close by themselves, a security-reviewed status plugin installed as an approved copy, and five new gallery icons (`CHANGELOG.md`). This alpha is for running it on real projects, finding what breaks, and fixing it.
 
 ## Before you start
 

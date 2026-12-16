@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-alpha.10 · 2026-12-16
 
 ### Added
 - `templates/gallery/`: five icons from pixel-icons (spain-flag, eu-flag, la-rioja-flag, snail, red-sombrero). The gallery copy drops `spain` from la-rioja-flag and `europe` from spain-flag, so "Spain" and "Europe" each pick one flag.
