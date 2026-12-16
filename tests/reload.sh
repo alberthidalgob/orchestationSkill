@@ -5,7 +5,18 @@ scripts=$(cd "$(dirname "$0")/../.claude/skills/orchestrator/scripts" && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch/bin"
-printf '%s\n' '#!/usr/bin/env bash' 'exit 99' > "$scratch/bin/orca"
+cat > "$scratch/bin/orca" <<'EOF'
+#!/usr/bin/env bash
+case "$1 $2" in
+  'terminal list')
+    if [ "${TERMINAL_OPEN:-0}" = 1 ]; then
+      echo '{"ok":true,"result":{"terminals":[{"handle":"term_old","state":"running"}]}}'
+    else
+      echo '{"ok":true,"result":{"terminals":[]}}'
+    fi ;;
+  *) exit 99 ;;
+esac
+EOF
 chmod +x "$scratch/bin/orca"
 export PATH="$scratch/bin:$PATH"
 
@@ -107,6 +118,19 @@ for kind in 'dispatch (sub)' 'agent session (independent sub)'; do
   done
 done
 rm "$sub/state/lock.md"
+
+checkout="$scratch/worktree with spaces"
+mkdir -p "$checkout" "$sub/reports"
+touch "$checkout/.git"
+printf '%s\r\n' '- Identity: term_old' '- Kind: terminal' > "$sub/state/lock.md"
+printf '%s\r\n' '- timestamp · T-finished · closed' > "$sub/reports/index.md"
+printf '%s\r\n' "- timestamp · opened · term_old · T-finished · code · codex · $checkout · transcript: path" > "$sub/reports/sessions-log.md"
+out=$(bash "$scripts/reload.sh" "$sub")
+grep -Fq 'Session lock for term_old remains' <<< "$out" || fail 'dead lock absent from Health'
+grep -Fq "Finished task T-finished still has a worktree at $checkout" <<< "$out" || fail 'finished checkout absent from Health'
+out=$(TERMINAL_OPEN=1 bash "$scripts/reload.sh" "$sub")
+! grep -Fq 'Session lock for term_old remains' <<< "$out" || fail 'live lock flagged by Health'
+rm "$checkout/.git" "$sub/state/lock.md" "$sub/reports/index.md" "$sub/reports/sessions-log.md"
 
 # Line limits: 50 by default (RELOAD_MAX_LINES overrides), open tasks 20 and focus 10 at turn start.
 seq 1 60 | sed 's/^/task line /' > "$ws/state/tasks.md"

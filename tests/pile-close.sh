@@ -5,8 +5,20 @@ set -eu
 scripts=$(cd "$(dirname "$0")/../.claude/skills/orchestrator/scripts" && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-mkdir -p "$scratch/bin"
-printf '%s\n' '#!/usr/bin/env bash' 'exit 99' > "$scratch/bin/orca"
+mkdir -p "$scratch/bin" "$scratch/tmp"
+export TMPDIR="$scratch/tmp"
+cat > "$scratch/bin/orca" <<'EOF'
+#!/usr/bin/env bash
+case "$1 $2" in
+  'orchestration send'|'orchestration reply')
+    if [ "${FAIL_MAIL:-0}" = 1 ]; then
+      echo '{"ok":false,"error":{"code":"terminal_not_found"}}'
+      exit 1
+    fi
+    echo '{"ok":true,"result":{"messageId":"msg_stub"}}' ;;
+  *) exit 99 ;;
+esac
+EOF
 chmod +x "$scratch/bin/orca"
 export PATH="$scratch/bin:$PATH"
 
@@ -36,5 +48,33 @@ pile close "$ws" "answered" "$a" "$b" > /dev/null || fail "close in the right or
 grep -q "^- $a · .* · answered$" "$ws/reports/pile-log.md" || fail "no log line for $a"
 grep -q "^- $b · .* · answered$" "$ws/reports/pile-log.md" || fail "no log line for $b"
 out=$(pile list "$ws"); [[ "$out" != *P-* ]] || fail "items still open after close: $out"
+
+send() {
+  local item=$1
+  shift
+  bash "$scripts/orca.sh" "$ws" --pile-item "$item" "$@" orchestration send \
+    --to term_sub --subject answer --body body
+}
+a=$(printf 'answer me\n' | pile add "$ws/subs/sub-a" t2 question waiting)
+b=$(printf 'wait longer\n' | pile add "$ws/subs/sub-a" t2 decision waiting)
+if FAIL_MAIL=1 send "$a" > /dev/null 2>&1; then fail 'accepted failed send'; fi
+pile list "$ws" | grep -Fq "$a" || fail 'failed send closed the item'
+send "$a" > /dev/null
+send "$a" > /dev/null
+[ "$(grep -cF -- "- $a · " "$ws/reports/pile-log.md")" = 1 ] || fail 'mail did not close the item exactly once'
+send "$b" --keep-open > /dev/null
+pile list "$ws" | grep -Fq "$b" || fail 'keep-open closed the item'
+
+mkdir -p "$ws/subs/sub-b"
+printf '{"level":"sub"}\n' > "$ws/subs/sub-a/.orchestrator.json"
+c=$(printf 'another sub\n' | pile add "$ws/subs/sub-b" t2 report -)
+d=$(printf 'another task\n' | pile add "$ws/subs/sub-a" t3 report -)
+bash "$scripts/record.sh" --no-commit task "$ws/subs/sub-a" t2 closed > /dev/null
+grep -Fq -- "- $b · " "$ws/subs/sub-a/reports/pile-log.md" || fail 'sub task close did not use its own log'
+out=$(pile list "$ws")
+[[ "$out" != *"$b"* && "$out" == *"$c"* && "$out" == *"$d"* ]] || fail "sub task close has wrong scope: $out"
+bash "$scripts/record.sh" --no-commit task "$ws" t2 closed > /dev/null
+out=$(pile list "$ws")
+[[ "$out" != *"$c"* && "$out" == *"$d"* ]] || fail "super task close has wrong scope: $out"
 
 echo "pile close ok"

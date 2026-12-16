@@ -334,7 +334,15 @@ case "$cmd" in
         { print }' "$f" > "$tmp" && mv "$tmp" "$f" || { rm -f "$tmp"; die "cannot update $f"; }
     fi
     app "$d/reports/index.md" "- $(now) · $task · $status"
-    save "$d" "$task: $status" state/tasks.md reports/index.md
+    files=(state/tasks.md reports/index.md)
+    if [ "$gone" = 1 ]; then
+      closed_items=$(bash "${lock_sh%/*}/pile.sh" close-task "$d" "$task") || die "cannot close pile items for $task"
+      if [ -n "$closed_items" ]; then
+        printf '%s\n' "$closed_items"
+        files+=(reports/pile-log.md)
+      fi
+    fi
+    save "$d" "$task: $status" "${files[@]}"
     ;;
 
   session)

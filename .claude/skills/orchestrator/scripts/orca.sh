@@ -2,7 +2,7 @@
 # orca.sh: run one Orca command for an orchestrator, record it and give back only what matters
 # (references/context.md, "Keep the context from growing"; references/orca-commands.md, debug mode).
 #
-#   orca.sh <folder> [--whole] <orca arguments...>
+#   orca.sh <folder> [--whole] [--pile-item <id> [--keep-open]] <orca arguments...>
 #   orca.sh <folder> orchestration worker-start --spec-file s.md --task-title "T-1" ...
 #
 # It adds --json (or --format for orchestration check) and pins orchestration, automations and agent (not agent hooks) to
@@ -31,6 +31,18 @@ d=$(printf '%s' "$1" | tr '\\' '/'); shift
 [ -f "$d/.orchestrator.json" ] || { echo "orca.sh: not an orchestrator folder: $d" >&2; exit 2; }
 whole=0
 case "$1" in --whole|--full) whole=1; shift ;; esac
+pile_item=; pile_keep=0
+if [ "${1:-}" = --pile-item ]; then
+  pile_item=${2:-}; shift
+  [[ "$pile_item" =~ ^P-[A-Za-z0-9_-]+-[0-9]+$ ]] || { echo 'orca.sh: expected a pile item ID' >&2; exit 2; }
+  shift
+  if [ "${1:-}" = --keep-open ]; then pile_keep=1; shift; fi
+  case "${1:-} ${2:-}" in
+    'orchestration send'|'orchestration reply') ;;
+    *) echo 'orca.sh: --pile-item needs orchestration send or reply' >&2; exit 2 ;;
+  esac
+  bash "$here/pile.sh" show "$d" "$pile_item" >/dev/null || exit 2
+fi
 
 args=("$@"); json=0; format=0; targeted=0
 for a in "${args[@]}"; do
@@ -165,6 +177,12 @@ if [ "$rc" = 0 ] && [ "$local_send" = 1 ] && [[ "$session" == orca_session_id:?*
   fi
 fi
 
+pile_close_failed=0
+if [ "$rc" = 0 ] && [ -n "$pile_item" ] && [ "$pile_keep" = 0 ] &&
+   awk -f "$here/json-fields.awk" "$last" | grep -Fxq $'/ok\tliteral\ttrue'; then
+  bash "$here/pile.sh" close-if-open "$d" answered "$pile_item" >&2 || pile_close_failed=1
+fi
+
 errs=$(grep -v 'crashpad' "$err")   # a harmless Windows crash-reporter notice
 rm -f "$err"
 
@@ -211,5 +229,9 @@ else
   fi
   answer_path=$(cygpath -m "$last" 2>/dev/null) || answer_path=$last
   printf '(whole answer: %s)\n' "$answer_path"
+fi
+if [ "$pile_close_failed" = 1 ]; then
+  printf 'orca.sh: mail was sent, but %s could not be closed.\n' "$pile_item" >&2
+  exit 1
 fi
 exit $rc

@@ -40,7 +40,7 @@ user ⇄ super ──── takes the next item ────► pile (pile.sh li
 
 ## The pile
 
-The pile is the open items of every sub, kept in files. Each sub appends to its own **outbox**, `<sub folder>/reports/outbox.md`, so each orchestrator keeps writing only in its own folder. The super closes an item by writing it in its own `reports/pile-log.md`. Both files are append-only; nothing is edited or deleted.
+The pile is the open items of every sub, kept in files. Each sub appends to its own **outbox**, `<sub folder>/reports/outbox.md`. The super and each sub record closures in their own `reports/pile-log.md`. Both files are append-only.
 
 `scripts/pile.sh` does all of it, with only bash, grep, sed and awk. It lives in the skill's folder, not in the workspace or the sub: run it as `bash "<skill folder>/scripts/pile.sh"` (for Claude Code, usually `~/.claude/skills/orchestrator/scripts/pile.sh`), and write that full path in every specification:
 
@@ -100,7 +100,9 @@ Within each group, the oldest first. The super can take any item out of order wh
 
 - When there is no focus, when the focus ends, or when the user says "next" or asks for the pile.
 - **Never in the middle of the focus:** while the user and the super work on the focus, the pile only shows its counts in the status line.
-- To handle an item: `pile.sh show`, then act. Answer the sub through Orca: See communication.md, Messages to subs. A decision goes to the user first. Then `pile.sh close` with the outcome in a few words, and record any decision in `decisions.md` as usual. Reports can be closed several at once.
+- To handle an item, run `pile.sh show`, then act. A decision goes to the user first. Record it in `decisions.md` as usual.
+- Answer through `orca.sh "<workspace>" --pile-item "<item ID>" orchestration send ...`. A successful send closes the item. Add `--keep-open` after the ID to leave it open.
+- Recording the task close also closes its open pile items. Use `pile.sh close` for an item handled without an answer.
 
 ## Parking a task
 

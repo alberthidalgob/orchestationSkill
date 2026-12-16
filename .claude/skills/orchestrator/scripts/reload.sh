@@ -261,8 +261,31 @@ show_usage_limit() {
 
 # Health: what the files say is not being kept.
 show_health() {
+  local lock_id location task checkout
   section "Health"
   warn=0
+  if [ -f state/lock.md ]; then
+    lock_id=$(bash "$here/lock.sh" session-owner state/lock.md)
+    location=$(pwd -W 2>/dev/null || pwd)
+    if [ -n "$lock_id" ] && timeout 4 bash "$here/session.sh" absent "$location" "$lock_id" </dev/null >/dev/null 2>&1; then
+      printf -- '- Session lock for %s remains after its owner exited.\n' "$lock_id"
+      warn=1
+    fi
+  fi
+  if [ -f reports/index.md ] && [ -f reports/sessions-log.md ]; then
+    while IFS=$'\t' read -r task checkout; do
+      checkout=${checkout#path:}; checkout=${checkout//\\//}
+      [ -d "$checkout" ] && [ -f "$checkout/.git" ] || continue
+      printf -- '- Finished task %s still has a worktree at %s.\n' "$task" "$checkout"
+      warn=1
+    done < <(awk -F ' · ' '
+      { sub(/\r$/, "") }
+      FILENAME == ARGV[1] && /^- / && NF == 3 { status[$2] = $3 }
+      FILENAME == ARGV[2] && $2 == "opened" && NF >= 8 && $(NF) ~ /^transcript: / &&
+        status[$4] ~ /^(closed|cancelled)([^[:alnum:]]|$)/ && !seen[$4, $(NF-1)]++ {
+          printf "%s\t%s\n", $4, $(NF-1)
+        }' reports/index.md reports/sessions-log.md)
+  fi
   if [ -f reports/decisions.md ]; then
     # Corrections (reports.md): each one must be cited by a signal.
     missing=""
