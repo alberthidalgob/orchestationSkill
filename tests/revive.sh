@@ -25,6 +25,8 @@ case "$1 $2" in
   'agent list')
     if [ -f "$STUB/new-terminal" ] && [ "${SESSION_PENDING:-0}" = 0 ]; then
       printf '{"ok":true,"result":{"agents":[{"paneKey":"tab:leaf","orcaSessionId":"sub_id"},{"paneKey":"tab:new","orcaSessionId":"orca_session_id:resumed_id"}]}}\n'
+    elif [ -n "${DEAD_PANE:-}" ]; then
+      printf '{"ok":true,"result":{"agents":[{"paneKey":"%s","orcaSessionId":"orca_session_id:resumed_id","kind":"terminal","state":"done"}]}}\n' "$DEAD_PANE"
     else
       printf '{"ok":true,"result":{"agents":[{"paneKey":"tab:leaf","orcaSessionId":"sub_id"}]}}\n'
     fi ;;
@@ -39,6 +41,7 @@ case "$1 $2" in
     fi ;;
   'terminal create')
     : > "$STUB/new-terminal"
+    printf '0\n' > "$STUB/reads"
     printf '{"ok":true,"result":{"terminal":{"handle":"term_new"}}}\n' ;;
   'terminal send')
     until [ "$1" = --text ]; do shift; done
@@ -46,14 +49,23 @@ case "$1 $2" in
     printf '{"ok":true}\n' ;;
   'terminal read')
     grep -q '^\[orca resume exited\]' "$STUB/screen"
+    reads=$(( $(cat "$STUB/reads") + 1 ))
+    printf '%s\n' "$reads" > "$STUB/reads"
     case "${READ_MODE:-}" in
       fail) printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["[orca resume exited]"]}}}\n' ;;
+      fail-third)
+        if [ "$reads" = 3 ]; then
+          printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["[orca resume exited]"]}}}\n'
+        else
+          printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["Starting the provider"]}}}\n'
+        fi ;;
       scroll) printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["Earlier conversation and the input box"]}}}\n' ;;
       *) printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["%s"]}}}\n' "$(head -1 "$STUB/screen")" ;;
     esac ;;
   'terminal close')
     rm -f "$STUB/new-terminal"
     printf '{"ok":true}\n' ;;
+  'orchestration send') printf '{"ok":true,"result":{"messageId":"msg_stub"}}\n' ;;
   *) exit 99 ;;
 esac
 EOF
@@ -96,6 +108,7 @@ for agent in claude codex antigravity; do
   grep -Fq 'terminal=term_new' "$owner/state/sessions.md" || fail "missing new terminal"
   grep -Fq '| orca_session_id:resumed_id |' "$owner/state/sessions.md" || fail 'handle was not rebound by pane'
   ! grep -Fq '| orca_session_id:sub_id |' "$owner/state/sessions.md" || fail 'old handle stayed in the record'
+  [ "$(cat "$STUB/reads")" = 2 ] || fail 'two startup banner reads did not finish verification early'
 done
 grep -Fxq -- '--dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false resume codex-id' "$STUB/provider" ||
   fail 'bad Codex command'
@@ -106,6 +119,12 @@ rm -f "$STUB/new-terminal"
 if out=$(READ_MODE=fail revive 2>&1); then fail 'accepted a return to the shell'; fi
 grep -Fq 'launch.sh --independent --replace-dead' <<< "$out" || fail 'missing relaunch hint'
 grep -Fq 'terminal close --terminal term_new' "$STUB/calls" || fail 'failed terminal was left open'
+cp "$owner/state/sessions.md" "$STUB/before-delayed-exit"
+if out=$(READ_MODE=fail-third revive 2>&1); then fail 'accepted a delayed return to the shell'; fi
+grep -Fq 'launch.sh --independent --replace-dead' <<< "$out" && [ "$(cat "$STUB/reads")" = 3 ] ||
+  fail 'delayed exit did not reach the failure path'
+[ ! -e "$STUB/new-terminal" ] && cmp -s "$owner/state/sessions.md" "$STUB/before-delayed-exit" ||
+  fail 'delayed exit left the shell open or rebound the session'
 
 rm -f "$owner/state/sessions.md"
 NO_ID=1 launch claude >/dev/null
@@ -122,13 +141,35 @@ printf '{"sessionId":"fixture-claude","timestamp":"%s","cwd":"%s"}\r\n' \
 id=$(NO_ID=1 bash "$scripts/conversation.sh" claude "$native_sub" term_old "$(date +%s | awk '{ print $1 - 5 }')")
 [ "$id" = fixture-claude ] || fail 'Claude transcript lookup without Node'
 out=$(NO_ID=1 READ_MODE=scroll SESSION_PENDING=1 revive) || fail 'late conversation with scrolled banner did not revive'
-grep -Fq 'Address term_new until the session ID is filled in.' <<< "$out" || fail 'no pending Orca ID guidance'
+grep -Fq 'Address term_new through orca.sh' <<< "$out" || fail 'no pending Orca ID guidance'
 grep -Fq '| term_new |' "$owner/state/sessions.md" && grep -Fq 'pane=tab:new' "$owner/state/sessions.md" ||
   fail 'pending ID did not record the new terminal and pane'
 grep -Fq 'conversation=fixture-claude' "$owner/state/sessions.md" || fail 'recovered conversation ID was not recorded'
 grep -Fxq -- '--dangerously-skip-permissions --resume fixture-claude' "$STUB/provider" ||
   fail 'late conversation ID was not used for revival'
-[ "$(grep -cF 'terminal read --terminal term_new --screen' "$STUB/calls")" = 2 ] || fail 'expected two screen reads'
+[ "$(cat "$STUB/reads")" = 5 ] || fail 'a bannerless revival skipped the full verification window'
+
+cp "$owner/state/sessions.md" "$STUB/pending-session"
+mail_pending() {
+  bash "$scripts/orca.sh" "$owner" --whole orchestration send --to=term_new --type status --subject 'sub task'
+}
+SESSION_PENDING=1 mail_pending >/dev/null
+cmp -s "$owner/state/sessions.md" "$STUB/pending-session" || fail 'an unreported session ID changed the pending row'
+: > "$STUB/calls"
+mail_pending >/dev/null
+grep -Fq '| orca_session_id:resumed_id |' "$owner/state/sessions.md" || fail 'mail did not fill in the reported session ID'
+grep -Fq 'orchestration send --to=term_new' "$STUB/calls" || fail 'mail did not use the requested terminal'
+
+cp "$STUB/pending-session" "$owner/state/sessions.md"
+rm -f "$STUB/new-terminal"
+printf '%s\r\n' '- Identity: orca_session_id:resumed_id' '- Kind: agent session' > "$sub/state/lock.md"
+: > "$STUB/calls"
+if DEAD_PANE=tab:other revive >/dev/null 2>&1; then fail 'revived with a mismatched lock-owner pane'; fi
+[ -f "$sub/state/lock.md" ] && ! grep -Fq 'terminal create' "$STUB/calls" ||
+  fail 'mismatched lock-owner pane was treated as the recorded sub'
+out=$(DEAD_PANE=tab:new revive) || fail 'could not revive again from a row with a pending session ID'
+grep -Fq 'Released the dead session lock for orca_session_id:resumed_id' <<< "$out" &&
+  [ ! -e "$sub/state/lock.md" ] || fail 'the lock for the recorded dead pane was left in place'
 
 if [ -n "$real_node" ] && "$real_node" --no-warnings -e "require('node:sqlite')" 2>/dev/null; then
   mkdir -p "$scratch/appdata/orca"

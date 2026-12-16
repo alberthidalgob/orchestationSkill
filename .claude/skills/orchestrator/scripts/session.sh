@@ -6,7 +6,7 @@
 #   session.sh pane-for-id <orcaSessionId> [<worktree>]   print the current paneKey
 #   session.sh terminal-pane <handle> <worktree>   print the live terminal's paneKey
 #   session.sh absent <folder> <lock identity>  verify absence from a complete inventory
-#   session.sh replace-lock <folder> [<session> <terminal>]   check and drop a dead sub's lock
+#   session.sh replace-lock <folder> [<session> <terminal> [<pane>]]   check and drop a dead sub's lock
 #   session.sh no-terminal <folder>   verify no live terminal remains
 #
 # Exit 0 listed, 1 absent, 2 inventory unavailable or incomplete.
@@ -87,14 +87,19 @@ case "${1:-}" in
       *) exit 2 ;;
     esac ;;
   replace-lock)
-    [ "$#" = 2 ] || [ "$#" = 4 ] || exit 2
+    [ "$#" = 2 ] || [ "$#" = 4 ] || [ "$#" = 5 ] || exit 2
     lock="$2/state/lock.md"
     [ -e "$lock" ] || exit 0
     before=$(cat -- "$lock") || exit 2
     id=$(bash "$here/lock.sh" session-owner "$lock") || exit 2
-    if [ "$#" = 4 ] && [ "$id" != "$3" ] && [ "$id" != "$4" ]; then
-      echo "session.sh: $id holds the lock for $2" >&2
-      exit 1
+    expected_pane=
+    if [ "$#" -ge 4 ] && [ "$id" != "$3" ] && [ "$id" != "$4" ]; then
+      if [[ "$id" == orca_session_id:* ]] && [ -n "${5:-}" ]; then
+        expected_pane=$5
+      else
+        echo "session.sh: $id holds the lock for $2" >&2
+        exit 1
+      fi
     fi
     terminal_status "$2" || exit $?
     case "$id" in
@@ -103,19 +108,22 @@ case "${1:-}" in
         # A paneless terminal agent may remain listed. A chat has no pane by design.
         grep -Eq '^(- )?Kind: `?agent session([[:space:]`]|$)' <<< "$before" || exit 2
         agents=$(inventory agent list --worktree "path:$2") || exit 2
-        awk -F '\t' -v id="${id#orca_session_id:}" '
+        awk -F '\t' -v id="${id#orca_session_id:}" -v pane="$expected_pane" '
           $1 == "/ok" && $3 == "true" { ok = 1 }
           $1 == "/result/agents" && $2 == "[" { array = 1 }
           $1 == "/result/truncated" && $3 == "true" { truncated = 1 }
-          $1 ~ /^\/result\/agents\/[0-9]+\/(orcaSessionId|kind|surface)$/ {
+          $1 ~ /^\/result\/agents\/[0-9]+\/(orcaSessionId|kind|surface|paneKey)$/ {
             split($1, p, "/"); rows[p[4],p[5]] = $3; seen[p[4]] = 1
           }
           END {
             if (!ok || !array || truncated) exit 2
             for (i in seen) {
               session = rows[i,"orcaSessionId"]; sub(/^orca_session_id:/, "", session)
-              if (session == id && (rows[i,"kind"] ~ /chat|bot/ || rows[i,"surface"] == "chat")) exit 1
+              if (session != id) continue
+              if (rows[i,"kind"] ~ /chat|bot/ || rows[i,"surface"] == "chat") exit 1
+              if (rows[i,"paneKey"] == pane) matched = 1
             }
+            if (pane != "" && !matched) exit 1
           }' <<< "$agents" || exit $? ;;
     esac
     bash "$here/lock.sh" session-drop "$lock" "$id" "$before" || exit 2

@@ -99,6 +99,32 @@ session_terminal() {
     }'
 }
 
+fill_session_id() {
+  local terminal=$1 row folder pane id
+  [ -f "$d/state/sessions.md" ] || return 0
+  row=$(awk -F '|' -v terminal="$terminal" '
+    function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+    trim($2) == terminal && trim($6) == "sub" {
+      count++
+      folder = trim($5)
+      sub(/^path:/, "", folder)
+      gsub(/\\/, "/", folder)
+      n = split(trim($7), fields, " · ")
+      for (i = 2; i <= n; i++) {
+        if (fields[i] ~ /^pane=/) pane = substr(fields[i], 6)
+      }
+    }
+    END { if (count == 1 && folder != "" && pane != "") printf "%s\t%s\n", folder, pane }
+  ' "$d/state/sessions.md") || return 0
+  [ -n "$row" ] || return 0
+  IFS=$'\t' read -r folder pane <<< "$row"
+  id=$(bash "$here/session.sh" pane "$pane" "path:$folder" </dev/null) || return 0
+  id=${id#orca_session_id:}
+  [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || return 0
+  bash "$here/record.sh" session rebind "$d" "$terminal" "$terminal" "orca_session_id:$id" "$pane" </dev/null >&2 ||
+    printf 'orca.sh: could not record the session ID for %s.\n' "$terminal" >&2
+}
+
 parse_args() {
   local i arg value prefix
   for ((i=2; i<${#args[@]}; i++)); do
@@ -149,6 +175,9 @@ send_to=; to_prefix=; body_file=; session=; send_input=; local_send=1
 parse_args || exit 1
 if [ "${1:-} ${2:-}" = 'orchestration send' ]; then
   [ -z "$send_to" ] || session=${args[send_to]#"$to_prefix"}
+  if [ "$local_send" = 1 ] && [[ "$session" =~ ^term_[A-Za-z0-9_.-]+$ ]]; then
+    fill_session_id "$session"
+  fi
   if [[ "$session" == orca_session_id:?* ]] && [ "$body_file" = - ]; then
     # Keep the stdin body available if the recipient needs a second attempt.
     send_input=$(mktemp "$tmpd/body-XXXXXX") || exit 1

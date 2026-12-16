@@ -75,7 +75,7 @@ if [ -z "$id" ] || [ "$id" = pending ]; then
 fi
 [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$id" != pending ]] || fail "no conversation ID recorded for $sub"
 if [ -e "$folder/state/lock.md" ]; then
-  bash "$here/session.sh" replace-lock "$folder" "$old_handle" "$old_terminal" ||
+  bash "$here/session.sh" replace-lock "$folder" "$old_handle" "$old_terminal" "$(value pane)" ||
     fail "could not verify the dead session lock in $folder"
 else
   bash "$here/session.sh" no-terminal "$folder" || fail "could not verify that $folder has no live terminal"
@@ -103,7 +103,8 @@ orca_terminal send --terminal "$terminal" --enter --text \
   "bash -c '$command $id; printf \"\\n[orca resume exited]\\n\"'" >/dev/null ||
   check_failed "could not send the resume command to $terminal"
 banner=
-for attempt in 1 2; do
+banner_reads=0
+for attempt in 1 2 3 4 5; do
   sleep 2
   result=$(orca_terminal read --terminal "$terminal" --screen) || check_failed "could not read $terminal"
   state=$(fields <<< "$result") || check_failed "invalid screen response for $terminal"
@@ -113,10 +114,14 @@ for attempt in 1 2; do
   tail=$(awk -F '\t' '$1 ~ /^\/result\/terminal\/tail\/[0-9]+$/ { print $3 }' <<< "$state")
   grep -Eq '^\[orca resume exited\][[:space:]]*$' <<< "$tail" &&
     check_failed "$agent returned to the shell"
-  if grep -Eq "$screen" <<< "$tail"; then banner=" A $agent startup banner was visible."; fi
+  if grep -Eq "$screen" <<< "$tail"; then
+    banner=" A $agent startup banner was visible."
+    banner_reads=$((banner_reads + 1))
+    [ "$banner_reads" -lt 2 ] || break
+  fi
 done
 
-# A resumed conversation may scroll past its banner before either screen read.
+# Without two banner reads, check the full startup window for a delayed exit.
 pane=$(bash "$here/session.sh" terminal-pane "$terminal" "path:$folder") || pane=
 session=
 if [ -n "$pane" ]; then
@@ -135,5 +140,5 @@ printf 'Revived %s in %s.%s Tell the owner.\n' "$sub" "$terminal" "$banner"
 if [ -n "$session" ]; then
   printf 'session-id: %s\n' "$session"
 else
-  printf 'session-id: pending. Address %s until the session ID is filled in.\n' "$terminal"
+  printf 'session-id: pending. Address %s through orca.sh while the session ID is pending.\n' "$terminal"
 fi
