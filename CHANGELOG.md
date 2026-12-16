@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `templates/gallery/`: five icons from pixel-icons (spain-flag, eu-flag, la-rioja-flag, snail, red-sombrero). The gallery copy drops `spain` from la-rioja-flag and `europe` from spain-flag, so "Spain" and "Europe" each pick one flag.
+- `revive.sh`: resumes a dead sub in a new terminal with its own Claude, Codex or Antigravity conversation. `launch.sh` records the conversation id in `state/sessions.md` (from Orca's database, else the provider's transcripts) and a pending id is looked up again at revive. The revive counts as done only if the agent stays running; the new Orca session id is filled in when the super next mails that sub.
+
+### Changed
+- Status plugin, from a security review:
+  - It is installed as a folder copy (`orca plugin install`), no longer with `orca plugin dev load`, so later edits in the checkout do not run without approval. Only the user reviews and runs `orca plugin update`: an update that asks for no new access keeps the approval.
+  - With several supers it asks for `workspacePath`; it does not follow links under `subs/`, checks the config's types, limits the size and type of what it reads, strips all terminal control and bidi characters, and never runs a bare `bash.exe` or `orca.exe` from the current folder. The README says the skill's scripts are trusted code.
+  - It finds Git Bash from Orca's worker environment and shows and logs why the status is unavailable; the tooltip keeps the skill folder visible.
+- `statusline.sh`: out of focus and sub setup are grey, the super label blue; red stays for the hard context limit.
+- A replaced dead session's lock is released (`session.sh replace-lock`), and lock questions go to the super's pile.
+- Pile items close by themselves: when the super answers an item, and when the super records a task as closed (all subs' items of that task). A sub's own task close keeps its items until the super acts.
+- Task close cleans up sessions, workers and worktrees in one pass where Orca confirms the release; `reload.sh` Health shows stale locks and worktrees.
+
 ## 0.3.0-alpha.9 · 2026-12-13
 
 ### Added
