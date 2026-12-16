@@ -8,7 +8,7 @@ if command -v node >/dev/null 2>&1; then
   if [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then printf '%s\n' "$id"; exit 0; fi
 fi
 
-[ "$1" = claude ] || exit 1
+[ "$1" = claude ] && [[ "$4" =~ ^[1-9][0-9]*$ ]] || exit 1
 slug=$(printf '%s' "$2" | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')
 base=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 base=${base//$'\r'/}; base=${base//\\//}

@@ -16,7 +16,8 @@
 #   record.sh session open <folder> <task ID> <handle> <orca task> <project> <worktree> <role> "<agent · tier · model · effort>" ["<transcript>"]
 #   record.sh session set <folder> <handle> "<status>"   (a status "done…", "stopped…", "failed…" closes it)
 #   record.sh session close <folder> <handle> "<reason>"
-#   record.sh session rebind <folder> <handle> <new terminal>
+#   record.sh session conversation <folder> <handle> <provider conversation ID>
+#   record.sh session rebind <folder> <handle> <new terminal> [<orca_session_id:...> [<pane>]]
 #                                                             state/sessions.md (row added,
 #                                                             updated, removed) and
 #                                                             reports/sessions-log.md
@@ -335,7 +336,7 @@ case "$cmd" in
     fi
     app "$d/reports/index.md" "- $(now) · $task · $status"
     files=(state/tasks.md reports/index.md)
-    if [ "$gone" = 1 ]; then
+    if [ "$gone" = 1 ] && grep -Eq '"level"[[:space:]]*:[[:space:]]*"super"' "$d/.orchestrator.json"; then
       closed_items=$(bash "${lock_sh%/*}/pile.sh" close-task "$d" "$task") || die "cannot close pile items for $task"
       if [ -n "$closed_items" ]; then
         printf '%s\n' "$closed_items"
@@ -360,26 +361,42 @@ case "$cmd" in
         app "$d/reports/sessions-log.md" "- $t · opened · $3 · $task · $7 · $8 · $6 · transcript: ${9:-in the history of the agent at $6}"
         save "$d" "$task: session $3 opened ($7)" state/sessions.md reports/sessions-log.md
         ;;
-      set|close|rebind)
-        [ $# -eq 3 ] || die "usage: record.sh session $sub <folder> <handle> \"<status or reason>\""
+      set|close|conversation|rebind)
+        if [ "$sub" = rebind ]; then
+          [ $# -ge 3 ] && [ $# -le 5 ] || die "usage: record.sh session rebind <folder> <handle> <new terminal> [<orca_session_id:...> [<pane>]]"
+          [[ "$3" =~ ^term_[A-Za-z0-9_.-]+$ ]] || die "bad terminal: $3"
+          [[ -z "${4:-}" || "$4" =~ ^orca_session_id:[A-Za-z0-9_.-]+$ ]] || die "bad session ID: $4"
+        else
+          [ $# -eq 3 ] || die "usage: record.sh session $sub <folder> <handle> <value>"
+        fi
+        if [ "$sub" = conversation ]; then
+          [[ "$3" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$3" != pending ]] || die "bad conversation ID: $3"
+        fi
         # A finished session leaves the open list: "set done…" is a close (seen: 40 done rows
         # kept in a sub's state/sessions.md, reloaded every session). "idle: …" stays.
         [ "$sub" = set ] && printf '%s' "$3" | grep -q -i -E '^(done|stopped|failed|abandoned|closed)([^[:alnum:]]|$)' && sub=close
         d=$(folder "$1"); h=$2; f_rows "$d"; f="$d/state/sessions.md"
         n=$(awk -F'|' -v h="$h" '{ c = $2; gsub(/^ +| +$/, "", c); split(c, w, " ") } w[1] == h { n++ } END { print n + 0 }' "$f")
         [ "$n" = 0 ] && [ "$sub" != close ] && die "no session $h in state/sessions.md"
-        if [ "$sub" = rebind ]; then [[ "$3" =~ ^term_[A-Za-z0-9_.-]+$ ]] || die "bad terminal: $3"; fi
         tmp="$f.tmp.$$"
-        awk -F'|' -v OFS='|' -v h="$h" -v st=" $(cell "$3") " -v action="$sub" -v terminal="$3" '
+        awk -F'|' -v OFS='|' -v h="$h" -v val="$(cell "$3")" -v action="$sub" \
+          -v session="${4:-$3}" -v pane="$(cell "${5:-}")" '
           { c = $2; gsub(/^ +| +$/, "", c); split(c, w, " ") }
           w[1] == h {
             if (action == "close") next
-            if (action == "set") $8 = st
+            if (action == "set") $8 = " " val " "
+            if (action == "conversation") {
+              if (!sub(/ · conversation=[^ ]+/, " · conversation=" val, $7)) {
+                sub(/ +$/, "", $7)
+                $7 = $7 " · conversation=" val " "
+              }
+            }
             if (action == "rebind") {
+              $2 = " " session " "
               sub(/ · terminal=[^ ]+/, "", $7)
               sub(/ · pane=[^ ]+/, "", $7)
               sub(/ +$/, "", $7)
-              $7 = $7 " · terminal=" terminal " "
+              $7 = $7 " · terminal=" val (pane != "" ? " · pane=" pane : "") " "
             }
           }
           { print }' "$f" > "$tmp" && mv "$tmp" "$f" || { rm -f "$tmp"; die "cannot update $f"; }
@@ -390,7 +407,7 @@ case "$cmd" in
           save "$d" "session $h: $(printf '%s' "$3" | cut -c1-50)" state/sessions.md
         fi
         ;;
-      *) die "usage: record.sh session open|set|close|rebind ..." ;;
+      *) die "usage: record.sh session open|set|close|conversation|rebind ..." ;;
     esac
     ;;
 

@@ -38,8 +38,6 @@ value() {
   printf '%s\n' "$metadata" | awk -F ' · ' -v key="$1=" '
     { for (i = 2; i <= NF; i++) if (index($i, key) == 1) { print substr($i, length(key) + 1); exit } }'
 }
-id=$(value conversation)
-[[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$id" != pending ]] || fail "no conversation ID recorded for $sub"
 [ -d "$folder" ] || fail "sub folder is missing: $folder"
 
 case "$agent" in
@@ -65,8 +63,19 @@ mkdir -p "$owner/state" || exit 1
 launch_lock="$owner/state/.launch.lock"
 bash "$here/lock.sh" take "$launch_lock" "${ORCHESTRATOR_LOCK_TIMEOUT:-60}" --pid $$ || exit 1
 trap 'bash "$here/lock.sh" drop "$launch_lock" --pid $$' EXIT
+old_terminal=$(value terminal)
+id=$(value conversation)
+if [ -z "$id" ] || [ "$id" = pending ]; then
+  started=$(value started)
+  id=$(bash "$here/conversation.sh" "$agent" "$folder" "$old_terminal" "${started:-0}") || id=
+  if [ -n "$id" ]; then
+    bash "$here/record.sh" session conversation "$owner" "$old_handle" "$id" ||
+      printf 'revive.sh: could not record the recovered conversation ID for %s.\n' "$old_handle" >&2
+  fi
+fi
+[[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$id" != pending ]] || fail "no conversation ID recorded for $sub"
 if [ -e "$folder/state/lock.md" ]; then
-  bash "$here/session.sh" replace-lock "$folder" "$old_handle" "$(value terminal)" ||
+  bash "$here/session.sh" replace-lock "$folder" "$old_handle" "$old_terminal" ||
     fail "could not verify the dead session lock in $folder"
 else
   bash "$here/session.sh" no-terminal "$folder" || fail "could not verify that $folder has no live terminal"
@@ -93,7 +102,8 @@ check_failed() {
 orca_terminal send --terminal "$terminal" --enter --text \
   "bash -c '$command $id; printf \"\\n[orca resume exited]\\n\"'" >/dev/null ||
   check_failed "could not send the resume command to $terminal"
-for attempt in 1 2 3 4 5; do
+banner=
+for attempt in 1 2; do
   sleep 2
   result=$(orca_terminal read --terminal "$terminal" --screen) || check_failed "could not read $terminal"
   state=$(fields <<< "$result") || check_failed "invalid screen response for $terminal"
@@ -103,16 +113,27 @@ for attempt in 1 2 3 4 5; do
   tail=$(awk -F '\t' '$1 ~ /^\/result\/terminal\/tail\/[0-9]+$/ { print $3 }' <<< "$state")
   grep -Eq '^\[orca resume exited\][[:space:]]*$' <<< "$tail" &&
     check_failed "$agent returned to the shell"
-  if grep -Eq "$screen" <<< "$tail"; then
-    if [ "${ready:-0}" = 1 ]; then
-      bash "$here/record.sh" session rebind "$owner" "$old_handle" "$terminal" ||
-        printf 'revive.sh: could not update the terminal for %s.\n' "$old_handle" >&2
-      printf 'Revived %s in %s. Tell the owner.\n' "$sub" "$terminal"
-      exit 0
-    fi
-    ready=1
-  else
-    ready=0
-  fi
+  if grep -Eq "$screen" <<< "$tail"; then banner=" A $agent startup banner was visible."; fi
 done
-check_failed "could not verify $agent stayed open in $terminal"
+
+# A resumed conversation may scroll past its banner before either screen read.
+pane=$(bash "$here/session.sh" terminal-pane "$terminal" "path:$folder") || pane=
+session=
+if [ -n "$pane" ]; then
+  session=$(bash "$here/session.sh" pane "$pane" "path:$folder") || session=
+  session=${session#orca_session_id:}
+  if [[ "$session" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+    session="orca_session_id:$session"
+  else
+    session=
+  fi
+fi
+if ! bash "$here/record.sh" session rebind "$owner" "$old_handle" "$terminal" "$session" "$pane"; then
+  printf 'revive.sh: could not update the session record for %s.\n' "$old_handle" >&2
+fi
+printf 'Revived %s in %s.%s Tell the owner.\n' "$sub" "$terminal" "$banner"
+if [ -n "$session" ]; then
+  printf 'session-id: %s\n' "$session"
+else
+  printf 'session-id: pending. Address %s until the session ID is filled in.\n' "$terminal"
+fi

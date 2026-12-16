@@ -649,7 +649,7 @@ record_sub() {
     if conversation=$(bash "$here/conversation.sh" "$agent" "$target" "$terminal" "$started"); then break; fi
     [ "$attempt" = 3 ] || sleep 1
   done
-  metadata="$agent · model=${model:--} · conversation=${conversation:-pending} · terminal=$terminal"
+  metadata="$agent · model=${model:--} · conversation=${conversation:-pending} · terminal=$terminal · started=$started"
   [ -z "$pane" ] || metadata+=" · pane=$pane"
   bash "$here/record.sh" session open "$dir" - "$handle" "${orca_task:--}" "${target##*/}" "$target" sub "$metadata" ||
     echo "launch.sh: could not record sub session $handle" >&2

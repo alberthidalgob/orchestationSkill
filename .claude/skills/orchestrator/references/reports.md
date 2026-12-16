@@ -219,7 +219,7 @@ The code session and the test session never read this file.
 - Handle: the `orca_session_id:` of an independent sub (with its terminal handle and pane key), or the dispatch ID (or the terminal handle) of a worker or an older sub. Orca task: the `task_…` of its start (an independent sub has none; keep its `operationId` instead), which a retry needs (`SKILL.md`).
 - Role: sub, spec, test, code, verify or integration.
 - Agent: the agent, its tier, and the model and effort used (for example `<provider> · strong · <resolved model ID> · high`).
-- For a sub, `launch.sh` records the provider conversation ID in the Agent cell as `conversation=<id>` when available. `revive.sh` uses that ID and the recorded Worktree, agent and model.
+- For a sub, `launch.sh` records the provider conversation ID and start epoch in the Agent cell. `revive.sh` looks up a pending ID again and uses the recorded Worktree, agent and model.
 - Status: active, idle or blocked.
 
 It lives in `state/`, not in `reports/`, because it is updated in place instead of appended: when a session closes, its row is removed. Their history goes to `sessions-log.md`, never to `decisions.md`.

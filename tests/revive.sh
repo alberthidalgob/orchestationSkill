@@ -4,6 +4,7 @@ set -eu
 scripts=$(cd "$(dirname "$0")/../.claude/skills/orchestrator/scripts" && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
+real_node=$(command -v node || true)
 export PATH="$scratch/bin:$PATH" TMPDIR="$scratch/tmp" STUB="$scratch"
 export CLAUDE_CONFIG_DIR="$scratch/claude"
 mkdir -p "$scratch/bin" "$TMPDIR"
@@ -21,27 +22,38 @@ cat > "$scratch/bin/orca" <<'EOF'
 set -eu
 echo "$*" >> "$STUB/calls"
 case "$1 $2" in
-  'agent list') printf '{"ok":true,"result":{"agents":[{"paneKey":"tab:leaf","orcaSessionId":"sub_id"}]}}\n' ;;
+  'agent list')
+    if [ -f "$STUB/new-terminal" ] && [ "${SESSION_PENDING:-0}" = 0 ]; then
+      printf '{"ok":true,"result":{"agents":[{"paneKey":"tab:leaf","orcaSessionId":"sub_id"},{"paneKey":"tab:new","orcaSessionId":"orca_session_id:resumed_id"}]}}\n'
+    else
+      printf '{"ok":true,"result":{"agents":[{"paneKey":"tab:leaf","orcaSessionId":"sub_id"}]}}\n'
+    fi ;;
   'agent launch') printf '{"ok":true,"result":{"operationId":"op_sub","outcome":{"handle":"term_old","paneKey":"tab:leaf"}}}\n' ;;
   'terminal list')
     if [ "${LIVE:-0}" = 1 ]; then
       printf '{"ok":true,"result":{"terminals":[{"handle":"term_old","state":"running"}]}}\n'
+    elif [ -f "$STUB/new-terminal" ]; then
+      printf '{"ok":true,"result":{"terminals":[{"handle":"term_new","tabId":"tab","leafId":"new","state":"running"}]}}\n'
     else
       printf '{"ok":true,"result":{"terminals":[]}}\n'
     fi ;;
-  'terminal create') printf '{"ok":true,"result":{"terminal":{"handle":"term_new"}}}\n' ;;
+  'terminal create')
+    : > "$STUB/new-terminal"
+    printf '{"ok":true,"result":{"terminal":{"handle":"term_new"}}}\n' ;;
   'terminal send')
     until [ "$1" = --text ]; do shift; done
     bash -c "$2" > "$STUB/screen"
     printf '{"ok":true}\n' ;;
   'terminal read')
     grep -q '^\[orca resume exited\]' "$STUB/screen"
-    if [ "${READ_MODE:-}" = fail ]; then
-      printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["[orca resume exited]"]}}}\n'
-    else
-      printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["%s"]}}}\n' "$(head -1 "$STUB/screen")"
-    fi ;;
-  'terminal close') printf '{"ok":true}\n' ;;
+    case "${READ_MODE:-}" in
+      fail) printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["[orca resume exited]"]}}}\n' ;;
+      scroll) printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["Earlier conversation and the input box"]}}}\n' ;;
+      *) printf '{"ok":true,"result":{"terminal":{"status":"running","tail":["%s"]}}}\n' "$(head -1 "$STUB/screen")" ;;
+    esac ;;
+  'terminal close')
+    rm -f "$STUB/new-terminal"
+    printf '{"ok":true}\n' ;;
   *) exit 99 ;;
 esac
 EOF
@@ -67,7 +79,7 @@ launch() {
 }
 revive() { bash "$scripts/revive.sh" "$owner" "$sub"; }
 for agent in claude codex antigravity; do
-  rm -f "$owner/state/sessions.md"
+  rm -f "$owner/state/sessions.md" "$STUB/new-terminal"
   launch "$agent" >/dev/null
   grep -Fq "conversation=$agent-id" "$owner/state/sessions.md" || fail "missing recorded $agent ID"
   printf '%s\r\n' '- Identity: orca_session_id:sub_id' '- Kind: agent session' > "$sub/state/lock.md"
@@ -82,20 +94,24 @@ for agent in claude codex antigravity; do
   grep -Fq 'term_new' <<< "$out" && grep -Fq 'Released the dead session lock' <<< "$out" &&
     [ ! -e "$sub/state/lock.md" ] || fail 'dead lock was not released'
   grep -Fq 'terminal=term_new' "$owner/state/sessions.md" || fail "missing new terminal"
+  grep -Fq '| orca_session_id:resumed_id |' "$owner/state/sessions.md" || fail 'handle was not rebound by pane'
+  ! grep -Fq '| orca_session_id:sub_id |' "$owner/state/sessions.md" || fail 'old handle stayed in the record'
 done
 grep -Fxq -- '--dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false resume codex-id' "$STUB/provider" ||
   fail 'bad Codex command'
 grep -Fxq -- '--dangerously-skip-permissions --resume claude-id' "$STUB/provider" || fail 'bad Claude command'
 grep -Fxq -- '--dangerously-skip-permissions --model example --conversation antigravity-id' "$STUB/provider" ||
   fail 'bad Antigravity command'
+rm -f "$STUB/new-terminal"
 if out=$(READ_MODE=fail revive 2>&1); then fail 'accepted a return to the shell'; fi
 grep -Fq 'launch.sh --independent --replace-dead' <<< "$out" || fail 'missing relaunch hint'
 grep -Fq 'terminal close --terminal term_new' "$STUB/calls" || fail 'failed terminal was left open'
 
 rm -f "$owner/state/sessions.md"
 NO_ID=1 launch claude >/dev/null
+grep -Eq 'conversation=pending .* started=[0-9]+' "$owner/state/sessions.md" || fail 'pending row is missing its start epoch'
 : > "$STUB/calls"
-if out=$(revive 2>&1); then fail 'accepted missing conversation ID'; fi
+if out=$(NO_ID=1 revive 2>&1); then fail 'accepted missing conversation ID'; fi
 grep -Fq 'no conversation ID' <<< "$out" && [ ! -s "$STUB/calls" ] || fail 'missing ID reached Orca'
 
 native_sub=$(cd "$sub" && (pwd -W 2>/dev/null || pwd))
@@ -105,4 +121,45 @@ printf '{"sessionId":"fixture-claude","timestamp":"%s","cwd":"%s"}\r\n' \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$native_sub" > "$CLAUDE_CONFIG_DIR/projects/$slug/fixture-claude.jsonl"
 id=$(NO_ID=1 bash "$scripts/conversation.sh" claude "$native_sub" term_old "$(date +%s | awk '{ print $1 - 5 }')")
 [ "$id" = fixture-claude ] || fail 'Claude transcript lookup without Node'
+out=$(NO_ID=1 READ_MODE=scroll SESSION_PENDING=1 revive) || fail 'late conversation with scrolled banner did not revive'
+grep -Fq 'Address term_new until the session ID is filled in.' <<< "$out" || fail 'no pending Orca ID guidance'
+grep -Fq '| term_new |' "$owner/state/sessions.md" && grep -Fq 'pane=tab:new' "$owner/state/sessions.md" ||
+  fail 'pending ID did not record the new terminal and pane'
+grep -Fq 'conversation=fixture-claude' "$owner/state/sessions.md" || fail 'recovered conversation ID was not recorded'
+grep -Fxq -- '--dangerously-skip-permissions --resume fixture-claude' "$STUB/provider" ||
+  fail 'late conversation ID was not used for revival'
+[ "$(grep -cF 'terminal read --terminal term_new --screen' "$STUB/calls")" = 2 ] || fail 'expected two screen reads'
+
+if [ -n "$real_node" ] && "$real_node" --no-warnings -e "require('node:sqlite')" 2>/dev/null; then
+  mkdir -p "$scratch/appdata/orca"
+  export APPDATA=$(cd "$scratch/appdata" && (pwd -W 2>/dev/null || pwd))
+  export CLAUDE_CONFIG_DIR=$(cd "$CLAUDE_CONFIG_DIR" && (pwd -W 2>/dev/null || pwd))
+  "$real_node" --no-warnings - "$native_sub" <<'JS'
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(path.join(process.env.APPDATA, 'orca', 'orchestration.db'));
+db.exec('CREATE TABLE worker_terminal_resources (terminal_handle TEXT PRIMARY KEY, resume_session TEXT)');
+const put = db.prepare('INSERT INTO worker_terminal_resources VALUES (?, ?)');
+const folder = process.argv[2];
+const cwd = process.platform === 'win32' ? folder.replaceAll('/', '\\') : folder;
+put.run('term_claude', JSON.stringify({
+  agent: 'claude', connectionId: 'local',
+  providerSession: { key: 'session_id', id: 'database-claude', cwd },
+}));
+put.run('term_agy', JSON.stringify({
+  agent: 'antigravity', connectionId: 'local',
+  providerSession: { key: 'conversation_id', id: 'database-agy' },
+}));
+db.close();
+JS
+  lookup() { "$real_node" --no-warnings "$scripts/conversation.js" "$@"; }
+  [ "$(lookup claude "$native_sub" term_claude 0)" = database-claude ] || fail 'nested Claude cwd did not match'
+  [ "$(lookup antigravity "$native_sub" term_agy 0)" = database-agy ] || fail 'Antigravity row without cwd did not match'
+  [ -z "$(lookup claude "$native_sub/wrong" term_claude 0)" ] || fail 'matched wrong cwd'
+  [ -z "$(lookup claude "$native_sub" term_agy 0)" ] || fail 'matched wrong agent with missing cwd'
+  [ "$(lookup claude "$native_sub" term_missing "$(date +%s | awk '{ print $1 - 60 }')")" = fixture-claude ] ||
+    fail 'real Node lookup did not fall back to the transcript'
+else
+  echo 'SQLite fixture skipped because Node with node:sqlite is unavailable.'
+fi
 echo 'revive tests passed'

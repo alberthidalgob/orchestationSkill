@@ -130,6 +130,15 @@ grep -Fq 'Session lock for term_old remains' <<< "$out" || fail 'dead lock absen
 grep -Fq "Finished task T-finished still has a worktree at $checkout" <<< "$out" || fail 'finished checkout absent from Health'
 out=$(TERMINAL_OPEN=1 bash "$scripts/reload.sh" "$sub")
 ! grep -Fq 'Session lock for term_old remains' <<< "$out" || fail 'live lock flagged by Health'
+cat > "$scratch/without-timeout" <<'EOF'
+command() {
+  if [ "$*" = '-v timeout' ]; then return 1; fi
+  builtin command "$@"
+}
+timeout() { return 99; }
+EOF
+out=$(BASH_ENV="$scratch/without-timeout" bash "$scripts/reload.sh" "$sub")
+grep -Fq 'Session lock for term_old remains' <<< "$out" || fail 'Health needs timeout on this host'
 rm "$checkout/.git" "$sub/state/lock.md" "$sub/reports/index.md" "$sub/reports/sessions-log.md"
 
 # Line limits: 50 by default (RELOAD_MAX_LINES overrides), open tasks 20 and focus 10 at turn start.

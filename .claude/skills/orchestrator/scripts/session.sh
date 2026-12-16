@@ -4,6 +4,7 @@
 #   session.sh pane <paneKey> <worktree>   print the reported orcaSessionId
 #   session.sh alive <orcaSessionId> [<worktree>]
 #   session.sh pane-for-id <orcaSessionId> [<worktree>]   print the current paneKey
+#   session.sh terminal-pane <handle> <worktree>   print the live terminal's paneKey
 #   session.sh absent <folder> <lock identity>  verify absence from a complete inventory
 #   session.sh replace-lock <folder> [<session> <terminal>]   check and drop a dead sub's lock
 #   session.sh no-terminal <folder>   verify no live terminal remains
@@ -51,6 +52,29 @@ dispatch_exited() {
 }
 
 case "${1:-}" in
+  terminal-pane)
+    [ "$#" = 3 ] || exit 2
+    fields=$(inventory terminal list --worktree "$3") || exit 2
+    awk -F '\t' -v handle="$2" '
+      $1 == "/ok" && $3 == "true" { ok = 1 }
+      $1 == "/result/terminals" && $2 == "[" { array = 1 }
+      $1 ~ /^\/result\/terminals\/[0-9]+\/(handle|paneKey|tabId|leafId|state|status)$/ && $2 == "string" {
+        split($1, p, "/"); rows[p[4],p[5]] = $3; seen[p[4]] = 1
+      }
+      END {
+        if (!ok || !array) exit 2
+        for (i in seen) {
+          if (rows[i,"handle"] != handle || rows[i,"state"] == "exited" || rows[i,"status"] == "exited") continue
+          pane = rows[i,"paneKey"]
+          if (pane == "" && rows[i,"tabId"] != "" && rows[i,"leafId"] != "") {
+            pane = rows[i,"tabId"] ":" rows[i,"leafId"]
+          }
+          if (pane != "") print pane
+          exit (pane == "")
+        }
+        exit 1
+      }' <<< "$fields"
+    exit $? ;;
   no-terminal) [ "$#" = 2 ] || exit 2; terminal_status "$2"; exit $? ;;
   absent)
     [ "$#" = 3 ] || exit 2

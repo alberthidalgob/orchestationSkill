@@ -69,12 +69,17 @@ mkdir -p "$ws/subs/sub-b"
 printf '{"level":"sub"}\n' > "$ws/subs/sub-a/.orchestrator.json"
 c=$(printf 'another sub\n' | pile add "$ws/subs/sub-b" t2 report -)
 d=$(printf 'another task\n' | pile add "$ws/subs/sub-a" t3 report -)
+e=$(printf 'finished task report\n' | pile add "$ws/subs/sub-a" t2 report -)
+f=$(printf 'still waiting\n' | pile add "$ws/subs/sub-a" t2 question waiting)
 bash "$scripts/record.sh" --no-commit task "$ws/subs/sub-a" t2 closed > /dev/null
-grep -Fq -- "- $b · " "$ws/subs/sub-a/reports/pile-log.md" || fail 'sub task close did not use its own log'
+pile close-task "$ws/subs/sub-a" t2
+[ ! -e "$ws/subs/sub-a/reports/pile-log.md" ] || fail 'sub task close wrote a closure log'
 out=$(pile list "$ws")
-[[ "$out" != *"$b"* && "$out" == *"$c"* && "$out" == *"$d"* ]] || fail "sub task close has wrong scope: $out"
+for id in "$b" "$c" "$d" "$e" "$f"; do
+  grep -Fq "$id" <<< "$out" || fail "sub task close hid $id"
+done
 bash "$scripts/record.sh" --no-commit task "$ws" t2 closed > /dev/null
 out=$(pile list "$ws")
-[[ "$out" != *"$c"* && "$out" == *"$d"* ]] || fail "super task close has wrong scope: $out"
+[[ "$out" == "$d · "* && "$out" != *$'\n'* ]] || fail "super task close has wrong scope: $out"
 
 echo "pile close ok"

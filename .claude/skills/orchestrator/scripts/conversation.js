@@ -23,8 +23,9 @@ function workerConversation() {
       ).all(terminal);
       const ids = new Set(rows.filter(row => row.resume_session).map(row => {
         const resume = JSON.parse(row.resume_session);
-        if (resume.agent === agent && normalize(resume.cwd) === normalize(folder)) {
-          return resume.providerSession?.id;
+        const session = resume.providerSession;
+        if (resume.agent === agent && session && (!session.cwd || normalize(session.cwd) === normalize(folder))) {
+          return session.id;
         }
       }).filter(validId));
       if (ids.size === 1) return [...ids][0];

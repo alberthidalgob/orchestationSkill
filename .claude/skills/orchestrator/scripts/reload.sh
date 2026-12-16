@@ -262,12 +262,15 @@ show_usage_limit() {
 # Health: what the files say is not being kept.
 show_health() {
   local lock_id location task checkout
+  local -a probe
   section "Health"
   warn=0
   if [ -f state/lock.md ]; then
     lock_id=$(bash "$here/lock.sh" session-owner state/lock.md)
     location=$(pwd -W 2>/dev/null || pwd)
-    if [ -n "$lock_id" ] && timeout 4 bash "$here/session.sh" absent "$location" "$lock_id" </dev/null >/dev/null 2>&1; then
+    probe=(bash "$here/session.sh" absent "$location" "$lock_id")
+    if command -v timeout >/dev/null 2>&1; then probe=(timeout 4 "${probe[@]}"); fi
+    if [ -n "$lock_id" ] && "${probe[@]}" </dev/null >/dev/null 2>&1; then
       printf -- '- Session lock for %s remains after its owner exited.\n' "$lock_id"
       warn=1
     fi
